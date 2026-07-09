@@ -31,7 +31,7 @@ class AddEvaluation extends Component
     public $subjectcode, $subjectname, $lecturername;
     public $currentSemester;
 
-    public function mount($subject_id, $semester_id, $lecturer_id) 
+    public function mount($subject_id, $semester_id, $lecturer_id)
     {
         $this->subject_id  = (int) $subject_id;
         $this->semester_id = (int) $semester_id;
@@ -46,9 +46,9 @@ class AddEvaluation extends Component
             return redirect()->route('student.evaluatelist');
         }
 
-        $programmeType   = $student->course->programme_type ?? null;
+        $programmeType   = $student->course->programme_type_id ?? null;
         $currentSemester = Semester::where('status', 'Y')
-            ->where('programme_type', $programmeType)
+            ->where('programme_type_id', $programmeType)
             ->first();
         $this->currentSemester = $currentSemester;
 

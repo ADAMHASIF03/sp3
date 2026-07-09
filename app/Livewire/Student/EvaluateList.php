@@ -23,9 +23,9 @@ class EvaluateList extends Component
         $student = Student::where('users_id', Auth::user()->id)->first();
 
         // Get student's programme type to find correct active semester
-        $programmeType   = $student->course->programme_type ?? null;
+        $programmeType   = $student->course->programme_type_id ?? null;
         $currentSemester = Semester::where('status', 'Y')
-            ->where('programme_type', $programmeType)
+            ->where('programme_type_id', $programmeType)
             ->first();
 
         if (!$currentSemester || !$student) {

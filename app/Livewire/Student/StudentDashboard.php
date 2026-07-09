@@ -39,9 +39,9 @@ class StudentDashboard extends Component
         }
 
         // Get active semester based on student's programme type 👈 FIXED
-        $programmeType         = $student->course->programme_type ?? null;
+        $programmeType         = $student->course->programme_type_id ?? null;
         $this->currentSemester = Semester::where('status', 'Y')
-            ->where('programme_type', $programmeType)
+            ->where('programme_type_id', $programmeType)
             ->first();
 
         if (!$this->currentSemester) {

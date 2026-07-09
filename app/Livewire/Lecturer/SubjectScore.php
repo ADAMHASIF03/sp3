@@ -57,7 +57,7 @@ class SubjectScore extends Component
             ->first();
 
         // Get semester information
-        $this->semesterInfo = DB::table('semester')
+        $this->semesterInfo = DB::table('academic_sessions')
             ->where('semester_id', $this->semester_id)
             ->first();
 

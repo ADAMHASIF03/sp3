@@ -1,12 +1,11 @@
 <div>
 	<!-- Course Info Header -->
 	<div class="mx-auto max-w-7xl px-4 py-6">
-		<div
-			class="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm dark:border-neutral-700 dark:bg-neutral-800">
-			<div class="border-b border-gray-200 bg-blue-50 px-6 py-4 dark:border-neutral-700 dark:bg-blue-900/20">
+		<div class="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm dark:border-neutral-700 dark:bg-neutral-800">
+			<div class="border-b border-gray-200 bg-blue-50 px-4 py-4 dark:border-neutral-700 dark:bg-blue-900/20 sm:px-6">
 				<div class="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
 					<div>
-						<h2 class="mb-1 text-xl font-semibold text-gray-800 dark:text-neutral-200">
+						<h2 class="mb-1 text-lg font-semibold text-gray-800 dark:text-neutral-200 sm:text-xl">
 							Evaluate Subject
 						</h2>
 						<p class="text-sm text-gray-600 dark:text-neutral-400">
@@ -25,7 +24,6 @@
 							</span>
 						</div>
 					</div>
-
 				</div>
 
 				<!-- Course Details -->
@@ -34,8 +32,7 @@
 						<div class="flex items-center gap-3">
 							<div class="flex-shrink-0">
 								<svg class="size-8 text-blue-600 dark:text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-									<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-										d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.746 0 3.332.477 4.5 1.253v13C19.832 18.477 18.246 18 16.5 18c-1.746 0-3.332.477-4.5 1.253z" />
+									<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.746 0 3.332.477 4.5 1.253v13C19.832 18.477 18.246 18 16.5 18c-1.746 0-3.332.477-4.5 1.253z" />
 								</svg>
 							</div>
 							<div>
@@ -49,8 +46,7 @@
 						<div class="flex items-center gap-3">
 							<div class="flex-shrink-0">
 								<svg class="size-8 text-blue-600 dark:text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-									<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-										d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+									<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
 								</svg>
 							</div>
 							<div>
@@ -64,25 +60,20 @@
 		</div>
 	</div>
 
-	<!-- Evaluation Table -->
+	<!-- Evaluation -->
 	<div class="mx-auto max-w-7xl px-4 pb-10">
 		<form wire:submit.prevent="submitEvaluation">
-			<div
-				class="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm dark:border-neutral-700 dark:bg-neutral-800">
+			<div class="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm dark:border-neutral-700 dark:bg-neutral-800">
 
-				<!-- Table -->
-				<div class="overflow-x-auto">
+				{{-- ============ DESKTOP TABLE (md and up) ============ --}}
+				<div class="hidden overflow-x-auto md:block">
 					<table class="min-w-full divide-y divide-gray-200 dark:divide-neutral-700">
 						<thead class="bg-gray-50 dark:bg-neutral-700">
 							<tr>
-								<th
-									class="border-r border-gray-200 px-6 py-4 text-left text-sm font-semibold text-gray-900 dark:border-neutral-600 dark:text-neutral-200"
-									style="width: 25%;">
+								<th class="border-r border-gray-200 px-6 py-4 text-left text-sm font-semibold text-gray-900 dark:border-neutral-600 dark:text-neutral-200" style="width: 25%;">
 									BAHAGIAN / PART
 								</th>
-								<th
-									class="border-r border-gray-200 px-6 py-4 text-center text-sm font-semibold text-gray-900 dark:border-neutral-600 dark:text-neutral-200"
-									style="width: 50%;">
+								<th class="border-r border-gray-200 px-6 py-4 text-center text-sm font-semibold text-gray-900 dark:border-neutral-600 dark:text-neutral-200" style="width: 50%;">
 									ASPEK PENILAIAN / EVALUATION ASPECT
 								</th>
 								<th class="px-6 py-4 text-center text-sm font-semibold text-gray-900 dark:text-neutral-200" style="width: 25%;">
@@ -98,40 +89,27 @@
 							</tr>
 						</thead>
 						<tbody class="divide-y divide-gray-200 bg-white dark:divide-neutral-700 dark:bg-neutral-800">
-
 							@foreach ($sections as $sectionName => $questions)
 								@if (count($questions) > 0)
 									@foreach ($questions as $idx => $question)
-										<tr wire:key="q-{{ $question["id"] }}-{{ $idx }}"
-											class="{{ $idx === 0 ? "bg-gray-50 dark:bg-neutral-700/50" : "" }}">
-
-											<!-- Section Name (only for first row of each section) -->
+										<tr wire:key="row-{{ $question["id"] }}-{{ $idx }}" class="{{ $idx === 0 ? "bg-gray-50 dark:bg-neutral-700/50" : "" }}">
 											@if ($idx === 0)
-												<td rowspan="{{ count($questions) }}"
-													class="border-r border-gray-200 px-6 py-4 align-top text-sm font-medium text-gray-900 dark:border-neutral-600 dark:text-neutral-200">
+												<td rowspan="{{ count($questions) }}" class="border-r border-gray-200 px-6 py-4 align-top text-sm font-medium text-gray-900 dark:border-neutral-600 dark:text-neutral-200">
 													<div class="text-center">
 														<div class="text-xs font-semibold leading-tight">{{ $sectionName }}</div>
 													</div>
 												</td>
 											@endif
-
-											<!-- Question Text -->
-											<td
-												class="{{ $idx > 0 ? "border-t border-gray-200 dark:border-neutral-600" : "" }} border-r border-gray-200 px-6 py-4 text-sm text-gray-900 dark:border-neutral-600 dark:text-neutral-200">
+											<td class="{{ $idx > 0 ? "border-t border-gray-200 dark:border-neutral-600" : "" }} border-r border-gray-200 px-6 py-4 text-sm text-gray-900 dark:border-neutral-600 dark:text-neutral-200">
 												{!! nl2br(e($question["text"])) !!}
 											</td>
-
-											<!-- Star Rating Scale -->
 											<td class="{{ $idx > 0 ? "border-t border-gray-200 dark:border-neutral-600" : "" }} px-6 py-4">
 												<div class="flex justify-center space-x-2">
 													@for ($star = 1; $star <= 5; $star++)
 														<label class="group cursor-pointer">
-															<input type="radio" class="sr-only" name="scores[{{ $question["id"] }}]"
-																wire:model.live="scores.{{ $question["id"] }}" wire:change="updateProgress"
-																value="{{ $star }}">
-															<!-- Star SVG with improved interactivity -->
-															<svg
-																class="{{ ($scores[$question["id"]] ?? null) >= $star ? "text-yellow-400 dark:text-yellow-300 scale-110 drop-shadow-sm" : "text-gray-300 dark:text-neutral-600 hover:text-yellow-200 dark:hover:text-yellow-400 hover:scale-105" }} h-7 w-7 transform transition-all duration-200 group-hover:scale-110"
+															<input type="radio" class="sr-only" name="scores_d[{{ $question["id"] }}]"
+																wire:model.live="scores.{{ $question["id"] }}" wire:change="updateProgress" value="{{ $star }}">
+															<svg class="{{ ($scores[$question["id"]] ?? null) >= $star ? "text-yellow-400 dark:text-yellow-300 scale-110 drop-shadow-sm" : "text-gray-300 dark:text-neutral-600 hover:text-yellow-200 dark:hover:text-yellow-400 hover:scale-105" }} h-7 w-7 transform transition-all duration-200 group-hover:scale-110"
 																xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
 																<path d="M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z" />
 															</svg>
@@ -143,13 +121,45 @@
 									@endforeach
 								@endif
 							@endforeach
-
 						</tbody>
 					</table>
 				</div>
 
+				{{-- ============ MOBILE CARDS (below md) ============ --}}
+				<div class="md:hidden">
+					@foreach ($sections as $sectionName => $questions)
+						@if (count($questions) > 0)
+							<!-- Section header -->
+							<div class="border-b border-gray-200 bg-gray-100 px-4 py-2.5 dark:border-neutral-600 dark:bg-neutral-700">
+								<h3 class="text-xs font-semibold uppercase tracking-wide text-gray-700 dark:text-neutral-300">{{ $sectionName }}</h3>
+							</div>
+
+							@foreach ($questions as $idx => $question)
+								<div wire:key="card-{{ $question["id"] }}-{{ $idx }}" class="border-b border-gray-200 px-4 py-4 dark:border-neutral-700">
+									<p class="mb-3 text-sm text-gray-900 dark:text-neutral-200">{!! nl2br(e($question["text"])) !!}</p>
+
+									<!-- Big tappable stars with number labels -->
+									<div class="flex items-center justify-between gap-1">
+										@for ($star = 1; $star <= 5; $star++)
+											<label class="group flex flex-1 cursor-pointer flex-col items-center gap-1 rounded-lg py-1 active:bg-yellow-50 dark:active:bg-yellow-900/20">
+												<input type="radio" class="sr-only" name="scores_m[{{ $question["id"] }}]"
+													wire:model.live="scores.{{ $question["id"] }}" wire:change="updateProgress" value="{{ $star }}">
+												<svg class="{{ ($scores[$question["id"]] ?? null) >= $star ? "text-yellow-400 dark:text-yellow-300" : "text-gray-300 dark:text-neutral-600" }} h-9 w-9 transition-colors"
+													xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
+													<path d="M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z" />
+												</svg>
+												<span class="{{ ($scores[$question["id"]] ?? null) == $star ? "font-bold text-yellow-500 dark:text-yellow-400" : "text-gray-400 dark:text-neutral-500" }} text-xs">{{ $star }}</span>
+											</label>
+										@endfor
+									</div>
+								</div>
+							@endforeach
+						@endif
+					@endforeach
+				</div>
+
 				<!-- Submit Section -->
-				<div class="border-t border-gray-200 bg-gray-50 px-6 py-6 dark:border-neutral-700 dark:bg-neutral-700/30">
+				<div class="border-t border-gray-200 bg-gray-50 px-4 py-6 dark:border-neutral-700 dark:bg-neutral-700/30 sm:px-6">
 					<div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
 						<div class="text-sm text-gray-600 dark:text-neutral-400">
 							<p>Please ensure all questions are rated before submitting.</p>
@@ -158,12 +168,12 @@
 
 						<div class="flex gap-3">
 							<button type="button" wire:click="resetForm"
-								class="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 dark:border-neutral-600 dark:bg-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-600">
+								class="flex-1 rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 dark:border-neutral-600 dark:bg-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-600 sm:flex-none">
 								Reset
 							</button>
 
 							<button type="submit"
-								class="{{ collect($scores)->filter()->count() === 0 ? "opacity-50 cursor-not-allowed" : "" }} inline-flex items-center gap-2 rounded-lg bg-blue-600 px-6 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 dark:focus:ring-offset-neutral-800"
+								class="{{ collect($scores)->filter()->count() === 0 ? "opacity-50 cursor-not-allowed" : "" }} inline-flex flex-1 items-center justify-center gap-2 rounded-lg bg-blue-600 px-6 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 dark:focus:ring-offset-neutral-800 sm:flex-none"
 								{{ collect($scores)->filter()->count() === 0 ? "disabled" : "" }}>
 								<svg class="size-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
 									<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
@@ -181,17 +191,15 @@
 			<div class="flex items-center justify-between text-sm">
 				<span class="text-gray-600 dark:text-neutral-400">Progress:</span>
 				<span class="font-medium text-gray-800 dark:text-neutral-200">
-					{{ collect($scores)->filter()->count() }} / {{ collect($scores)->count() }} questions completed
+					{{ collect($scores)->filter()->count() }} / {{ collect($scores)->count() }} done
 					@if (collect($scores)->filter()->count() === collect($scores)->count() && collect($scores)->count() > 0)
 						<span class="ml-2 text-green-600 dark:text-green-400">✓ Complete!</span>
 					@endif
 				</span>
 			</div>
 			<div class="mt-2 h-3 w-full rounded-full bg-gray-200 dark:bg-neutral-700">
-				<div
-					class="{{ collect($scores)->filter()->count() === collect($scores)->count() && collect($scores)->count() > 0 ? "from-green-500 to-green-600" : "" }} h-3 rounded-full bg-gradient-to-r from-blue-500 to-blue-600 transition-all duration-500 ease-out"
-					style="width: {{ collect($scores)->count() > 0 ? (collect($scores)->filter()->count() / collect($scores)->count()) * 100 : 0 }}%">
-				</div>
+				<div class="{{ collect($scores)->filter()->count() === collect($scores)->count() && collect($scores)->count() > 0 ? "from-green-500 to-green-600" : "" }} h-3 rounded-full bg-gradient-to-r from-blue-500 to-blue-600 transition-all duration-500 ease-out"
+					style="width: {{ collect($scores)->count() > 0 ? (collect($scores)->filter()->count() / collect($scores)->count()) * 100 : 0 }}%"></div>
 			</div>
 			@if (collect($scores)->count() > 0)
 				<div class="mt-2 text-xs text-gray-500 dark:text-neutral-400">
@@ -201,15 +209,12 @@
 		</div>
 	</div>
 
-
-
 	<!-- Success/Error Messages -->
 	@if (session()->has("success"))
 		<div class="mx-auto max-w-7xl px-4">
 			<div class="rounded-xl border border-green-200 bg-green-50 p-4 dark:border-green-800 dark:bg-green-900/20">
 				<div class="flex items-center gap-3">
-					<svg class="size-5 text-green-600 dark:text-green-400" fill="none" stroke="currentColor"
-						viewBox="0 0 24 24">
+					<svg class="size-5 text-green-600 dark:text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
 						<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
 					</svg>
 					<p class="font-medium text-green-800 dark:text-green-200">{{ session("success") }}</p>

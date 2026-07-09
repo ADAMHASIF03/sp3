@@ -45,6 +45,7 @@ use App\Livewire\Admin\Subject\EditSubject;
 use App\Livewire\Lecturer\SubjectScore;
 use App\Livewire\Lecturer\TeachingAssignment;
 use App\Livewire\Lecturer\LecturerDashboard;
+use App\Livewire\Lecturer\AddStudentToSubject;
 
 //roles student
 use App\Livewire\Student\StudentDashboard;
@@ -52,6 +53,8 @@ use App\Livewire\Student\AddEvaluation;
 use App\Livewire\Student\EvaluateList;
 
 
+//auth login
+use App\Livewire\Auth\StudentLogin;
 
 /*
     What is middleware?
@@ -75,6 +78,11 @@ use App\Livewire\Student\EvaluateList;
     and will show the AdminDashboard Livewire component.
     }
 */
+
+
+Route::middleware('guest')->group(function () {
+    Route::get('/student/login', StudentLogin::class)->name('student.login');
+});
 
 Route::get('/', function () {return view('welcome');})->name('home');
 
@@ -163,7 +171,8 @@ Route::middleware(['auth','lecturer'])->group(function(){
     Route::get('/lecturer/dashboard',LecturerDashboard::class)->name('lecturer.dashboard');
     Route::get('/lecturer/teaching-assignment',TeachingAssignment::class)->name('lecturer.teaching-assignment');
     Route::get('/lecturer/subjectscore/{subject_id}/{semester_id}',Subjectscore::class)->name('lecturer.subjectscore');
-
+    Route::get('/lecturer/add-student/{subject_id?}/{semester_id?}', AddStudentToSubject::class)
+    ->name('lecturer.add-student');
 });
 
 Route::middleware(['auth','student'])->group(function(){

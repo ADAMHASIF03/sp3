@@ -186,160 +186,83 @@
 	</div>
 </div>
 
-{{-- Load Chart.js only for this page --}}
-<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+@script
 <script>
-	document.addEventListener('DOMContentLoaded', function() {
-		// Get evaluation data from Livewire
-		const evaluationData = @json($evaluationSummary);
+    let questionsChartInstance = null;
 
-		if (!evaluationData || evaluationData.length === 0) {
-			return; // Don't render chart if no data
-		}
+    const renderQuestionsChart = () => {
+        const canvas = document.getElementById('questionsChart');
+        if (!canvas) return;
 
-		// Prepare chart data
-		const labels = evaluationData.map(item => `Q${item.order_no}`);
-		const scores = evaluationData.map(item => parseFloat(item.avg_score));
+        const evaluationData = @js($evaluationSummary);
+        if (!evaluationData || evaluationData.length === 0) return;
 
-		// Color coding based on score
-		const backgroundColors = scores.map(score => {
-			if (score >= 4.0) return 'rgba(34, 197, 94, 0.8)'; // Green
-			if (score >= 3.0) return 'rgba(245, 158, 11, 0.8)'; // Yellow
-			return 'rgba(239, 68, 68, 0.8)'; // Red
-		});
+        // destroy previous instance so re-navigating doesn't stack charts
+        if (questionsChartInstance) questionsChartInstance.destroy();
 
-		const borderColors = scores.map(score => {
-			if (score >= 4.0) return 'rgba(34, 197, 94, 1)';
-			if (score >= 3.0) return 'rgba(245, 158, 11, 1)';
-			return 'rgba(239, 68, 68, 1)';
-		});
+        const labels = evaluationData.map(item => `Q${item.order_no}`);
+        const scores = evaluationData.map(item => parseFloat(item.avg_score));
 
-		// Check if dark mode is active
-		const isDarkMode = document.documentElement.classList.contains('dark');
-		const textColor = isDarkMode ? '#e5e7eb' : '#374151';
-		const gridColor = isDarkMode ? 'rgba(75, 85, 99, 0.3)' : 'rgba(156, 163, 175, 0.3)';
+        const backgroundColors = scores.map(score => {
+            if (score >= 4.0) return 'rgba(34, 197, 94, 0.8)';
+            if (score >= 3.0) return 'rgba(245, 158, 11, 0.8)';
+            return 'rgba(239, 68, 68, 0.8)';
+        });
+        const borderColors = scores.map(score => {
+            if (score >= 4.0) return 'rgba(34, 197, 94, 1)';
+            if (score >= 3.0) return 'rgba(245, 158, 11, 1)';
+            return 'rgba(239, 68, 68, 1)';
+        });
 
-		// Create the chart
-		const ctx = document.getElementById('questionsChart').getContext('2d');
-		const questionsChart = new Chart(ctx, {
-			type: 'bar',
-			data: {
-				labels: labels,
-				datasets: [{
-					label: 'Average Score',
-					data: scores,
-					backgroundColor: backgroundColors,
-					borderColor: borderColors,
-					borderWidth: 2,
-					borderRadius: 6,
-					borderSkipped: false,
-				}]
-			},
-			options: {
-				responsive: true,
-				maintainAspectRatio: false,
-				plugins: {
-					legend: {
-						display: false
-					},
-					tooltip: {
-						backgroundColor: isDarkMode ? 'rgba(17, 24, 39, 0.9)' : 'rgba(255, 255, 255, 0.9)',
-						titleColor: textColor,
-						bodyColor: textColor,
-						borderColor: isDarkMode ? 'rgba(75, 85, 99, 0.5)' : 'rgba(156, 163, 175, 0.5)',
-						borderWidth: 1,
-						callbacks: {
-							title: function(context) {
-								const index = context[0].dataIndex;
-								return `Question ${evaluationData[index].order_no}`;
-							},
-							label: function(context) {
-								return `Average Score: ${context.parsed.y.toFixed(2)}/5.00`;
-							},
-							afterLabel: function(context) {
-								const index = context.dataIndex;
-								return `Responses: ${evaluationData[index].total_responses}`;
-							}
-						}
-					}
-				},
-				scales: {
-					y: {
-						beginAtZero: true,
-						max: 5,
-						ticks: {
-							stepSize: 0.5,
-							color: textColor,
-							font: {
-								size: 12
-							}
-						},
-						grid: {
-							color: gridColor,
-							lineWidth: 1
-						},
-						title: {
-							display: true,
-							text: 'Average Score',
-							color: textColor,
-							font: {
-								size: 14,
-								weight: 'bold'
-							}
-						}
-					},
-					x: {
-						ticks: {
-							color: textColor,
-							font: {
-								size: 12
-							}
-						},
-						grid: {
-							color: gridColor,
-							lineWidth: 1
-						},
-						title: {
-							display: true,
-							text: 'Questions',
-							color: textColor,
-							font: {
-								size: 14,
-								weight: 'bold'
-							}
-						}
-					}
-				},
-				interaction: {
-					intersect: false,
-					mode: 'index'
-				},
-				animation: {
-					duration: 0,
-					easing: 'easeInOutQuart'
-				}
-			}
-		});
+        const isDarkMode = document.documentElement.classList.contains('dark');
+        const textColor = isDarkMode ? '#e5e7eb' : '#374151';
+        const gridColor = isDarkMode ? 'rgba(75, 85, 99, 0.3)' : 'rgba(156, 163, 175, 0.3)';
 
-		// Update chart colors when theme changes (if you have theme switching)
-		function updateChartColors() {
-			const newIsDarkMode = document.documentElement.classList.contains('dark');
-			const newTextColor = newIsDarkMode ? '#e5e7eb' : '#374151';
-			const newGridColor = newIsDarkMode ? 'rgba(75, 85, 99, 0.3)' : 'rgba(156, 163, 175, 0.3)';
+        questionsChartInstance = new Chart(canvas.getContext('2d'), {
+            type: 'bar',
+            data: {
+                labels: labels,
+                datasets: [{
+                    label: 'Average Score',
+                    data: scores,
+                    backgroundColor: backgroundColors,
+                    borderColor: borderColors,
+                    borderWidth: 2,
+                    borderRadius: 6,
+                    borderSkipped: false,
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { display: false },
+                    tooltip: {
+                        callbacks: {
+                            title: (context) => `Question ${evaluationData[context[0].dataIndex].order_no}`,
+                            label: (context) => `Average Score: ${context.parsed.y.toFixed(2)}/5.00`,
+                            afterLabel: (context) => `Responses: ${evaluationData[context.dataIndex].total_responses}`,
+                        }
+                    }
+                },
+                scales: {
+                    y: {
+                        beginAtZero: true, max: 5,
+                        ticks: { stepSize: 0.5, color: textColor },
+                        grid: { color: gridColor },
+                        title: { display: true, text: 'Average Score', color: textColor }
+                    },
+                    x: {
+                        ticks: { color: textColor },
+                        grid: { color: gridColor },
+                        title: { display: true, text: 'Questions', color: textColor }
+                    }
+                },
+                animation: { duration: 0 }
+            }
+        });
+    };
 
-			questionsChart.options.scales.y.ticks.color = newTextColor;
-			questionsChart.options.scales.x.ticks.color = newTextColor;
-			questionsChart.options.scales.y.grid.color = newGridColor;
-			questionsChart.options.scales.x.grid.color = newGridColor;
-			questionsChart.options.scales.y.title.color = newTextColor;
-			questionsChart.options.scales.x.title.color = newTextColor;
-
-			questionsChart.update();
-		}
-
-		// Listen for theme changes (optional - if your app has theme switching)
-		if (typeof window.addEventListener !== 'undefined') {
-			window.addEventListener('themeChanged', updateChartColors);
-		}
-	});
+    document.addEventListener('livewire:navigated', renderQuestionsChart);
 </script>
+@endscript
