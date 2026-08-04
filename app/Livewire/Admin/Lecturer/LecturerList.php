@@ -1,0 +1,244 @@
+<?php
+
+namespace App\Livewire\Admin\Lecturer;
+
+use App\Models\Evaluate;
+use App\Models\Lecturer;
+use App\Models\AcademicSession;
+use App\Models\Course;
+use App\Models\Teaching_Assigment;
+use Livewire\Component;
+use Masmerise\Toaster\Toaster;
+use Livewire\WithPagination;
+use Illuminate\Database\QueryException;
+use Livewire\Attributes\Title;
+#[Title('Admin | Lecturer ')]
+
+class LecturerList extends Component
+{
+    use WithPagination;
+
+    public $search = "";
+    public $sortBy = null;
+    public $lecturerToDelete = null;
+    public $showDeleteConfirm = false;
+    public $deletionWarnings = [];
+
+    // reset filter for choosing sort
+    public function updatingSortBy()
+    {
+        $this->resetPage();
+    }
+
+    // reset filter for search
+    public function updatingSearch()
+    {
+        $this->resetPage();
+    }
+
+    public function clearFilters()
+    {
+        $this->reset(['search', 'sortBy']);
+        $this->resetPage();
+    }
+
+    // Method to get unique student evaluations count for a lecturer
+    public function getStudentEvaluationCount($lecturerId)
+    {
+        return Evaluate::where("lecturer_id", $lecturerId)->distinct("student_id")->count("student_id");
+    }
+
+    // Alternative method to get detailed evaluation info
+    public function getEvaluationDetails($lecturerId)
+    {
+        $uniqueStudents = Evaluate::where("lecturer_id", $lecturerId)->distinct("student_id")->count("student_id");
+
+        $totalEvaluations = Evaluate::where("lecturer_id", $lecturerId)->count();
+
+        return [
+            "unique_students" => $uniqueStudents,
+            "total_evaluations" => $totalEvaluations,
+        ];
+    }
+
+    // Updated confirmDelete method
+    public function confirmDelete($lecturer_id)
+    {
+        $lecturer = Lecturer::with("user")->find($lecturer_id);
+
+        if (!$lecturer) {
+            Toaster::error("Lecturer not found");
+            return;
+        }
+
+        $this->lecturerToDelete = $lecturer;
+        $this->deletionWarnings = [];
+
+        // Check for dependencies
+        $teachingCount = Teaching_Assigment::where("lecturer_id", $lecturer_id)->count();
+        $studentEvaluationCount = $this->getStudentEvaluationCount($lecturer_id);
+
+        if ($teachingCount > 0) {
+            $this->deletionWarnings[] = "This lecturer has {$teachingCount} active teaching assignment(s).";
+        }
+
+        if ($studentEvaluationCount > 0) {
+            $this->deletionWarnings[] = "This lecturer has been evaluated by {$studentEvaluationCount} student(s).";
+            $this->deletionWarnings[] = "Deleting will permanently remove all evaluation history.";
+        }
+
+        if ($teachingCount > 0 || $studentEvaluationCount > 0) {
+            $this->deletionWarnings[] = "This may cause data integrity issues.";
+        }
+
+        $this->showDeleteConfirm = true;
+    }
+
+    public function cancelDelete()
+    {
+        $this->lecturerToDelete = null; // Fixed typo
+        $this->showDeleteConfirm = false;
+        $this->deletionWarnings = [];
+    }
+
+    public function delete()
+    {
+        if (!$this->lecturerToDelete) {
+            Toaster::error("No lecturer selected for deletion");
+            return;
+        }
+
+        try {
+            // Get lecturer name from the related user
+            $lecturerName = $this->lecturerToDelete->user->name ?? "Unknown Lecturer";
+
+            // Attempt to delete - this will fail if there are FK constraints
+            $this->lecturerToDelete->delete();
+
+            Toaster::success("Lecturer '{$lecturerName}' deleted successfully");
+        } catch (QueryException $e) {
+            // This catches foreign key constraint errors
+            if ($e->errorInfo[1] == 1451) {
+                // Foreign key constraint fails
+                Toaster::error("Cannot delete lecturer: They have active teaching assignments or evaluations. Please remove these dependencies first.");
+            } else {
+                Toaster::error("An error occurred while deleting the lecturer: " . $e->getMessage());
+            }
+        } catch (\Exception $e) {
+            Toaster::error("An unexpected error occurred: " . $e->getMessage());
+        }
+
+        $this->cancelDelete();
+    }
+
+    // Method to check if lecturer can be safely deleted
+    public function canDelete($lecturerId)
+    {
+        $teachingCount = Teaching_Assigment::where("lecturer_id", $lecturerId)->count();
+        $evaluationCount = Evaluate::where("lecturer_id", $lecturerId)->count();
+
+        return $teachingCount === 0 && $evaluationCount === 0;
+    }
+
+    // Method to get teaching assignment count
+    public function getTeachingAssignmentCount($lecturerId)
+    {
+        return Teaching_Assigment::where("lecturer_id", $lecturerId)->count();
+    }
+
+    // Method to get evaluation count
+    public function getEvaluationCount($lecturerId)
+    {
+        return Evaluate::where("lecturer_id", $lecturerId)->count();
+    }
+
+    public function getTeachingSubjects($lecturerId)
+    {
+        $activeSessionIds = AcademicSession::currentIds();
+
+        if ($activeSessionIds->isEmpty()) {
+            return collect();
+        }
+
+        return Course::whereHas('teachingAssignments', function ($query) use ($lecturerId, $activeSessionIds) {
+            $query->where('lecturer_id', $lecturerId)
+                ->whereIn('academic_sessions_id', $activeSessionIds);
+        })->get(['course_name', 'course_code']);
+    }
+
+    public function toggleFacultyReports($lecturerId)
+    {
+        $lecturer = \App\Models\Lecturer::findOrFail($lecturerId);
+        $lecturer->can_view_faculty_reports = ! $lecturer->can_view_faculty_reports;
+        $lecturer->save();
+
+        \Masmerise\Toaster\Toaster::success(
+            $lecturer->can_view_faculty_reports
+                ? "{$lecturer->user->name} can now view faculty reports."
+                : "Faculty report access removed for {$lecturer->user->name}."
+        );
+    }
+
+    public function resetPassword(int $lecturerId): void
+    {
+        abort_unless(auth()->user()->isAdmin(), 403);
+
+        $lecturer = Lecturer::with('user')->findOrFail($lecturerId);
+        $user = $lecturer->user;
+
+        if (! $user) {
+            Toaster::error('This lecturer has no linked user account.');
+            return;
+        }
+
+        $user->update(['password' => null]);
+
+        Toaster::success("Password reset for {$user->name}. They'll set a new one on their next login.");
+    }
+
+    public function render()
+    {
+        $activeSessions = AcademicSession::current()->get();
+        $activeSessionIds = $activeSessions->pluck('academic_sessions_id');
+
+        $lecturers = Lecturer::query()
+            ->with(["user", "faculty", "department"])
+
+            ->when($this->search, function ($query) {
+                $query->where(function ($q) {
+                    $q->whereHas('user', function ($userQuery) {
+                        $userQuery->where('name', 'like', '%' . $this->search . '%');
+                    })
+                        ->orWhere('staff_number', 'like', '%' . $this->search . '%');
+                });
+            })
+
+            ->when($this->sortBy === 'name_asc', function ($query) {
+                $query->join('users', 'lecturers.users_id', '=', 'users.id')
+                    ->orderBy('users.name', 'asc')
+                    ->select('lecturers.*');
+            })
+
+            ->when($this->sortBy === 'name_desc', function ($query) {
+                $query->join('users', 'lecturers.users_id', '=', 'users.id')
+                    ->orderBy('users.name', 'desc')
+                    ->select('lecturers.*');
+            })
+
+            ->when($this->sortBy === 'staff_asc', fn ($q) => $q->orderBy('staff_number', 'asc'))
+            ->when($this->sortBy === 'staff_desc', fn ($q) => $q->orderBy('staff_number', 'desc'))
+
+            ->withCount([
+                "teachingAssignments as subjects_count" => function ($q) use ($activeSessionIds) {
+                    $q->whereIn("academic_sessions_id", $activeSessionIds);
+                },
+            ])
+
+            ->paginate(10);
+
+        return view("livewire.admin.lecturer.lecturerlist", [
+            "lecturers"      => $lecturers,
+            "activeSessions" => $activeSessions,
+        ]);
+    }
+}

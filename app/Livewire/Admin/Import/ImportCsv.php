@@ -1,0 +1,894 @@
+<?php
+
+namespace App\Livewire\Admin\Import;
+
+use App\Models\Faculty;
+use Illuminate\Support\Facades\DB;
+use Livewire\Component;
+use Livewire\WithFileUploads;
+use Livewire\Attributes\Title;
+use Masmerise\Toaster\Toaster;
+use App\Models\Programme;
+use App\Models\ProgrammeType;
+use App\Models\Course;
+use App\Models\AcademicSession;
+use App\Models\User;
+use App\Models\Student;
+use App\Models\Lecturer;
+use App\Models\Teaching_Assigment;
+use App\Models\Subject_Enrollment;
+use App\Models\StudentLecturerAssignment;
+use App\Models\Department;
+
+
+#[Title('Admin | Import Reference Data')]
+class ImportCsv extends Component
+{
+    use WithFileUploads;
+
+    // --- Faculty section ---
+    public $facultyFile;
+    public $facultyRows = [];          // parsed, valid rows for preview
+    public $facultyErrors = [];        // rows that failed validation
+    public $facultyShowPreview = false;
+
+    // --- Programme section ---
+    public $programmeFile;
+    public $programmeRows = [];
+    public $programmeErrors = [];
+    public $programmeShowPreview = false;
+
+    // --- Course-Programme link section ---
+    public $linkFile;
+    public $linkRows = [];
+    public $linkErrors = [];
+    public $linkShowPreview = false;
+
+    // --- Course section ---
+    public $courseFile;
+    public $courseRows = [];
+    public $courseErrors = [];
+    public $courseShowPreview = false;
+
+    // --- Academic Session section ---
+    public $sessionFile;
+    public $sessionRows = [];
+    public $sessionErrors = [];
+    public $sessionShowPreview = false;
+
+    // --- Enrollment section ---
+    public $enrollFile;
+    public $enrollRows = [];
+    public $enrollErrors = [];
+    public $enrollShowPreview = false;
+
+    // --- Department section ---
+    public $departmentFile;
+    public $departmentRows = [];
+    public $departmentErrors = [];
+    public $departmentShowPreview = false;
+
+
+    public function updatedFacultyFile()
+    {
+        $this->validate([
+            'facultyFile' => 'required|file|mimes:csv,txt|max:2048',
+        ]);
+
+        $this->parseFaculty();
+    }
+
+    private function parseFaculty()
+    {
+        $this->facultyRows = [];
+        $this->facultyErrors = [];
+
+        $path = $this->facultyFile->getRealPath();
+        $csv = array_map('str_getcsv', file($path));
+        $header = array_shift($csv);   // remove header row
+
+        foreach ($csv as $index => $row) {
+            $rowNumber = $index + 2;   // +2: header removed, 0-indexed
+
+            // skip fully empty rows
+            if (empty(array_filter($row))) {
+                continue;
+            }
+
+            $data = [
+                'faculty_code' => trim($row[0] ?? ''),
+                'faculty_name' => trim($row[1] ?? ''),
+                'row_number'   => $rowNumber,
+            ];
+
+            $errors = [];
+            if ($data['faculty_code'] === '') {
+                $errors[] = 'Faculty code is required';
+            }
+            if ($data['faculty_name'] === '') {
+                $errors[] = 'Faculty name is required';
+            }
+
+            if (empty($errors)) {
+                $this->facultyRows[] = $data;
+            } else {
+                $this->facultyErrors[] = ['row' => $rowNumber, 'data' => $data, 'errors' => $errors];
+            }
+        }
+
+        if (count($this->facultyRows) > 0) {
+            $this->facultyShowPreview = true;
+            Toaster::success(count($this->facultyRows) . ' valid faculty rows found.');
+        }
+        if (count($this->facultyErrors) > 0) {
+            Toaster::warning(count($this->facultyErrors) . ' rows have errors.');
+        }
+    }
+
+    public function importFaculty()
+    {
+        if (empty($this->facultyRows)) {
+            Toaster::error('No valid rows to import.');
+            return;
+        }
+
+        $created = 0;
+        $updated = 0;
+
+        DB::transaction(function () use (&$created, &$updated) {
+            foreach ($this->facultyRows as $row) {
+                $faculty = Faculty::updateOrCreate(
+                    ['faculty_code' => $row['faculty_code']],   // match on this
+                    ['faculty_name' => $row['faculty_name']]    // update/set this
+                );
+
+                $faculty->wasRecentlyCreated ? $created++ : $updated++;
+            }
+        });
+
+        Toaster::success("Faculty import done: {$created} created, {$updated} updated.");
+        $this->reset(['facultyFile', 'facultyRows', 'facultyErrors', 'facultyShowPreview']);
+    }
+
+    public function updatedProgrammeFile()
+    {
+        $this->validate(['programmeFile' => 'required|file|mimes:csv,txt|max:2048']);
+        $this->parseProgramme();
+    }
+
+    private function normalizeKey(string $value): string
+    {
+        // collapse all runs of whitespace to a single space, trim, uppercase
+        return strtoupper(trim(preg_replace('/\s+/u', ' ', $value)));
+    }
+
+    private function parseProgramme()
+    {
+        $this->programmeRows = [];
+        $this->programmeErrors = [];
+
+        $facultyMap = Faculty::pluck('faculty_id', 'faculty_code')->mapWithKeys(fn ($id, $code) => [$this->normalizeKey($code) => $id]);
+        $existingProgrammes = Programme::pluck('programme_code')->map(fn ($c) => strtoupper(trim($c)))->flip();
+        $typeMap = ProgrammeType::get()->mapWithKeys(fn ($t) => [$this->normalizeKey($t->name) => $t->id]);
+
+        $csv = array_map('str_getcsv', file($this->programmeFile->getRealPath()));
+        array_shift($csv);
+
+        foreach ($csv as $index => $row) {
+            $rowNumber = $index + 2;
+            if (empty(array_filter($row))) continue;
+
+            $data = [
+                'programme_code'      => trim($row[0] ?? ''),
+                'programme_name'      => trim($row[1] ?? ''),
+                'level'               => trim($row[2] ?? ''),
+                'faculty_code'        => trim($row[3] ?? ''),
+                'programme_type_name' => trim($row[4] ?? ''),
+                'row_number'          => $rowNumber,
+            ];
+
+            $errors = [];
+            if ($data['programme_code'] === '') $errors[] = 'Programme code is required';
+            if ($data['programme_name'] === '') $errors[] = 'Programme name is required';
+
+            $facultyId = $facultyMap[$this->normalizeKey($data['faculty_code'])] ?? null;
+            if ($data['faculty_code'] === '') {
+                $errors[] = 'Faculty code is required';
+            } elseif (! $facultyId) {
+                $errors[] = "Faculty '{$data['faculty_code']}' not found — import faculty first";
+            }
+
+            $typeId = $typeMap[$this->normalizeKey($data['programme_type_name'])] ?? null;
+            if ($data['programme_type_name'] === '') {
+                $errors[] = 'Programme type is required';
+            } elseif (! $typeId) {
+                $errors[] = "Programme type '{$data['programme_type_name']}' not recognised";
+            }
+
+            if (empty($errors)) {
+                $data['faculty_id'] = $facultyId;
+                $data['programme_type_id'] = $typeId;
+                $data['is_new'] = ! $existingProgrammes->has(strtoupper(trim($data['programme_code'])));
+                $this->programmeRows[] = $data;
+            } else {
+                $this->programmeErrors[] = ['row' => $rowNumber, 'data' => $data, 'errors' => $errors];
+            }
+        }
+
+        if (count($this->programmeRows) > 0) {
+            $this->programmeShowPreview = true;
+            Toaster::success(count($this->programmeRows) . ' valid programme rows found.');
+        }
+        if (count($this->programmeErrors) > 0) {
+            Toaster::warning(count($this->programmeErrors) . ' rows have errors.');
+        }
+    }
+
+    public function importProgramme()
+    {
+        if (empty($this->programmeRows)) {
+            Toaster::error('No valid rows to import.');
+            return;
+        }
+
+        $created = 0; $updated = 0;
+
+        DB::transaction(function () use (&$created, &$updated) {
+            foreach ($this->programmeRows as $row) {
+                $programme = Programme::updateOrCreate(
+                    ['programme_code' => $row['programme_code']],
+                    [
+                        'programme_name'    => $row['programme_name'],
+                        'level'             => $row['level'],
+                        'faculty_id'        => $row['faculty_id'],
+                        'programme_type_id' => $row['programme_type_id'],
+                    ]
+                );
+                $programme->wasRecentlyCreated ? $created++ : $updated++;
+            }
+        });
+
+        Toaster::success("Programme import done: {$created} created, {$updated} updated.");
+        $this->reset(['programmeFile', 'programmeRows', 'programmeErrors', 'programmeShowPreview']);
+    }
+
+    public function downloadTemplate($type)
+    {
+        $templates = [
+            'faculty'   => "faculty_code,faculty_name\nS7,FACULTY OF EDUCATION\n",
+            'programme' => "programme_code,programme_name,level,faculty_code,programme_type_name\nBE02,IJAZAH SARJANA MUDA PENDIDIKAN ISLAM DENGAN MULTIMEDIA (KEPUJIAN),Ijazah Sarjana Muda,S7,\"Diploma & Ijazah Sarjana Muda (Sepenuh Masa)\"\n",
+            'course' => "course_code,course_name,credit_hours\nPBIM3073,PEDAGOGI PENDIDIKAN ISLAM I,3\n",
+            'course_programme' => "course_code,programme_code\nPBIM3073,BE02\nPBIM3073,MS39\n",
+            'academic_session' => "session_code,academic_year,term,programme_type_name,start_date,end_date,pdp_start_date,pdp_end_date\n1271,2026/2027,1,\"Diploma & Ijazah Sarjana Muda (Sepenuh Masa)\",2026-09-01,2027-01-31,2026-09-10,2027-01-20\n",
+            'enrollment' => "session_code,course_code,staff_number,lecturer_name,lecturer_faculty_code,matric_number,student_name,programme_code,lecturer_department_code\n1271,PBIM3073,1454,KAMARULNIZAM BIN SANI,S7,23BE02223,NURUL SYAFIQAH BINTI OTHMAN,BE02,JPA\n",
+            'department' => "department_code,department_name,faculty_code\nJPA,JABATAN PERAKAUNAN,S7\n",
+        ];
+
+        $content = $templates[$type] ?? '';
+
+        return response()->streamDownload(
+            fn () => print($content),
+            "{$type}_template.csv",
+            ['Content-Type' => 'text/csv']
+        );
+    }
+
+    public function updatedCourseFile()
+    {
+        $this->validate(['courseFile' => 'required|file|mimes:csv,txt|max:2048']);
+        $this->parseCourse();
+    }
+
+    private function parseCourse()
+    {
+        $this->courseRows = [];
+        $this->courseErrors = [];
+
+        $existing = Course::pluck('course_code')->map(fn ($c) => $this->normalizeKey($c))->flip();
+
+        $csv = array_map('str_getcsv', file($this->courseFile->getRealPath()));
+        array_shift($csv);
+
+        foreach ($csv as $index => $row) {
+            $rowNumber = $index + 2;
+            if (empty(array_filter($row))) continue;
+
+            $data = [
+                'course_code' => trim($row[0] ?? ''),
+                'course_name' => trim($row[1] ?? ''),
+                'credit_hours' => trim($row[2] ?? ''),
+                'row_number'  => $rowNumber,
+            ];
+
+            $errors = [];
+            if ($data['course_code'] === '') $errors[] = 'Course code is required';
+            if ($data['course_name'] === '') $errors[] = 'Course name is required';
+            if ($data['credit_hours'] !== '' && ! ctype_digit($data['credit_hours'])) {
+                $errors[] = "Credit hours must be a number, got '{$data['credit_hours']}'";
+            }
+
+            if (empty($errors)) {
+                $data['is_new'] = ! $existing->has($this->normalizeKey($data['course_code']));
+                $this->courseRows[] = $data;
+            } else {
+                $this->courseErrors[] = ['row' => $rowNumber, 'data' => $data, 'errors' => $errors];
+            }
+        }
+
+        if (count($this->courseRows) > 0) {
+            $this->courseShowPreview = true;
+            Toaster::success(count($this->courseRows) . ' valid course rows found.');
+        }
+        if (count($this->courseErrors) > 0) {
+            Toaster::warning(count($this->courseErrors) . ' rows have errors.');
+        }
+    }
+
+    public function importCourse()
+    {
+        if (empty($this->courseRows)) {
+            Toaster::error('No valid rows to import.');
+            return;
+        }
+
+        $created = 0; $updated = 0;
+
+        DB::transaction(function () use (&$created, &$updated) {
+            foreach ($this->courseRows as $row) {
+                $course = Course::updateOrCreate(
+                    ['course_code' => $row['course_code']],
+                    [
+                        'course_name'  => $row['course_name'],
+                        'credit_hours' => $row['credit_hours'] !== '' ? (int) $row['credit_hours'] : null,
+                    ]
+                );
+                $course->wasRecentlyCreated ? $created++ : $updated++;
+            }
+        });
+
+        Toaster::success("Course import done: {$created} created, {$updated} updated.");
+        $this->reset(['courseFile', 'courseRows', 'courseErrors', 'courseShowPreview']);
+    }
+
+        public function updatedLinkFile()
+    {
+        $this->validate(['linkFile' => 'required|file|mimes:csv,txt|max:2048']);
+        $this->parseLink();
+    }
+
+    private function parseLink()
+    {
+        $this->linkRows = [];
+        $this->linkErrors = [];
+
+        $courseMap = Course::get()->mapWithKeys(fn ($c) => [$this->normalizeKey($c->course_code) => $c->course_id]);
+        $progMap   = Programme::get()->mapWithKeys(fn ($p) => [$this->normalizeKey($p->programme_code) => $p->programme_id]);
+
+        $existing = DB::table('course_programme')
+            ->get()
+            ->map(fn ($r) => $r->course_id . '-' . $r->programme_id)
+            ->flip();
+
+        $csv = array_map('str_getcsv', file($this->linkFile->getRealPath()));
+        array_shift($csv);
+
+        foreach ($csv as $index => $row) {
+            $rowNumber = $index + 2;
+            if (empty(array_filter($row))) continue;
+
+            $data = [
+                'course_code'    => trim($row[0] ?? ''),
+                'programme_code' => trim($row[1] ?? ''),
+                'row_number'     => $rowNumber,
+            ];
+
+            $errors = [];
+
+            $courseId = $courseMap[$this->normalizeKey($data['course_code'])] ?? null;
+            if ($data['course_code'] === '') {
+                $errors[] = 'Course code is required';
+            } elseif (! $courseId) {
+                $errors[] = "Course '{$data['course_code']}' not found — import courses first";
+            }
+
+            $progId = $progMap[$this->normalizeKey($data['programme_code'])] ?? null;
+            if ($data['programme_code'] === '') {
+                $errors[] = 'Programme code is required';
+            } elseif (! $progId) {
+                $errors[] = "Programme '{$data['programme_code']}' not found — import programmes first";
+            }
+
+            if (empty($errors)) {
+                $data['course_id'] = $courseId;
+                $data['programme_id'] = $progId;
+                $data['is_new'] = ! $existing->has($courseId . '-' . $progId);
+                $this->linkRows[] = $data;
+            } else {
+                $this->linkErrors[] = ['row' => $rowNumber, 'data' => $data, 'errors' => $errors];
+            }
+        }
+
+        if (count($this->linkRows) > 0) {
+            $this->linkShowPreview = true;
+            Toaster::success(count($this->linkRows) . ' valid links found.');
+        }
+        if (count($this->linkErrors) > 0) {
+            Toaster::warning(count($this->linkErrors) . ' rows have errors.');
+        }
+    }
+
+    public function importLink()
+    {
+        if (empty($this->linkRows)) {
+            Toaster::error('No valid rows to import.');
+            return;
+        }
+
+        $created = 0; $skipped = 0;
+
+        DB::transaction(function () use (&$created, &$skipped) {
+            foreach ($this->linkRows as $row) {
+                $exists = DB::table('course_programme')
+                    ->where('course_id', $row['course_id'])
+                    ->where('programme_id', $row['programme_id'])
+                    ->exists();
+
+                if ($exists) {
+                    $skipped++;
+                    continue;
+                }
+
+                DB::table('course_programme')->insert([
+                    'course_id'    => $row['course_id'],
+                    'programme_id' => $row['programme_id'],
+                ]);
+                $created++;
+            }
+        });
+
+        Toaster::success("Links: {$created} created, {$skipped} already existed.");
+        $this->reset(['linkFile', 'linkRows', 'linkErrors', 'linkShowPreview']);
+    }
+
+
+public function updatedSessionFile()
+{
+    $this->validate(['sessionFile' => 'required|file|mimes:csv,txt|max:2048']);
+    $this->parseSession();
+}
+
+private function parseSession()
+{
+    $this->sessionRows = [];
+    $this->sessionErrors = [];
+
+    $typeMap = ProgrammeType::get()->mapWithKeys(fn ($t) => [$this->normalizeKey($t->name) => $t->id]);
+
+    $existing = AcademicSession::get()
+        ->map(fn ($s) => $this->normalizeKey($s->session_code) . '-' . $s->programme_type_id)
+        ->flip();
+
+    $csv = array_map('str_getcsv', file($this->sessionFile->getRealPath()));
+    array_shift($csv);
+
+    foreach ($csv as $index => $row) {
+        $rowNumber = $index + 2;
+        if (empty(array_filter($row))) continue;
+
+        $data = [
+            'session_code'        => trim($row[0] ?? ''),
+            'academic_year'       => trim($row[1] ?? ''),
+            'term'                => trim($row[2] ?? ''),
+            'programme_type_name' => trim($row[3] ?? ''),
+            'start_date'          => trim($row[4] ?? ''),
+            'end_date'            => trim($row[5] ?? ''),
+            'pdp_start_date'      => trim($row[6] ?? ''),
+            'pdp_end_date'        => trim($row[7] ?? ''),
+            'row_number'          => $rowNumber,
+        ];
+
+        $errors = [];
+
+        if ($data['session_code'] === '')  $errors[] = 'Session code is required';
+        if ($data['academic_year'] === '') $errors[] = 'Academic year is required';
+
+        if ($data['term'] === '') {
+            $errors[] = 'Term is required';
+        } elseif (! ctype_digit($data['term'])) {
+            $errors[] = "Term must be a number, got '{$data['term']}'";
+        }
+
+        $typeId = $typeMap[$this->normalizeKey($data['programme_type_name'])] ?? null;
+        if ($data['programme_type_name'] === '') {
+            $errors[] = 'Programme type is required';
+        } elseif (! $typeId) {
+            $errors[] = "Programme type '{$data['programme_type_name']}' not recognised";
+        }
+
+        // Dates are optional, but must be valid if present
+        foreach (['start_date', 'end_date', 'pdp_start_date', 'pdp_end_date'] as $field) {
+            if ($data[$field] !== '' && ! strtotime($data[$field])) {
+                $errors[] = "Invalid {$field}: '{$data[$field]}'";
+            }
+        }
+
+        if (empty($errors)) {
+            $data['programme_type_id'] = $typeId;
+            $data['is_new'] = ! $existing->has($this->normalizeKey($data['session_code']) . '-' . $typeId);
+            $this->sessionRows[] = $data;
+        } else {
+            $this->sessionErrors[] = ['row' => $rowNumber, 'data' => $data, 'errors' => $errors];
+        }
+    }
+
+    if (count($this->sessionRows) > 0) {
+        $this->sessionShowPreview = true;
+        Toaster::success(count($this->sessionRows) . ' valid session rows found.');
+    }
+    if (count($this->sessionErrors) > 0) {
+        Toaster::warning(count($this->sessionErrors) . ' rows have errors.');
+    }
+}
+
+public function importSession()
+{
+    if (empty($this->sessionRows)) {
+        Toaster::error('No valid rows to import.');
+        return;
+    }
+
+    $created = 0; $updated = 0;
+
+    DB::transaction(function () use (&$created, &$updated) {
+        foreach ($this->sessionRows as $row) {
+           $session = AcademicSession::updateOrCreate(
+                [
+                    'session_code'      => $row['session_code'],
+                    'programme_type_id' => $row['programme_type_id'],
+                ],
+                [
+                    'academic_year'  => $row['academic_year'],
+                    'term'           => (int) $row['term'],
+                    'start_date'     => $row['start_date'] ?: null,
+                    'end_date'       => $row['end_date'] ?: null,
+                    'pdp_start_date' => $row['pdp_start_date'] ?: null,
+                    'pdp_end_date'   => $row['pdp_end_date'] ?: null,
+                ]
+            );
+            $session->wasRecentlyCreated ? $created++ : $updated++;
+        }
+    });
+
+    Toaster::success("Session import done: {$created} created, {$updated} updated.");
+    $this->reset(['sessionFile', 'sessionRows', 'sessionErrors', 'sessionShowPreview']);
+}
+
+public function updatedDepartmentFile()
+{
+    $this->validate(['departmentFile' => 'required|file|mimes:csv,txt|max:2048']);
+    $this->parseDepartment();
+}
+
+private function parseDepartment()
+{
+    $this->departmentRows = [];
+    $this->departmentErrors = [];
+
+    $facultyMap = Faculty::get()->mapWithKeys(
+        fn ($f) => [$this->normalizeKey($f->faculty_code) => $f->faculty_id]
+    );
+    $existing = Department::pluck('code')->map(fn ($c) => $this->normalizeKey($c))->flip();
+
+    $csv = array_map('str_getcsv', file($this->departmentFile->getRealPath()));
+    array_shift($csv);
+
+    foreach ($csv as $index => $row) {
+        $rowNumber = $index + 2;
+        if (empty(array_filter($row))) continue;
+
+        $data = [
+            'department_code' => trim($row[0] ?? ''),
+            'department_name' => trim($row[1] ?? ''),
+            'faculty_code'    => trim($row[2] ?? ''),
+            'row_number'      => $rowNumber,
+        ];
+
+        $errors = [];
+        if ($data['department_code'] === '') $errors[] = 'Department code is required';
+        if ($data['department_name'] === '') $errors[] = 'Department name is required';
+
+        $facultyId = $facultyMap[$this->normalizeKey($data['faculty_code'])] ?? null;
+        if ($data['faculty_code'] === '') {
+            $errors[] = 'Faculty code is required';
+        } elseif (! $facultyId) {
+            $errors[] = "Faculty '{$data['faculty_code']}' not found — import faculties first";
+        }
+
+        if (empty($errors)) {
+            $data['faculty_id'] = $facultyId;
+            $data['is_new'] = ! $existing->has($this->normalizeKey($data['department_code']));
+            $this->departmentRows[] = $data;
+        } else {
+            $this->departmentErrors[] = ['row' => $rowNumber, 'data' => $data, 'errors' => $errors];
+        }
+    }
+
+    if (count($this->departmentRows) > 0) {
+        $this->departmentShowPreview = true;
+        Toaster::success(count($this->departmentRows) . ' valid department rows found.');
+    }
+    if (count($this->departmentErrors) > 0) {
+        Toaster::warning(count($this->departmentErrors) . ' rows have errors.');
+    }
+}
+
+public function importDepartment()
+{
+    if (empty($this->departmentRows)) {
+        Toaster::error('No valid rows to import.');
+        return;
+    }
+
+    $created = 0; $updated = 0;
+
+    DB::transaction(function () use (&$created, &$updated) {
+        foreach ($this->departmentRows as $row) {
+            $dept = Department::updateOrCreate(
+                ['code' => $row['department_code']],
+                [
+                    'name'       => $row['department_name'],
+                    'faculty_id' => $row['faculty_id'],
+                ]
+            );
+            $dept->wasRecentlyCreated ? $created++ : $updated++;
+        }
+    });
+
+    Toaster::success("Department import done: {$created} created, {$updated} updated.");
+    $this->reset(['departmentFile', 'departmentRows', 'departmentErrors', 'departmentShowPreview']);
+}
+public function importEnroll()
+{
+    if (empty($this->enrollRows)) {
+        Toaster::error('No valid rows to import.');
+        return;
+    }
+
+   $stats = ['lecturers' => 0, 'faculties_fixed' => 0, 'students' => 0, 'assignments' => 0, 'enrollments' => 0, 'pairings' => 0];
+
+
+    DB::transaction(function () use (&$stats) {
+        // In-memory caches — the same lecturer appears on many rows.
+        $lecturerCache = [];
+        $studentCache  = [];
+
+        foreach ($this->enrollRows as $row) {
+
+            // ---- Lecturer (user + lecturer) ----
+            $staffKey = $this->normalizeKey($row['staff_number']);
+            if (! isset($lecturerCache[$staffKey])) {
+                $lecturer = Lecturer::where('staff_number', $row['staff_number'])->first();
+
+              if ($lecturer) {
+                $lecturer->user?->update(['name' => $row['lecturer_name']]);
+
+                $fill = [];
+                if (blank($lecturer->faculty_id)    && $row['faculty_id'])    $fill['faculty_id']    = $row['faculty_id'];
+                if (blank($lecturer->department_id) && $row['department_id']) $fill['department_id'] = $row['department_id'];
+
+                if ($fill) {
+                    $lecturer->update($fill);
+                    $stats['faculties_fixed']++;
+                }
+            } else {
+                $user = User::create([
+                    'name'  => $row['lecturer_name'],
+                    'email' => null,
+                    'role'  => 'Lecturer',
+                ]);
+                $lecturer = Lecturer::create([
+                    'staff_number'  => $row['staff_number'],
+                    'users_id'      => $user->id,
+                    'faculty_id'    => $row['faculty_id'],
+                    'department_id' => $row['department_id'],
+                ]);
+                $stats['lecturers']++;
+            }
+                $lecturerCache[$staffKey] = $lecturer->lecturer_id;
+            }
+            $lecturerId = $lecturerCache[$staffKey];
+
+            // ---- Student (user + student) ----
+            $matricKey = $this->normalizeKey($row['matric_number']);
+            if (! isset($studentCache[$matricKey])) {
+                $student = Student::where('matric_number', $row['matric_number'])->first();
+
+                if ($student) {
+                    $student->user?->update(['name' => $row['student_name']]);
+                    $student->update(['programme_id' => $row['programme_id']]);
+                } else {
+                    $user = User::create([
+                        'name'  => $row['student_name'],
+                        'email' => null,
+                        'role'  => 'Student',
+                    ]);
+                    $student = Student::create([
+                        'matric_number' => $row['matric_number'],
+                        'users_id'      => $user->id,
+                        'programme_id'  => $row['programme_id'],
+                    ]);
+                    $stats['students']++;
+                }
+                $studentCache[$matricKey] = $student->student_id;
+            }
+            $studentId = $studentCache[$matricKey];
+
+            // ---- Teaching assignment ----
+            $ta = Teaching_Assigment::firstOrCreate(
+                [
+                    'lecturer_id'          => $lecturerId,
+                    'course_id'            => $row['course_id'],
+                    'academic_sessions_id' => $row['session_id'],
+                ],
+                ['assigned_at' => now()]
+            );
+            if ($ta->wasRecentlyCreated) $stats['assignments']++;
+
+            // ---- Subject enrollment ----
+                       $se = Subject_Enrollment::firstOrCreate([
+                'student_id'           => $studentId,
+                'course_id'            => $row['course_id'],
+                'academic_sessions_id' => $row['session_id'],
+            ]);
+            if ($se->wasRecentlyCreated) $stats['enrollments']++;
+
+            // ---- Student ↔ Lecturer pairing (who actually taught this student) ----
+            $sla = StudentLecturerAssignment::firstOrCreate([
+                'student_id'           => $studentId,
+                'lecturer_id'          => $lecturerId,
+                'course_id'            => $row['course_id'],
+                'academic_sessions_id' => $row['session_id'],
+            ]);
+            if ($sla->wasRecentlyCreated) $stats['pairings']++;
+        }
+    });
+
+     Toaster::success(
+        "Import done — {$stats['lecturers']} new lecturers, {$stats['students']} new students, "
+        . "{$stats['assignments']} teaching assignments, {$stats['enrollments']} enrollments, "
+        . "{$stats['pairings']} student-lecturer pairings. , "
+        . "{$stats['faculties_fixed']} lecturer faculties backfilled, "
+
+    );
+
+    $this->reset(['enrollFile', 'enrollRows', 'enrollErrors', 'enrollShowPreview']);
+}
+
+public function updatedEnrollFile()
+{
+    $this->validate(['enrollFile' => 'required|file|mimes:csv,txt|max:4096']);
+    $this->parseEnroll();
+}
+
+private function parseEnroll()
+{
+    $this->enrollRows = [];
+    $this->enrollErrors = [];
+
+    // Preload every lookup once.
+    $facultyMap = Faculty::get()->mapWithKeys(fn ($f) => [$this->normalizeKey($f->faculty_code) => $f->faculty_id]);
+    $courseMap = Course::get()->mapWithKeys(fn ($c) => [$this->normalizeKey($c->course_code) => $c->course_id]);
+    $progMap   = Programme::get()->mapWithKeys(fn ($p) => [$this->normalizeKey($p->programme_code) => [
+            'id'      => $p->programme_id,
+            'type_id' => $p->programme_type_id,
+        ],
+    ]);
+    // Sessions keyed by code + programme_type
+    $sessionMap = AcademicSession::get()->mapWithKeys(fn ($s) => [
+        $this->normalizeKey($s->session_code) . '-' . $s->programme_type_id => $s->academic_sessions_id,
+    ]);
+
+    $deptMap = Department::get()->mapWithKeys(fn ($d) => [
+    $this->normalizeKey($d->code) => [
+        'id'         => $d->department_id,
+        'faculty_id' => $d->faculty_id,
+        ],
+    ]);
+
+    $csv = array_map('str_getcsv', file($this->enrollFile->getRealPath()));
+    array_shift($csv);
+
+    foreach ($csv as $index => $row) {
+        $rowNumber = $index + 2;
+        if (empty(array_filter($row))) continue;
+
+        $data = [
+            'session_code'          => trim($row[0] ?? ''),
+            'course_code'           => trim($row[1] ?? ''),
+            'staff_number'          => trim($row[2] ?? ''),
+            'lecturer_name'         => trim($row[3] ?? ''),
+            'lecturer_faculty_code' => trim($row[4] ?? ''),
+            'matric_number'         => trim($row[5] ?? ''),
+            'student_name'          => trim($row[6] ?? ''),
+            'programme_code'        => trim($row[7] ?? ''),
+            'lecturer_department_code' => trim($row[8] ?? ''),
+            'row_number'            => $rowNumber,
+        ];
+
+        $errors = [];
+
+        foreach (['session_code', 'course_code', 'staff_number', 'lecturer_name',
+          'matric_number', 'student_name', 'programme_code',
+          'lecturer_department_code'] as $field) {
+            if ($data[$field] === '') {
+                $errors[] = str_replace('_', ' ', ucfirst($field)) . ' is required';
+            }
+        }
+
+        // Course
+        $courseId = $courseMap[$this->normalizeKey($data['course_code'])] ?? null;
+        if ($data['course_code'] !== '' && ! $courseId) {
+            $errors[] = "Course '{$data['course_code']}' not found — import courses first";
+        }
+
+        // Programme (also gives us the programme_type for the session lookup)
+        $prog = $progMap[$this->normalizeKey($data['programme_code'])] ?? null;
+        if ($data['programme_code'] !== '' && ! $prog) {
+            $errors[] = "Programme '{$data['programme_code']}' not found — import programmes first";
+        }
+
+        // Session — needs code AND the programme's type
+        $sessionId = null;
+        if ($prog && $data['session_code'] !== '') {
+            $key = $this->normalizeKey($data['session_code']) . '-' . $prog['type_id'];
+            $sessionId = $sessionMap[$key] ?? null;
+            if (! $sessionId) {
+                $errors[] = "Session '{$data['session_code']}' not found for this programme's type — import academic sessions first";
+            }
+        }
+
+        $dept = $deptMap[$this->normalizeKey($data['lecturer_department_code'])] ?? null;
+        if ($data['lecturer_department_code'] !== '' && ! $dept) {
+            $errors[] = "Department '{$data['lecturer_department_code']}' not found — import departments first";
+        }
+
+        // faculty is DERIVED from department — never read straight from the CSV
+        $facultyId = $dept['faculty_id'] ?? null;
+
+       // the faculty column is now only a cross-check against BTM's data
+        if ($dept && $data['lecturer_faculty_code'] !== '') {
+            $csvFacultyId = $facultyMap[$this->normalizeKey($data['lecturer_faculty_code'])] ?? null;
+
+            if ($csvFacultyId && $csvFacultyId !== $facultyId) {
+                $errors[] = "Faculty '{$data['lecturer_faculty_code']}' does not match "
+                        . "department '{$data['lecturer_department_code']}'";
+            }
+        }
+
+        if (empty($errors)) {
+            $data['course_id']    = $courseId;
+            $data['programme_id'] = $prog['id'];
+            $data['session_id']   = $sessionId;
+            $data['faculty_id']    = $facultyId;
+            $data['department_id'] = $dept['id'] ?? null;
+            $this->enrollRows[] = $data;
+        } else {
+            $this->enrollErrors[] = ['row' => $rowNumber, 'data' => $data, 'errors' => $errors];
+        }
+    }
+
+    if (count($this->enrollRows) > 0) {
+        $this->enrollShowPreview = true;
+        Toaster::success(count($this->enrollRows) . ' valid rows found.');
+    }
+    if (count($this->enrollErrors) > 0) {
+        Toaster::warning(count($this->enrollErrors) . ' rows have errors.');
+    }
+
+}
+
+    public function render()
+    {
+        return view('livewire.admin.import.import-csv');
+    }
+}

@@ -1,0 +1,670 @@
+@import "tailwindcss";
+@import "../../vendor/livewire/flux/dist/flux.css";
+
+@source "../../app";
+@source "../../resources";
+@source "../../vendor/livewire/livewire/src";
+@source '../views';
+@source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
+@source '../../vendor/livewire/flux-pro/stubs/**/*.blade.php';
+@source '../../vendor/livewire/flux/stubs/**/*.blade.php';
+@source '../../vendor/masmerise/livewire-toaster/resources/views/*.blade.php';
+
+/* Preline UI */
+@import "../../node_modules/preline/variants.css";
+@source "../../node_modules/preline/dist/*.js";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@source inline("{bg,border,text}-{success,warning,danger,muted}{,-tint}{,/30}");
+
+@theme {
+    --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+    --font-serif: "Lora", ui-serif, Georgia, serif;
+
+    --color-surface: oklch(1 0 0);
+    --color-brand-50:  oklch(0.97 0.010 250);
+    --color-brand-100: oklch(0.94 0.022 250);
+    --color-brand-200: oklch(0.885 0.040 250);
+    --color-brand-300: oklch(0.805 0.062 250);
+    --color-brand-500: oklch(0.60 0.100 250);
+    --color-brand-700: oklch(0.40 0.083 250);
+    --color-brand-800: oklch(0.30 0.070 250);
+    --color-brand-900: oklch(0.235 0.055 250);
+
+    --color-teal-600: oklch(0.50 0.07 210);
+    --color-gold-500: oklch(0.72 0.11 80);
+
+    --color-success: oklch(0.55 0.12 150);
+    --color-success-tint: oklch(0.94 0.04 150);
+    --color-warning: oklch(0.68 0.13 70);
+    --color-warning-tint: oklch(0.96 0.04 80);
+    --color-danger: oklch(0.52 0.16 25);
+    --color-danger-tint: oklch(0.95 0.03 25);
+
+    --color-ink: oklch(0.26 0.02 250);
+    --color-text-2: oklch(0.35 0.02 250);
+    --color-muted: oklch(0.48 0.02 250);
+    --color-line: oklch(0.86 0.01 250);
+    --color-canvas: oklch(0.97 0.005 250);
+}
+
+body { font-variant-numeric: tabular-nums; }
+
+@layer theme {
+    .dark {
+        --color-accent: var(--color-white);
+        --color-accent-content: var(--color-white);
+        --color-accent-foreground: var(--color-neutral-800);
+    }
+}
+
+img {
+    -webkit-touch-callout: none;
+}
+
+@layer base {
+    *,
+    ::after,
+    ::before,
+    ::backdrop,
+    ::file-selector-button {
+        border-color: var(--color-gray-200, currentColor);
+    }
+}
+
+@layer components {
+    /* Shell for any list page: table flush to edges, corners clipped */
+    .list-card {
+        border: 1px solid var(--color-line);
+        background: #fff;
+        border-radius: 12px;
+        overflow: hidden;
+    }
+    .dark .list-card { background: var(--color-neutral-900); border-color: var(--color-neutral-800); }
+
+    .list-card-head {
+        display: flex; flex-wrap: wrap; align-items: flex-start;
+        justify-content: space-between; gap: 0.75rem;
+        border-bottom: 1px solid var(--color-line);
+        padding: 1rem 18px;
+    }
+    .dark .list-card-head { border-color: var(--color-neutral-800); }
+
+    .list-card-title {
+        font-family: var(--font-serif);
+        font-size: 20px; font-weight: 600; line-height: 1.75rem;
+        color: var(--color-ink);
+    }
+    .dark .list-card-title { color: #fff; }
+    .list-card-sub { font-size: 13.5px; color: var(--color-muted); margin-top: 2px; }
+
+    .list-card-foot {
+        border-top: 1px solid var(--color-line);
+        padding: 0.875rem 18px;
+        font-size: 13.5px; color: var(--color-muted);
+    }
+    .dark .list-card-foot { border-color: var(--color-neutral-800); }
+
+    /* Mobile cards */
+    .list-mobile > * + * { border-top: 1px solid var(--color-line); }
+    .dark .list-mobile > * + * { border-color: var(--color-neutral-800); }
+    .list-mobile-item { padding: 1rem; }
+
+    .list-mobile-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.75rem; }
+    .list-mobile-title { font-size: 13.5px; font-weight: 600; color: var(--color-ink); }
+    .dark .list-mobile-title { color: var(--color-neutral-200); }
+    .list-mobile-meta { font-size: 13.5px; line-height: 1.35; color: var(--color-muted); margin-top: 2px; }
+
+    .list-mobile-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; margin-top: 0.75rem; }
+    .list-mobile-label {
+        font-size: 12px; font-weight: 600; line-height: 1rem;
+        letter-spacing: 0.04em; text-transform: uppercase;
+        color: var(--color-muted);
+    }
+    .list-mobile-value { font-size: 13.5px; line-height: 1.35; color: var(--color-ink); margin-top: 2px; }
+    .dark .list-mobile-value { color: var(--color-neutral-300); }
+
+    /* Status pills */
+    .pill { display: inline-flex; align-items: center; gap: 0.375rem; flex: none;
+            border-radius: 999px; padding: 0.25rem 0.625rem;
+            font-size: 12px; font-weight: 600; }
+    .pill::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+    .pill-success { background: var(--color-success-tint); color: var(--color-success); }
+    .pill-warning { background: var(--color-warning-tint); color: var(--color-warning); }
+    .pill-muted   { background: var(--color-canvas); color: var(--color-muted); }
+
+    /* Full-width action button, mobile */
+    .btn-primary {
+        display: inline-flex; align-items: center; justify-content: center; gap: 0.375rem;
+        border-radius: 8px; padding: 0.5rem 1rem;
+        font-size: 13.5px; font-weight: 600; color: #fff;
+        background: var(--color-brand-800);
+        transition: background-color .12s ease;
+    }
+    .btn-primary:hover { background: var(--color-brand-900); }
+    .btn-block { width: 100%; }
+}
+
+
+
+[data-flux-field]:not(ui-radio, ui-checkbox) {
+    display: grid;
+    gap: 0.5rem;
+}
+
+[data-flux-label] {
+    margin-bottom: 0 !important;
+    line-height: 1.25 !important;
+}
+
+input:focus[data-flux-control],
+textarea:focus[data-flux-control],
+select:focus[data-flux-control] {
+    outline: none;
+    box-shadow: 0 0 0 2px var(--color-accent),
+        0 0 0 4px var(--color-accent-foreground);
+}
+
+/* --- Brand tokens --- */
+:root {
+    --brand-50:  oklch(0.972 0.010 250);
+    --brand-100: oklch(0.940 0.022 250);
+    --brand-200: oklch(0.885 0.040 250);
+    --brand-300: oklch(0.805 0.062 250);
+    --brand-400: oklch(0.705 0.085 250);
+    --brand-500: oklch(0.600 0.100 250);
+    --brand-600: oklch(0.500 0.095 250);
+    --brand-700: oklch(0.400 0.083 250);
+    --brand-800: oklch(0.300 0.070 250);
+    --brand-900: oklch(0.235 0.055 250);
+
+    --skydash-primary-50:  var(--brand-50);
+    --skydash-primary-600: var(--brand-800);
+    --skydash-primary-700: var(--brand-900);
+    --skydash-row-border: rgba(17, 24, 39, 0.12);
+
+    --skydash-thead-bg: var(--brand-800);
+    --color-accent-content: var(--brand-800);
+}
+
+.dark {
+    --skydash-primary-50:  oklch(0.30 0.07 250 / 0.22);
+    --skydash-primary-600: var(--brand-300);
+    --skydash-primary-700: var(--brand-400);
+    --skydash-row-border: rgba(255, 255, 255, 0.08);
+
+    --skydash-thead-bg: oklch(0.26 0.05 250);
+    --color-accent-content: var(--brand-300);
+
+     /* Surface + text tokens flip here so every page follows automatically */
+    --color-canvas:  oklch(0.17 0.005 250);
+    --color-surface: oklch(0.21 0.006 250);
+    --color-ink:     oklch(0.92 0.008 250);
+    --color-text-2:  oklch(0.80 0.015 250);
+    --color-muted:   oklch(0.72 0.015 250);
+    --color-line:    oklch(0.28 0.008 250);
+
+    --color-success-tint: oklch(0.30 0.05 150);
+    --color-warning-tint: oklch(0.32 0.05 80);
+    --color-danger-tint:  oklch(0.30 0.05 25);
+}
+
+/* --- Active sidebar item (overrides Flux's data-current:* utilities) --- */
+[data-flux-navlist-item][data-current] {
+    background: var(--skydash-primary-50) !important;
+    color: var(--brand-800) !important;
+    border-inline-start: 3px solid var(--brand-800);
+    border-radius: 10px;
+}
+
+[data-flux-navlist-item][data-current] svg {
+    color: currentColor;
+}
+
+/* Hover state for all sidebar items */
+[data-flux-navlist-item] {
+    transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+[data-flux-navlist-item],
+[data-flux-navlist-group] > button {
+    transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+
+/* Ensure icons change color on hover too */
+[data-flux-navlist-item]:hover {
+    background: var(--brand-800) !important;
+    color: #fff !important;
+    border-radius: 10px;
+}
+
+[data-flux-navlist-item]:hover,
+[data-flux-navlist-item][data-current] {
+    background: var(--brand-800) !important;
+    color: #fff !important;
+    border-radius: 10px;
+}
+
+[data-flux-navlist-item]:hover,
+[data-flux-navlist-group] > button:hover,
+[data-flux-navlist-group] > button[data-open] {
+    background: var(--brand-50);
+    color: var(--brand-800);
+    border-radius: 10px;
+}
+
+
+
+[data-flux-navlist-item][data-current]:hover {
+    border-inline-start-color: #fff;
+}
+
+[data-flux-navlist-group] > button:hover svg,
+[data-flux-navlist-group] > button[data-open] svg {
+    color: var(--brand-800);
+}
+
+.dark [data-flux-navlist-item]:hover {
+    background: var(--brand-700) !important;
+}
+.dark [data-flux-navlist-item]:hover,
+.dark [data-flux-navlist-group] > button:hover {
+    background: var(--brand-700) !important;
+}
+
+
+[data-flux-navlist-item]:hover svg,
+[data-flux-navlist-item][data-current] svg {
+    color: #fff !important;
+}
+
+
+/* Dropdown/Select styling to match skydash-input */
+.skydash-select {
+    width: 100%;
+    border: 1px solid var(--skydash-row-border);
+    background: #fff;
+    color: #111827;
+    border-radius: 12px;
+    padding: 0.75rem 1rem;
+    border-color: #1C3557;
+    font-size: 0.875rem;
+
+    /* Custom dropdown arrow */
+    background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3e%3cpath stroke='%236b7280' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='m6 8 4 4 4-4'/%3e%3c/svg%3e");
+    background-position: right 0.75rem center;
+    background-repeat: no-repeat;
+    background-size: 1.5em 1.5em;
+    padding-right: 3.0rem;
+
+    /* Remove default styling */
+    appearance: none;
+    -webkit-appearance: none;
+    -moz-appearance: none;
+}
+
+.skydash-input {
+    width: 100%;
+    border: 1px solid var(--skydash-row-border);
+    background: #fff;
+    color: #111827;
+    border-radius: 12px;
+    padding: 0.75rem 1rem; /* py-3 px-4 */
+    border-color: #1C3557;
+}
+.dark .skydash-input {
+    background: #0f172a;
+    color: #f3f4f6;
+    border-color: var(--skydash-row-border);
+}
+.skydash-input::placeholder {
+    color: #9ca3af;
+}
+.dark .skydash-input::placeholder {
+    color: #6b7280;
+}
+
+/* Purple focus ring */
+.skydash-input:focus {
+    outline: none;
+    border-color: var(--skydash-primary-600);
+    box-shadow: 0 0 0 3px var(--skydash-primary-50),
+        0 0 0 1px var(--skydash-primary-600);
+}
+
+.dark .skydash-select {
+    background: #0f172a;
+    color: #f3f4f6;
+    border-color: var(--skydash-row-border);
+
+    /* Dark mode dropdown arrow */
+    width: 100%;
+    border: 1px solid var(--skydash-row-border);
+    color: #f3f4f6;
+    border-radius: 12px;
+    padding: 0.75rem 1rem;
+    font-size: 0.875rem;
+
+    /* Custom dropdown arrow */
+    background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3e%3cpath stroke='%236b7280' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='m6 8 4 4 4-4'/%3e%3c/svg%3e");
+    background-position: right 0.75rem center;
+    background-repeat: no-repeat;
+    background-size: 1.5em 1.5em;
+    padding-right: 3.0rem;
+
+    /* Remove default styling */
+    appearance: none;
+    -webkit-appearance: none;
+    -moz-appearance: none;
+}
+
+/* Focus state matching input */
+.skydash-select:focus {
+    outline: none;
+    border-color: var(--skydash-primary-600);
+    box-shadow: 0 0 0 3px var(--skydash-primary-50),
+        0 0 0 1px var(--skydash-primary-600);
+}
+
+/* Option styling */
+.skydash-select option {
+    background: #fff;
+    color: #111827;
+    padding-left: 1rem;
+    padding-right: 1rem;
+
+}
+
+.dark .skydash-select option {
+    background: #0f172a;
+    color: #f3f4f6;
+
+    padding-left: 1rem;
+    padding-right: 1rem;
+}
+
+/* Hover state for better UX */
+.skydash-select:hover {
+    border-color: var(--skydash-primary-600);
+}
+
+/* Error state for validation */
+.skydash-select--error {
+    border-color: #ef4444;
+    box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.1);
+}
+
+/* Disabled state */
+.skydash-select:disabled {
+    background: #f9fafb;
+    color: #9ca3af;
+    cursor: not-allowed;
+    opacity: 0.6;
+}
+
+.dark .skydash-select:disabled {
+    background: #1f2937;
+    color: #6b7280;
+}
+
+/* Add to your CSS */
+.skydash-field-group {
+    position: relative;
+}
+
+.skydash-field-icon {
+ position: absolute;
+  left: .75rem;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.skydash-field-icon svg {
+  width: 1.125rem;
+  height: 1.125rem;
+  display: block;
+  color: #6b7280;
+}
+
+.skydash-clear {
+  position: absolute;
+  right: .5rem;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;    /* ensures consistent space */
+  height: 2rem;
+  color: #6b7280;
+}
+
+.skydash-clear:hover { opacity: .8; }
+
+.skydash-input--with-icon{           /* icon width 1.25rem + left 0.75rem + gap 0.5rem */
+  padding-left: 2.75rem;
+}
+.skydash-input--with-clear{          /* space for the clear "X" button on the right */
+  padding-right: 2.25rem;
+}
+
+.skydash-select--with-icon {
+    padding-left: 2.5rem;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    [data-flux-navlist-group] > div {
+        opacity: 0;
+        translate: 0 -4px;
+        transition: opacity 0.16s ease, translate 0.16s ease,
+                    display 0.16s allow-discrete;
+    }
+
+    [data-flux-navlist-group] > div[data-open] {
+        opacity: 1;
+        translate: 0 0;
+    }
+
+    @starting-style {
+        [data-flux-navlist-group] > div[data-open] {
+            opacity: 0;
+            translate: 0 -4px;
+        }
+    }
+}
+
+
+
+/* Card wrapper */
+.skydash-card {
+    border: 1px solid oklch(0.90 0.01 250);
+    background: #fff;
+    border-radius: 16px;
+    box-shadow: 0 8px 28px oklch(0.30 0.07 250 / 0.08);
+    padding: clamp(1rem, 2vw, 2rem);
+    overflow: visible ;
+}
+.dark .skydash-card {
+    background: #0f172a;
+}
+
+/* Card header (title + subtitle) */
+.skydash-card-head {
+    margin-bottom: 1rem;
+}
+.skydash-card-title {
+    font-weight: 700;
+    color: #111827;
+}
+.dark .skydash-card-title {
+    color: #f9fafb;
+}
+.skydash-card-sub {
+    font-size: 0.9rem;
+    color: #6b7280;
+}
+.dark .skydash-card-sub {
+    color: #9ca3af;
+}
+
+/* Inputs */
+.skydash-label {
+    font-size: 0.875rem;
+    font-weight: 500;
+    margin-bottom: 0.5rem;
+    color: #111827;
+}
+.dark .skydash-label {
+    color: #f9fafb;
+}
+
+
+
+/* Checkbox accent (if you add one) */
+.skydash-checkbox {
+    accent-color: var(--skydash-primary-600);
+}
+
+/* Buttons */
+.skydash-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.375rem;
+    font-weight: 600;
+    font-size: 0.875rem;
+    padding: 0.625rem 1rem;
+    border-radius: 12px;
+    border: 0;
+    cursor: pointer;
+    transition: filter 0.15s ease, transform 0.05s ease;
+}
+.skydash-btn--full {
+    display: flex;
+    width: 100%;
+}
+
+.skydash-btn:active {
+    transform: translateY(0.5px);
+}
+
+.skydash-btn-primary {
+    background: var(--skydash-primary-600);
+    color: #fff;
+    box-shadow: 0 6px 16px rgba(75, 73, 172, 0.25);
+}
+
+.skydash-btn-primary:hover {
+    filter: brightness(0.95);
+}
+
+.skydash-btn-primary:focus {
+    outline: none;
+    box-shadow: 0 0 0 4px var(--skydash-primary-50),
+        0 0 0 1px var(--skydash-primary-700);
+}
+
+/* Table base */
+.skydash-table {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+}
+
+/* Header (purple bar) */
+.skydash-thead {
+    background: var(--skydash-thead-bg);
+    color: #fff;
+}
+.skydash-thead th {
+    font-size: 0.75rem; /* text-xs */
+    font-weight: 700; /* semibold/bold */
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+    padding: 0.875rem 1.5rem; /* py-3.5 px-6 */
+    white-space: nowrap;
+}
+
+/* Body rows */
+.skydash-tbody tr {
+    box-shadow: inset 0 -1px 0 0 var(--skydash-row-border);
+}
+
+.skydash-tbody td {
+    padding: 0.75rem 1.5rem; /* py-3 px-6 */
+    vertical-align: middle;
+    color: #111827;
+    border-bottom: 1px solid var(--skydash-row-border);
+    transition: background-color 0.12s ease;
+}
+.dark .skydash-tbody td {
+    color: #f9fafb;
+}
+
+/* Allow specific cells to wrap (long names, descriptions) */
+.skydash-tbody td.skydash-td--wrap {
+    white-space: normal;
+    line-height: 1.35;
+}
+
+/* Optional: cap at two lines with an ellipsis */
+.skydash-tbody td.skydash-td--clamp {
+    white-space: normal;
+    line-height: 1.35;
+}
+.skydash-tbody td.skydash-td--clamp > span {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+/* Zebra (optional) */
+.skydash-tbody tr:nth-child(even) {
+    background: rgba(2, 6, 23, 0.015);
+}
+.dark .skydash-tbody tr:nth-child(even) {
+    background: rgba(255, 255, 255, 0.03);
+}
+
+/* Small rounded corners on header row */
+.skydash-thead th:first-child {
+    border-top-left-radius: 0;
+}
+.skydash-thead th:last-child {
+    border-top-right-radius: 0;
+}
+
+.delete-confirm-modal {
+    display: none;
+}
+
+.delete-confirm:checked ~ .delete-confirm-modal {
+    display: flex;
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.5);
+    align-items: center;
+    justify-content: center;
+    z-index: 50;
+}
+.delete-confirm {
+    display: none;
+}
+
+.stretch-card {
+  @include display-flex;
+  @include align-items(stretch);
+  @include justify-content(stretch);
+  >.card{
+    width: 100%;
+    min-width: 100%;
+  }
+}
+
+/* \[:where(&)\]:size-4 {
+    @apply size-4;
+} */
