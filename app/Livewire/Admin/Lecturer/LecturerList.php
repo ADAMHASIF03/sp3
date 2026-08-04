@@ -196,13 +196,34 @@ class LecturerList extends Component
         Toaster::success("Password reset for {$user->name}. They'll set a new one on their next login.");
     }
 
+        public function toggleDepartmentReports($lecturerId)
+    {
+        abort_unless(auth()->user()->isAdmin(), 403);
+
+        $lecturer = Lecturer::with('user', 'department')->findOrFail($lecturerId);
+
+        if (blank($lecturer->department_id)) {
+            Toaster::error("{$lecturer->user?->name} has no department assigned.");
+            return;
+        }
+
+        $lecturer->can_view_department_reports = ! $lecturer->can_view_department_reports;
+        $lecturer->save();
+
+        Toaster::success(
+            $lecturer->can_view_department_reports
+                ? "{$lecturer->user?->name} can now view reports for {$lecturer->department->name}."
+                : "Department report access removed for {$lecturer->user?->name}."
+        );
+    }
+
     public function render()
     {
         $activeSessions = AcademicSession::current()->get();
         $activeSessionIds = $activeSessions->pluck('academic_sessions_id');
 
         $lecturers = Lecturer::query()
-            ->with(["user", "faculty", "department"])
+            ->with(["user", "department.faculty"])
 
             ->when($this->search, function ($query) {
                 $query->where(function ($q) {

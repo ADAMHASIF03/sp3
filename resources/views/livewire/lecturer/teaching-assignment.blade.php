@@ -12,10 +12,13 @@
 							<div>
 								<h2 class="text-xl font-semibold text-gray-800 dark:text-neutral-200">My Teaching Assignments</h2>
 								<p class="text-sm text-gray-600 dark:text-neutral-400">
-									Current Semester
-									{{ $currentAcademicSession ? "(Term {$currentAcademicSession->term}, {$currentAcademicSession->academic_year})" : "— no current Academic Session" }}
-								</p>
-
+                                    @if ($activeSessions->isEmpty())
+                                        No active academic session
+                                    @else
+                                        Active:
+                                        {{ $activeSessions->map(fn ($s) => "Term {$s->term}, {$s->academic_year}")->join(' | ') }}
+                                    @endif
+                                </p>
 								@if ($lecturer)
 									<p class="mt-1 text-xs text-gray-500 dark:text-neutral-500">
 										Lecturer: {{ $lecturer->user?->name ?? "Unknown" }}

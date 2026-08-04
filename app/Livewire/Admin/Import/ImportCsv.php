@@ -673,7 +673,7 @@ public function importEnroll()
                 $lecturer->user?->update(['name' => $row['lecturer_name']]);
 
                 $fill = [];
-                if (blank($lecturer->faculty_id)    && $row['faculty_id'])    $fill['faculty_id']    = $row['faculty_id'];
+
                 if (blank($lecturer->department_id) && $row['department_id']) $fill['department_id'] = $row['department_id'];
 
                 if ($fill) {
@@ -689,7 +689,6 @@ public function importEnroll()
                 $lecturer = Lecturer::create([
                     'staff_number'  => $row['staff_number'],
                     'users_id'      => $user->id,
-                    'faculty_id'    => $row['faculty_id'],
                     'department_id' => $row['department_id'],
                 ]);
                 $stats['lecturers']++;

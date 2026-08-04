@@ -17,15 +17,6 @@
         .header h2 { font-size: 11pt; margin: 0 0 12px; font-weight: normal; }
         .jabatan { font-size: 10pt; font-weight: bold; text-align: left; margin-bottom: 6px; }
 
-        .dept-heading {
-            font-size: 10pt;
-            font-weight: bold;
-            margin: 14px 0 6px;
-            page-break-after: avoid;
-        }
-
-        table { margin-bottom: 10px; }
-
         table { width: 100%; border-collapse: collapse; }
         thead { display: table-header-group; }   /* repeat header on every page */
         tr { page-break-inside: avoid; }
@@ -56,85 +47,104 @@
         }
         .signature { margin-top: 40px; width: 45%; }
         .sig-line { border-bottom: 1px solid #000; height: 36px; margin-bottom: 4px; }
+        tfoot td { background: #f2f2f2; font-size: 9pt; }
+        tfoot { display: table-row-group; }
     </style>
 </head>
 <body>
 
-        <div class="header">
-            <h1>Laporan Soal Selidik Pengajaran dan Pembelajaran</h1>
-            <h2>
-                @if ($session)
-                    Sesi {{ $session->term }}, Tahun Akademik {{ $session->academic_year }}
-                @else
-                    Semua Sesi Akademik
-                @endif
-            </h2>
-        </div>
+    <div class="header">
+        <h1>Laporan Soal Selidik Pengajaran dan Pembelajaran</h1>
+        <h2>
+            @if ($session)
+                Sesi {{ $session->term }}, Tahun Akademik {{ $session->academic_year }}
+            @else
+                Semua Sesi Akademik
+            @endif
+        </h2>
+    </div>
 
-        <div class="jabatan">{{ $faculty->faculty_name ?? 'Fakulti' }}</div>
+   @php $department = $department ?? null; @endphp
 
-    @php
-        $byDepartment = $rows->groupBy(fn ($r) => $r->lecturer?->department?->name ?? 'Tiada Jabatan');
-        $bil = 0;
-    @endphp
+    <div class="jabatan">
+        {{ $faculty->faculty_name ?? 'Fakulti' }}
+        @if ($department)
+            &mdash; {{ $department->name }}
+        @endif
+    </div>
 
-    @forelse ($byDepartment as $deptName => $deptRows)
-        <div class="dept-heading">{{ $deptName }}</div>
+    <table>
+        <thead>
+            <tr>
+                <th class="num">Bil</th>
+                <th>Nama</th>
+                <th class="staf">No. Staf</th>
+                <th class="kod">Kod Kursus</th>
+                <th>Nama Kursus</th>
+                <th class="markah">Jumlah Purata Markah</th>
+                <th class="status">Status</th>
+            </tr>
+        </thead>
+        <tbody>
+            @php
+                $grouped = $rows->groupBy('lecturer_id');
+                $bil = 0;
+            @endphp
 
-        <table>
-            <thead>
-                <tr>
-                    <th class="num">Bil</th>
-                    <th>Nama</th>
-                    <th class="staf">No. Staf</th>
-                    <th class="kod">Kod Kursus</th>
-                    <th>Nama Kursus</th>
-                    <th class="markah">Jumlah Purata Markah</th>
-                    <th class="status">Status</th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach ($deptRows->groupBy('lecturer_id') as $lecturerRows)
-                    @php $bil++; $span = $lecturerRows->count(); @endphp
+            @forelse ($grouped as $lecturerRows)
+                @php $bil++; $span = $lecturerRows->count(); @endphp
 
-                    @foreach ($lecturerRows as $i => $row)
-                        <tr>
-                            @if ($i === 0)
-                                <td class="num" rowspan="{{ $span }}">{{ $bil }}</td>
-                                <td rowspan="{{ $span }}">{{ $row->lecturer?->user?->name ?? '—' }}</td>
-                                <td class="staf" rowspan="{{ $span }}">{{ $row->lecturer?->staff_number ?? '—' }}</td>
+                @foreach ($lecturerRows as $i => $row)
+                    <tr>
+                        @if ($i === 0)
+                            <td class="num" rowspan="{{ $span }}">{{ $bil }}</td>
+                            <td rowspan="{{ $span }}">{{ $row->lecturer?->user?->name ?? '—' }}</td>
+                            <td class="staf" rowspan="{{ $span }}">{{ $row->lecturer?->staff_number ?? '—' }}</td>
+                        @endif
+
+                        <td class="kod">{{ $row->course?->course_code ?? '—' }}</td>
+                        <td>{{ $row->course?->course_name ?? '—' }}</td>
+                        <td class="markah">
+                            @if ((int) $row->respondent_count === 0)
+                                —
+                            @else
+                                {{ number_format(\App\Support\EvaluationScoring::normalize((float) $row->avg_score), 2) }}
                             @endif
-
-                            <td class="kod">{{ $row->course?->course_code ?? '—' }}</td>
-                            <td>{{ $row->course?->course_name ?? '—' }}</td>
-                            <td class="markah">
-                                @if ((int) $row->respondent_count === 0)
-                                    —
-                                @else
-                                    {{ number_format(\App\Support\EvaluationScoring::normalize((float) $row->avg_score), 2) }}
-                                @endif
-                            </td>
-                            <td class="status">
-                                @if ((int) $row->respondent_count === 0)
-                                    Tiada Maklum Balas
-                                @else
-                                    {{ \App\Support\EvaluationScoring::performanceBand(
-                                        \App\Support\EvaluationScoring::normalize((float) $row->avg_score)
-                                    ) }}
-                                @endif
-                            </td>
-                        </tr>
-                    @endforeach
+                        </td>
+                        <td class="status">
+                            @if ((int) $row->respondent_count === 0)
+                                Tiada Maklum Balas
+                            @else
+                                {{ \App\Support\EvaluationScoring::performanceBand(
+                                    \App\Support\EvaluationScoring::normalize((float) $row->avg_score)
+                                ) }}
+                            @endif
+                        </td>
+                    </tr>
                 @endforeach
-            </tbody>
-        </table>
-    @empty
-        <table>
-            <tbody>
-                <tr><td colspan="7" style="text-align:center;padding:20px;">Tiada rekod ditemui.</td></tr>
-            </tbody>
-        </table>
-    @endforelse
+            @empty
+                <tr>
+                    <td colspan="7" style="text-align: center; padding: 20px;">
+                        Tiada rekod ditemui.
+                    </td>
+                </tr>
+            @endforelse
+        </tbody>
+        <tfoot>
+            <tr>
+                <td colspan="5" style="font-weight: bold; text-align: right;">
+                    Purata Keseluruhan Jabatan
+                    <span style="font-weight: normal; font-size: 8pt;">
+                        ({{ $summary['courses_scored'] }} daripada {{ $summary['courses_total'] }} kursus dinilai)
+                    </span>
+                </td>
+                <td class="markah" style="font-weight: bold;">
+                    {{ $summary['average'] !== null ? number_format($summary['average'], 2) : '—' }}
+                </td>
+                <td class="status"></td>
+            </tr>
+        </tfoot>
+    </table>
 
     <div class="signature">
         <div class="sig-line"></div>

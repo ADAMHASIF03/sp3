@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
+
 class Lecturer extends Model
 {
 
@@ -18,8 +19,10 @@ class Lecturer extends Model
     public function user(): BelongsTo{
         return $this->belongsTo(User::class, 'users_id', 'id');}
 
-     public function faculty(): BelongsTo{
-        return $this->belongsTo(Faculty::class, 'faculty_id', 'faculty_id');}
+   public function getFacultyAttribute()
+    {
+        return $this->department?->faculty;
+    }
 
     public function teachingAssignments(): HasMany{
         return $this->hasMany(Teaching_Assigment::class, 'lecturer_id' , 'lecturer_id');}
@@ -37,14 +40,25 @@ class Lecturer extends Model
 
    /* ---------- Report visibility ---------- */
 
-    /** Single source of truth for precedence. Faculty outranks department. */
+    /* Single source of truth for precedence. Faculty outranks department.
     public function reportScope(): string
     {
         if ($this->can_view_faculty_reports)    return 'faculty';
         if ($this->can_view_department_reports) return 'department';
         return 'none';
     }
+    */
 
+    /* Label for the report heading.
+    public function reportScopeLabel(): string
+    {
+        return match ($this->reportScope()) {
+            'faculty'    => 'Laporan Fakulti — ' . ($this->faculty->faculty_name ?? '—'),
+            'department' => 'Laporan Jabatan — ' . ($this->department->name ?? '—'),
+            default      => 'Laporan',
+        };
+    }*/
+        
     public function canViewReports(): bool
     {
         return $this->reportScope() !== 'none';
@@ -53,26 +67,10 @@ class Lecturer extends Model
     /** Constrain a Lecturer query to what $viewer is permitted to see. */
     public function scopeVisibleTo($query, Lecturer $viewer)
     {
-        return match ($viewer->reportScope()) {
-            'faculty' => $viewer->faculty_id
-                ? $query->where('faculty_id', $viewer->faculty_id)
-                : $query->whereRaw('1 = 0'),
-
-            'department' => $viewer->department_id
-                ? $query->where('department_id', $viewer->department_id)
-                : $query->whereRaw('1 = 0'),
-
-            default => $query->whereRaw('1 = 0'),
-        };
+        return $viewer->can_view_department_reports && $viewer->department_id
+            ? $query->where('department_id', $viewer->department_id)
+            : $query->whereRaw('1 = 0');
     }
 
-    /** Label for the report heading. */
-    public function reportScopeLabel(): string
-    {
-        return match ($this->reportScope()) {
-            'faculty'    => 'Laporan Fakulti — ' . ($this->faculty->faculty_name ?? '—'),
-            'department' => 'Laporan Jabatan — ' . ($this->department->name ?? '—'),
-            default      => 'Laporan',
-        };
-    }
+
 }

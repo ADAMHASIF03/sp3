@@ -123,28 +123,30 @@ class AdminDashboard extends Component
             $in = implode(',', array_fill(0, count($ids), '?'));
 
             return DB::select("
-                SELECT
-                    sla.academic_sessions_id,
-                    f.faculty_id,
-                    f.faculty_name,
-                    COUNT(*)            AS expected,
-                    COUNT(e.student_id) AS completed
-                FROM student_lecturer_assignments sla
-                JOIN courses   c ON c.course_id   = sla.course_id
-                JOIN lecturers l ON l.lecturer_id = sla.lecturer_id
-                JOIN faculty   f ON f.faculty_id  = l.faculty_id
-                LEFT JOIN (
-                    SELECT DISTINCT student_id, course_id, lecturer_id, academic_sessions_id
-                    FROM evaluation
-                    WHERE academic_sessions_id IN ($in)
-                ) e ON e.student_id           = sla.student_id
-                AND e.course_id            = sla.course_id
-                AND e.lecturer_id          = sla.lecturer_id
-                AND e.academic_sessions_id = sla.academic_sessions_id
-                WHERE sla.academic_sessions_id IN ($in)
-                AND UPPER(c.course_code) NOT LIKE 'J%'
-                GROUP BY sla.academic_sessions_id, f.faculty_id, f.faculty_name
-            ", array_merge($ids, $ids));
+            SELECT
+                sla.academic_sessions_id,
+                f.faculty_id,
+                f.faculty_name,
+                COUNT(*)            AS expected,
+                COUNT(e.student_id) AS completed
+            FROM student_lecturer_assignments sla
+            JOIN courses     c ON c.course_id     = sla.course_id
+            JOIN lecturers   l ON l.lecturer_id   = sla.lecturer_id
+            JOIN departments d ON d.department_id = l.department_id
+            JOIN faculty     f ON f.faculty_id    = d.faculty_id
+            LEFT JOIN (
+                SELECT DISTINCT student_id, course_id, lecturer_id, academic_sessions_id
+                FROM evaluation
+                WHERE academic_sessions_id IN ($in)
+            ) e ON e.student_id           = sla.student_id
+            AND e.course_id            = sla.course_id
+            AND e.lecturer_id          = sla.lecturer_id
+            AND e.academic_sessions_id = sla.academic_sessions_id
+            WHERE sla.academic_sessions_id IN ($in)
+            AND UPPER(c.course_code) NOT LIKE 'J%'
+            GROUP BY sla.academic_sessions_id, f.faculty_id, f.faculty_name
+        ", array_merge($ids, $ids));
+        
         });
 
         return collect($rows)

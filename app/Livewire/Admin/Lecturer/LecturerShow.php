@@ -16,10 +16,10 @@ class LecturerShow extends Component
     public function mount(Lecturer $lecturer): void
     {
         abort_unless(auth()->user()->isAdmin(), 403);
-        $this->lecturer = $lecturer->load(['user', 'faculty', 'department']);
+        $this->lecturer = $lecturer->load(['user', 'department.faculty']);
     }
 
-    public function render()
+   public function render()
     {
         $sessions = AcademicSession::current()->get();
 

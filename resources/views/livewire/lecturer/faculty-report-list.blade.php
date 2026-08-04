@@ -25,9 +25,10 @@
 					<div class="w-full md:w-48">
 						<select wire:model.live="academicSessionFilter" class="skydash-select text-sm">
                             <option value="">All Sessions</option>
-                            @foreach ($academicSessions as $session)
+                           @foreach ($academicSessions as $session)
                                 <option value="{{ $session->academic_sessions_id }}">
-                                    {{ $session->academic_year }} - Sem {{ $session->term }}@if ($session->status === 'Y') (Current)@endif
+                                   {{ $session->academic_year }} — Sem {{ $session->term }} ({{ $session->session_code }}) — {{ $session->programmeType->name ?? 'No type' }}
+                                    @if ($session->status === 'Y') (Aktif) @endif
                                 </option>
                             @endforeach
                         </select>
@@ -139,6 +140,24 @@
 								</tr>
 							@endforeach
 						</tbody>
+
+                        <tfoot class="border-t-2" style="border-color: var(--skydash-row-border);">
+                            <tr class="bg-gray-50 dark:bg-neutral-800/50">
+                                <td colspan="4" class="px-6 py-4 text-sm font-semibold text-gray-800 dark:text-neutral-200">
+                                    Purata Keseluruhan Jabatan
+                                    <span class="ml-2 font-normal text-gray-500 dark:text-neutral-400">
+                                        ({{ $summary['courses_scored'] }} daripada {{ $summary['courses_total'] }} kursus dinilai)
+                                    </span>
+                                </td>
+                                <td class="px-6 py-4 text-sm font-semibold text-gray-800 dark:text-neutral-200">
+                                    @if ($summary['average'] !== null)
+                                        {{ number_format($summary['average'], 2) }}<span class="text-gray-400">/60.00</span>
+                                    @else
+                                        &mdash;
+                                    @endif
+                                </td>
+                            </tr>
+                        </tfoot>
 					</table>
 				</div>
 
@@ -204,21 +223,6 @@
 					<p class="text-sm">No teaching assignments match your filters for this faculty.</p>
 				</div>
 			@endif
-
-			{{-- Footer --}}
-			<div class="grid gap-3 border-t px-6 py-4 md:flex md:items-center md:justify-between"
-				style="border-color: var(--skydash-row-border);">
-				<p class="text-sm text-gray-600 dark:text-neutral-400">
-					Showing
-					<span class="font-semibold text-gray-800 dark:text-neutral-200">{{ $reportData->firstItem() ?? 0 }}</span>
-					to
-					<span class="font-semibold text-gray-800 dark:text-neutral-200">{{ $reportData->lastItem() ?? 0 }}</span>
-					of
-					<span class="font-semibold text-gray-800 dark:text-neutral-200">{{ $reportData->total() }}</span>
-					results
-				</p>
-				<div class="inline-flex gap-x-2">{{ $reportData->links() }}</div>
-			</div>
 		</div>
 	</div>
 </div>

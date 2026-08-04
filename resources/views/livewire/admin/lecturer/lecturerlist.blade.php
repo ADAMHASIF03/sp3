@@ -156,7 +156,7 @@
                             Access
                         </span>
 
-                        <button type="button"
+                       {{-- <button type="button"
                                 wire:click="toggleFacultyReports({{ $lecturer->lecturer_id }})"
                                 role="menuitemcheckbox"
                                 aria-checked="{{ $lecturer->can_view_faculty_reports ? 'true' : 'false' }}"
@@ -169,6 +169,23 @@
                             </span>
                             <svg class="shrink-0 size-4 text-[var(--skydash-primary-600)] {{ $lecturer->can_view_faculty_reports ? '' : 'invisible' }}"
                                 wire:loading.class="invisible" wire:target="toggleFacultyReports({{ $lecturer->lecturer_id }})"
+                                fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/>
+                            </svg>
+                        </button> --}}
+
+                        <button type="button"
+                                wire:click="toggleDepartmentReports({{ $lecturer->lecturer_id }})"
+                                role="menuitemcheckbox"
+                                aria-checked="{{ $lecturer->can_view_department_reports ? 'true' : 'false' }}"
+                                class="w-full flex items-center justify-between gap-x-3 py-2 px-3 rounded-lg text-sm text-gray-800 hover:bg-gray-100 dark:text-neutral-300 dark:hover:bg-neutral-700 focus:outline-none">
+                            <span class="flex flex-col text-left">
+                                <span>Department Report Access</span>
+                                <span class="text-xs {{ $lecturer->can_view_department_reports ? 'text-[var(--skydash-primary-600)]' : 'text-gray-400 dark:text-neutral-500' }}">
+                                    {{ $lecturer->can_view_department_reports ? 'Enabled' : 'Disabled' }}
+                                </span>
+                            </span>
+                            <svg class="shrink-0 size-4 text-[var(--skydash-primary-600)] {{ $lecturer->can_view_department_reports ? '' : 'invisible' }}"
                                 fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/>
                             </svg>

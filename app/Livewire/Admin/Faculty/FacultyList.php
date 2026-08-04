@@ -32,7 +32,7 @@ class FacultyList extends Component
         $this->deletionWarnings = [];
 
         // Check for dependencies
-        $lecturerCount = lecturer::where('faculty_id', $faculty_id)->count();
+        $lecturerCount = Lecturer::whereHas('department', fn ($q) => $q->where('faculty_id', $facultyId))->count();
         $courseCount = Programme::where('faculty_id', $faculty_id)->count();
 
 
@@ -72,7 +72,7 @@ class FacultyList extends Component
     // Method to check if course can be safely deleted
     public function canDelete($facultyId)
     {
-        $lecturerCount = Lecturer::where('faculty_id', $facultyId)->count();
+        $lecturerCount = Lecturer::whereHas('department', fn ($q) => $q->where('faculty_id', $facultyId))->count();
         $courseCount = Programme::where('faculty_id', $facultyId)->count();
 
         return ($lecturerCount === 0 && $courseCount === 0);
@@ -81,7 +81,7 @@ class FacultyList extends Component
     // Method to get subject count for a course
     public function getFacultyCount($facultyId)
     {
-        $lecturerCount = Lecturer::where('faculty_id', $facultyId)->count();
+        $lecturerCount = Lecturer::whereHas('department', fn ($q) => $q->where('faculty_id', $facultyId))->count();
         $courseCount = Programme::where('faculty_id', $facultyId)->count();
 
         return $lecturerCount + $courseCount;

@@ -26,21 +26,19 @@ class FacultyReportList extends Component
     public $statusFilter = '';
     public $perPage = 10;
 
+
     // The dean's faculty — set once in mount(), never from user input.
     public $facultyId;
 
     public function mount()
     {
-        abort_unless(auth()->user()->isFacultyReportViewer(), 403);
+        $viewer = auth()->user()->lecturer;
 
-        $this->facultyId = auth()->user()->lecturer?->faculty_id;
-        abort_if(blank($this->facultyId), 403, 'Your lecturer profile has no faculty assigned.');
+        abort_unless($viewer?->can_view_department_reports, 403);
+        abort_if(blank($viewer->department_id), 403, 'No department assigned.');
 
-        // Default to the active session so Export works without a click
-        $this->academicSessionFilter = AcademicSession::where('status', 'Y')
-            ->value('academic_sessions_id') ?? '';
+        $this->academicSessionFilter = '';
     }
-
 
     public function updatingSearch() { $this->resetPage(); }
     public function updatingSortBy() { $this->resetPage(); }
@@ -63,9 +61,11 @@ class FacultyReportList extends Component
         ->whereColumn('evaluation.course_id', 'teaching_assignments.course_id')
         ->whereColumn('evaluation.academic_sessions_id', 'teaching_assignments.academic_sessions_id');
 
+    $viewer = auth()->user()->lecturer;
+
     return Teaching_Assigment::query()
-        ->with(['lecturer.user', 'lecturer.faculty', 'lecturer.department', 'course', 'academicSession'])
-        ->whereHas('lecturer', fn ($sub) => $sub->where('faculty_id', $this->facultyId))
+        ->with(['lecturer.user', 'lecturer.department.faculty', 'course', 'academicSession'])
+        ->whereHas('lecturer', fn ($sub) => $sub->visibleTo($viewer))
         ->when($this->search, fn ($q) => $q->whereHas('lecturer.user',
             fn ($sub) => $sub->where('name', 'like', "%{$this->search}%")))
         ->when($this->academicSessionFilter, fn ($q) =>
@@ -121,21 +121,30 @@ class FacultyReportList extends Component
             return;
         }
 
-        $rows = $this->buildReportQuery()->get();   // all rows, not paginated
+        $viewer = auth()->user()->lecturer;
+        $rows   = $this->buildReportQuery()->get();
 
         if ($rows->isEmpty()) {
             Toaster::error('No records to export for the selected filters.');
             return;
         }
 
-        $faculty = DB::table('faculty')->where('faculty_id', $this->facultyId)->first();
+        $faculty = DB::table('faculty')->where('faculty_id', $viewer->department?->faculty_id)->first();
+
+
         $session = DB::table('academic_sessions')
             ->where('academic_sessions_id', $this->academicSessionFilter)
             ->first();
 
+        $department = DB::table('departments')
+        ->where('department_id', $viewer->department_id)
+        ->first();
+
         $html = view('pdf.faculty-report-list', [
             'rows'        => $rows,
+            'summary'     => $this->summaryFrom($rows),
             'faculty'     => $faculty,
+            'department'  => $department,
             'session'     => $session,
             'generatedAt' => now(),
         ])->render();
@@ -149,31 +158,69 @@ class FacultyReportList extends Component
                 ->pdf();
         } catch (\Throwable $e) {
             Log::error('Faculty report PDF failed', [
-                'error'   => $e->getMessage(),
-                'class'   => get_class($e),
-                'faculty' => $this->facultyId,
+                'error' => $e->getMessage(),
+                'class' => get_class($e),
+                'department' => $viewer->department_id,
             ]);
             Toaster::error('Could not generate the report. Please try again.');
             return;
         }
 
-        $filename = 'LaporanFakulti_'
-            . str($faculty->faculty_code ?? 'faculty')->slug('_') . '_'
+        $filename = 'LaporanJabatan_'
+            . str($department->code ?? 'jabatan')->slug('_') . '_'
             . str($session->session_code ?? '')->slug('_') . '_'
             . now()->format('d-m-Y') . '.pdf';
 
         return response()->streamDownload(fn () => print($pdf), $filename, [
             'Content-Type' => 'application/pdf',
         ]);
-}
+    }
+
+    protected function departmentSummary(): array
+    {
+        $rows = $this->buildReportQuery()->get();   // all rows, not paginated
+
+        $scored = $rows->filter(fn ($r) => (int) $r->respondent_count > 0);
+
+        $avg = $scored->isEmpty()
+            ? null
+            : EvaluationScoring::normalize((float) $scored->avg('avg_score'));
+
+        return [
+            'average'        => $avg,
+            'band'           => $avg !== null ? EvaluationScoring::performanceBand($avg) : null,
+            'courses_total'  => $rows->count(),
+            'courses_scored' => $scored->count(),
+        ];
+    }
+
+    protected function summaryFrom($rows): array
+    {
+        $scored = $rows->filter(fn ($r) => (int) $r->respondent_count > 0);
+        $avg = $scored->isEmpty() ? null
+            : EvaluationScoring::normalize((float) $scored->avg('avg_score'));
+
+        return [
+            'average'        => $avg,
+            'band'           => $avg !== null ? EvaluationScoring::performanceBand($avg) : null,
+            'courses_total'  => $rows->count(),
+            'courses_scored' => $scored->count(),
+        ];
+    }
 
     public function render()
     {
-        $academicSessions = AcademicSession::orderBy('academic_year', 'desc')->orderBy('term', 'asc')->get();
+        $academicSessions = AcademicSession::with('programmeType')
+        ->orderBy('academic_year', 'desc')
+        ->orderBy('term', 'asc')
+        ->get();
+
+        $rows = $this->buildReportQuery()->get();
 
         return view('livewire.lecturer.faculty-report-list', [
             'academicSessions' => $academicSessions,
-            'reportData' => $this->buildReportQuery()->paginate($this->perPage),
+            'reportData'       => $rows,
+            'summary'          => $this->summaryFrom($rows),
         ]);
     }
 }

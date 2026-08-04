@@ -91,6 +91,6 @@ class User extends Authenticatable
     public function isFacultyReportViewer(): bool
     {
         return $this->role === 'Lecturer'
-            && $this->lecturer?->can_view_faculty_reports === true;
+            && (bool) $this->lecturer?->can_view_department_reports;
     }
 }

@@ -17,5 +17,10 @@
         "laravel-vite-plugin": "^2.0",
         "tailwindcss": "^4.0.7",
         "vite": "^7.0.4"
+    },
+    "allowScripts": {
+        "@tailwindcss/oxide@4.1.11": true,
+        "puppeteer@25.3.0": true,
+        "esbuild@0.27.2": true
     }
 }

@@ -29,7 +29,7 @@ class FacultyViewReport extends Component
     {
         // GATE 1: must be a flagged faculty-report viewer
         abort_unless(auth()->user()->isFacultyReportViewer(), 403,'You do not have access to faculty reports. Please contact your administrator.');
-        $viewerFacultyId = auth()->user()->lecturer?->faculty_id;
+        $viewerFacultyId = auth()->user()->lecturer?->department?->faculty_id;
         abort_if(blank($viewerFacultyId), 403, 'Your lecturer profile has no faculty assigned.');
 
         $this->lecturer_id          = (int) $lecturer_id;

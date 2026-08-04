@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Department extends Model
 {
@@ -11,18 +12,18 @@ class Department extends Model
 
     protected $fillable = ['faculty_id', 'code', 'name'];
 
-    public function faculty()
+    public function faculty(): BelongsTo
     {
         return $this->belongsTo(Faculty::class, 'faculty_id', 'faculty_id');
     }
 
-    public function lecturers()
+    public function lecturers(): HasMany
     {
         return $this->hasMany(Lecturer::class, 'department_id', 'department_id');
     }
 
     /** Lecturers designated as head of this department. */
-    public function heads()
+    public function heads(): HasMany
     {
         return $this->lecturers()->where('can_view_department_reports', true);
     }

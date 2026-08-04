@@ -162,17 +162,16 @@ class StudentList extends Component
 
     public function getEnrolledSubjects($studentId)
     {
-        $currentAcademicSession = AcademicSession::current()->first();
+        $activeSessionIds = AcademicSession::currentIds();
 
-        if (!$currentAcademicSession) {
-            return collect(); // Return empty collection if no current semester
+        if ($activeSessionIds->isEmpty()) {
+            return collect();
         }
 
-        // Get subjects through subject enrollments for current semester
-        return Course::whereHas('enrollments', function ($query) use ($studentId, $currentAcademicSession) {
+        return Course::whereHas('enrollments', function ($query) use ($studentId, $activeSessionIds) {
             $query->where('student_id', $studentId)
-                ->where('academic_sessions_id', $currentAcademicSession->academic_sessions_id);
-        })->get(['course_name', 'course_code']); // Only select needed fields for performance
+                ->whereIn('academic_sessions_id', $activeSessionIds);
+        })->get(['course_name', 'course_code']);
     }
 
     public function resetPassword(int $studentId): void
@@ -204,12 +203,13 @@ class StudentList extends Component
     }
 
 
-    public function render()
+   public function render()
     {
-        $currentAcademicSession = AcademicSession::current()->first();
+    $activeSessions = AcademicSession::current()->get();
+    $activeSessionIds = $activeSessions->pluck('academic_sessions_id');
 
-        $students = Student::query()
-            ->with(['user', 'programme.faculty'])
+    $students = Student::query()
+        ->with(['user', 'programme.faculty'])
             ->whereHas('user', function ($query) {
                 $query->where('role', 'student');
             })
@@ -233,11 +233,9 @@ class StudentList extends Component
                     ->orderBy('users.name', 'desc') // Order by user name, not staff_number
                     ->select('student.*');
             })
-            ->withCount([
-                'enrollments as subjects_count' => function ($q) use ($currentAcademicSession) {
-                    if ($currentAcademicSession) {
-                        $q->where('academic_sessions_id', $currentAcademicSession->academic_sessions_id);
-                    }
+           ->withCount([
+            'enrollments as subjects_count' => function ($q) use ($activeSessionIds) {
+                    $q->whereIn('academic_sessions_id', $activeSessionIds);
                 }
             ])
             ->when($this->sortBy === 'matric_asc', function ($query) {
@@ -249,8 +247,8 @@ class StudentList extends Component
             ->paginate(10);
 
         return view('livewire.admin.student.studentlist', [
-            'students' => $students,
-            'currentAcademicSession' => $currentAcademicSession,
+            'students'       => $students,
+            'activeSessions' => $activeSessions,
         ]);
     }
 }

@@ -11,7 +11,13 @@
               style="border-color: var(--skydash-row-border);">
               <div>
                 <h2 class="text-xl font-semibold text-gray-800 dark:text-neutral-200">Students</h2>
-                <p class="text-sm text-gray-600 dark:text-neutral-400">All Students List in University.</p>
+                <p class="text-sm text-gray-600 dark:text-neutral-400">
+                All Students List in University.
+                @if ($activeSessions->isNotEmpty())
+                    · Subject counts for
+                    {{ $activeSessions->map(fn ($s) => "Sem {$s->term} {$s->academic_year}")->join(' | ') }}
+                @endif
+                </p>
               </div>
             </div>
             <!-- End Header -->
@@ -125,7 +131,7 @@
                     Total Subject
                   </th>
                   <th scope="col" class="text-left">
-                    Current Semester
+                    Programme
                   </th>
                   <th scope="col" class="text-left">
                     Action
@@ -159,10 +165,10 @@
                     </td>
 
                     <!-- Current semester name/term -->
-                    <td class="h-px w-auto whitespace-nowrap">
-                      <span class="text-sm text-gray-800 dark:text-neutral-200">
-                        Term {{ $currentAcademicSession->term ?? '' }} Year {{ $currentAcademicSession->academic_year ?? '' }}
-                      </span>
+                   <td class="h-px w-auto whitespace-nowrap">
+                    <span class="text-sm text-gray-800 dark:text-neutral-200">
+                        {{ $student->programme->programme_code ?? '—' }}
+                    </span>
                     </td>
 
                     <td class="size-px whitespace-nowrap">

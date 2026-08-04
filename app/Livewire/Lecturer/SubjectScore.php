@@ -149,7 +149,8 @@ class SubjectScore extends Component
 
         // Faculty name for the report header
         $facultyName = DB::table('lecturers')
-            ->join('faculty', 'lecturers.faculty_id', '=', 'faculty.faculty_id')
+            ->join('departments', 'lecturers.department_id', '=', 'departments.department_id')
+            ->join('faculty', 'departments.faculty_id', '=', 'faculty.faculty_id')
             ->where('lecturers.lecturer_id', $this->lecturer_id)
             ->value('faculty.faculty_name');
 

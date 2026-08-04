@@ -69,7 +69,7 @@ class ReportList extends Component
             ->whereColumn('evaluation.academic_sessions_id', 'teaching_assignments.academic_sessions_id');
 
         return Teaching_Assigment::query()
-            ->with(['lecturer.user', 'lecturer.faculty', 'course', 'academicSession'])
+           ->with(['lecturer.user', 'lecturer.department.faculty', 'course', 'academicSession'])
             ->when($this->search, fn ($q) => $q->whereHas('lecturer.user',
                 fn ($sub) => $sub->where('name', 'like', "%{$this->search}%")))
             ->when($this->facultyFilter, fn ($q) => $q->whereHas('lecturer',
@@ -183,7 +183,7 @@ class ReportList extends Component
             return;
         }
 
-        $faculty = DB::table('faculty')->where('faculty_id', $this->facultyFilter)->first();
+        $faculty = DB::table('faculty')->where('faculty_id', auth()->user()->lecturer?->department?->faculty_id)->first();
         $session = DB::table('academic_sessions')
             ->where('academic_sessions_id', $this->academicSessionFilter)
             ->first();

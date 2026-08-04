@@ -23,9 +23,9 @@ class TeachingAssignment extends Component
         return Lecturer::where('users_id', Auth::id())->firstOrFail();
     }
 
-    private function getCurrentSemester()
+    private function getCurrentSessions()
     {
-        return AcademicSession::current()->first();
+        return AcademicSession::current()->get();
     }
 
     public function updatingStatusFilter()
@@ -52,13 +52,13 @@ class TeachingAssignment extends Component
     public function render()
     {
         $lecturer = $this->getCurrentLecturer();
-        $currentAcademicSession = $this->getCurrentSemester();
+        $activeSessions = $this->getCurrentSessions();
         $teachingAssignments = $this->getTeachingAssignmentsWithEnrollmentCounts($lecturer->lecturer_id);
 
         return view('livewire.lecturer.teaching-assignment', [
             'teachingAssignments' => $teachingAssignments,
-            'lecturer' => $lecturer,
-            'currentAcademicSession' => $currentAcademicSession
+            'lecturer'            => $lecturer,
+            'activeSessions'      => $activeSessions,
         ]);
     }
 }
