@@ -16,6 +16,7 @@ use App\Models\Faculty;
 use App\Models\AcademicSession;
 use App\Support\EvaluationScoring;
 use App\Support\EvaluationStats;
+use App\Models\Department;
 
 #[Title('Admin | Report')]
 class ReportList extends Component
@@ -25,30 +26,31 @@ class ReportList extends Component
     public $search = '';
     public $sortBy = 'name';
     public $facultyFilter = '';
+    public $departmentFilter = '';
     public $academicSessionFilter = '';
     public $perPage = 10;
-
     public $defaultSessionId = '';
 
     public function mount()
     {
-        $this->defaultSessionId = AcademicSession::where('status', 'Y')
-            ->orderBy('academic_sessions_id')
-            ->value('academic_sessions_id') ?? '';
-
-        $this->academicSessionFilter = $this->defaultSessionId;
+        $this->academicSessionFilter = '';
+        $this->defaultSessionId = '';
     }
 
     public function updatingSearch() { $this->resetPage(); }
     public function updatingSortBy() { $this->resetPage(); }
-    public function updatingFacultyFilter() { $this->resetPage(); }
     public function updatingAcademicSessionFilter() { $this->resetPage(); }
+    public function updatedFacultyFilter()
+    {
+        $this->departmentFilter = '';
+        $this->resetPage();
+    }
 
     public function clearAllFilters()
     {
         $this->search = '';
-        $this->sortBy = 'name';
         $this->facultyFilter = '';
+        $this->departmentFilter = '';
         $this->academicSessionFilter = $this->defaultSessionId;
         $this->resetPage();
     }
@@ -57,7 +59,7 @@ class ReportList extends Component
     {
         return filled($this->search)
             || filled($this->facultyFilter)
-            || $this->sortBy !== 'name'
+            || filled($this->departmentFilter)
             || $this->academicSessionFilter !== $this->defaultSessionId;
     }
 
@@ -69,26 +71,22 @@ class ReportList extends Component
             ->whereColumn('evaluation.academic_sessions_id', 'teaching_assignments.academic_sessions_id');
 
         return Teaching_Assigment::query()
-           ->with(['lecturer.user', 'lecturer.department.faculty', 'course', 'academicSession'])
+            ->with(['lecturer.user', 'lecturer.department.faculty', 'course', 'academicSession'])
             ->when($this->search, fn ($q) => $q->whereHas('lecturer.user',
                 fn ($sub) => $sub->where('name', 'like', "%{$this->search}%")))
-            ->when($this->facultyFilter, fn ($q) => $q->whereHas('lecturer',
+            ->when($this->facultyFilter, fn ($q) => $q->whereHas('lecturer.department',
                 fn ($sub) => $sub->where('faculty_id', $this->facultyFilter)))
+            ->when($this->departmentFilter, fn ($q) => $q->whereHas('lecturer',
+                fn ($sub) => $sub->where('department_id', $this->departmentFilter)))
             ->when($this->academicSessionFilter, fn ($q) =>
                 $q->where('academic_sessions_id', $this->academicSessionFilter))
-            ->when($this->sortBy === 'name', fn ($q) => $q
-                ->leftJoin('lecturers', 'teaching_assignments.lecturer_id', '=', 'lecturers.lecturer_id')
-                ->leftJoin('users', 'lecturers.users_id', '=', 'users.id')
-                ->orderBy('users.name')
-                ->select('teaching_assignments.*'))
-            ->when(in_array($this->sortBy, ['term_asc', 'term_desc']), fn ($q) => $q
-                ->leftJoin('academic_sessions', 'teaching_assignments.academic_sessions_id', '=', 'academic_sessions.academic_sessions_id')
-                ->orderBy('academic_sessions.term', $this->sortBy === 'term_asc' ? 'asc' : 'desc')
-                ->select('teaching_assignments.*'))
-            // addSelect must come AFTER select() — select() resets the column list
+            ->leftJoin('lecturers', 'teaching_assignments.lecturer_id', '=', 'lecturers.lecturer_id')
+            ->leftJoin('users', 'lecturers.users_id', '=', 'users.id')
+            ->orderBy('users.name')
+            ->select('teaching_assignments.*')
             ->addSelect(['avg_score' => Evaluate::selectRaw('AVG(score)')->tap($scoped)])
             ->addSelect(['respondent_count' => Evaluate::selectRaw('COUNT(DISTINCT student_id)')->tap($scoped)]);
-    }
+        }
 
     public function normalizedScore($avgScore, $respondents): ?float
     {
@@ -156,13 +154,28 @@ class ReportList extends Component
             return;
         }
 
-        $filename = 'LaporanSoalSelidik_'
-            . str($assignment->course?->course_code ?? 'kursus')->slug('_') . '_'
+        $filename = ($department ? 'LaporanJabatan_' : 'LaporanFakulti_')
+            . str($department->code ?? $faculty->faculty_code ?? 'report')->slug('_') . '_'
+            . str($session->session_code ?? '')->slug('_') . '_'
             . now()->format('d-m-Y') . '.pdf';
 
         return response()->streamDownload(fn () => print($pdf), $filename, [
             'Content-Type' => 'application/pdf',
         ]);
+    }
+
+    protected function summaryFrom($rows): array
+    {
+        $scored = $rows->filter(fn ($r) => (int) $r->respondent_count > 0);
+        $avg = $scored->isEmpty() ? null
+            : EvaluationScoring::normalize((float) $scored->avg('avg_score'));
+
+        return [
+            'average'        => $avg,
+            'band'           => $avg !== null ? EvaluationScoring::performanceBand($avg) : null,
+            'courses_total'  => $rows->count(),
+            'courses_scored' => $scored->count(),
+        ];
     }
 
     /**
@@ -183,14 +196,20 @@ class ReportList extends Component
             return;
         }
 
-        $faculty = DB::table('faculty')->where('faculty_id', auth()->user()->lecturer?->department?->faculty_id)->first();
         $session = DB::table('academic_sessions')
-            ->where('academic_sessions_id', $this->academicSessionFilter)
-            ->first();
+        ->where('academic_sessions_id', $this->academicSessionFilter)
+        ->first();
+        $faculty = DB::table('faculty')->where('faculty_id', $this->facultyFilter)->first();
+        $department = $this->departmentFilter
+            ? DB::table('departments')->where('department_id', $this->departmentFilter)->first()
+            : null;
+
 
         $html = view('pdf.faculty-report-list', [
             'rows'        => $rows,
+            'summary'     => $this->summaryFrom($rows),
             'faculty'     => $faculty,
+            'department'  => $department,
             'session'     => $session,
             'generatedAt' => now(),
         ])->render();
@@ -259,13 +278,19 @@ class ReportList extends Component
 
     public function render()
     {
+        $rows = $this->buildReportQuery()->get();
+
         return view('livewire.admin.report.reportlist', [
             'faculties' => Faculty::orderBy('faculty_name')->get(),
+            'departments' => $this->facultyFilter
+                ? Department::where('faculty_id', $this->facultyFilter)->orderBy('name')->get()
+                : collect(),
             'academicSessions' => AcademicSession::with('programmeType')
                 ->orderBy('academic_year', 'desc')
                 ->orderBy('term', 'asc')
                 ->get(),
             'reportData' => $this->buildReportQuery()->paginate($this->perPage),
+            'summary'    => $this->summaryFrom($rows),
         ]);
     }
 }

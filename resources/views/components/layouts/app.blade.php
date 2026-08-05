@@ -165,7 +165,7 @@
                 @if (auth()->user()->isFacultyReportViewer())
                     <flux:navlist.group class="grid">
                         <flux:navlist.item icon="clipboard-document-list" :href="route('lecturer.faculty-reports')" :current="request()->routeIs('lecturer.faculty-reports*')" wire:navigate>
-                            {{ 'Faculty Reports' }}
+                            {{ 'Department Reports' }}
                         </flux:navlist.item>
                     </flux:navlist.group>
                 @endif

@@ -29,14 +29,6 @@
 						</div>
 					</div>
 
-					<div class="w-full md:w-40">
-						<select wire:model.live="sortBy" class="skydash-select text-sm">
-							<option value="name">Sort by Name</option>
-							<option value="term_asc">Term: Low to High</option>
-							<option value="term_desc">Term: High to Low</option>
-						</select>
-					</div>
-
 					<div class="w-full md:w-56">
 						<select wire:model.live="academicSessionFilter" class="skydash-select text-sm">
 							<option value="">All Sessions</option>
@@ -53,19 +45,32 @@
 					</div>
 
 					<div class="w-full md:w-48">
-						<select wire:model.live="facultyFilter" class="skydash-select text-sm">
-							<option value="">All Faculties</option>
-							@foreach ($faculties as $faculty)
-								<option value="{{ $faculty->faculty_id }}">{{ $faculty->faculty_name }}</option>
-							@endforeach
-						</select>
-					</div>
+                        <select wire:model.live="facultyFilter" class="skydash-select text-sm">
+                            <option value="">All Faculties</option>
+                            @foreach ($faculties as $faculty)
+                                <option value="{{ $faculty->faculty_id }}">{{ $faculty->faculty_name }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+
+                    <div class="w-full md:w-48">
+                        <select wire:model.live="departmentFilter" class="skydash-select text-sm">
+                                @disabled(blank($facultyFilter))>
+                            <option value="">
+                                {{ blank($facultyFilter) ? 'Select faculty first' : 'All Departments' }}
+                            </option>
+                            @foreach ($departments as $department)
+                                <option value="{{ $department->department_id }}">{{ $department->name }}</option>
+                            @endforeach
+                        </select>
+                    </div>
 				</div>
 
 				<div class="flex items-center gap-2">
 					<button type="button" wire:click="exportListToPdf"
-						wire:loading.attr="disabled" wire:target="exportListToPdf"
-						@disabled(blank($academicSessionFilter) || blank($facultyFilter))
+						wire:loading.attr="disabled"
+                        wire:target="exportListToPdf, academicSessionFilter, facultyFilter, departmentFilter, search"
+    @disabled(blank($academicSessionFilter) || blank($facultyFilter))
 						class="inline-flex items-center gap-x-2 rounded-lg bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50">
 						<svg wire:loading wire:target="exportListToPdf" class="size-4 animate-spin" viewBox="0 0 24 24" fill="none">
 							<circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
@@ -82,12 +87,27 @@
 				</div>
 			</div>
 
-			@if (blank($academicSessionFilter) || blank($facultyFilter))
-				<p class="border-b px-6 py-2 text-xs text-gray-500 dark:text-neutral-400"
-					style="border-color: var(--skydash-row-border);">
-					Select an academic session and a faculty to enable list export.
-				</p>
-			@endif
+			<div class="border-b px-6 py-2 text-xs text-gray-500 dark:text-neutral-400"
+                style="border-color: var(--skydash-row-border);">
+                @if (blank($academicSessionFilter) || blank($facultyFilter))
+                    Select an academic session and a faculty to enable list export.
+                @else
+                    @php
+                        $exportSession = $academicSessions->firstWhere('academic_sessions_id', $academicSessionFilter);
+                        $exportFaculty = $faculties->firstWhere('faculty_id', $facultyFilter);
+                        $exportDept    = $departments->firstWhere('department_id', $departmentFilter);
+                    @endphp
+                    Export akan meliputi:
+                    <span class="font-medium text-gray-700 dark:text-neutral-300">
+                        {{ $exportSession?->academic_year }} Sem {{ $exportSession?->term }}
+                        &middot; {{ $exportFaculty?->faculty_name }}
+                        @if ($exportDept)
+                            &middot; {{ $exportDept->name }}
+                        @endif
+                        &middot; {{ $reportData->total() }} rekod
+                    </span>
+                @endif
+            </div>
 
 			@if ($reportData->count() > 0)
 
@@ -182,6 +202,24 @@
 								</tr>
 							@endforeach
 						</tbody>
+
+                        <tfoot class="border-t-2" style="border-color: var(--skydash-row-border);">
+                            <tr class="bg-gray-50 dark:bg-neutral-800/50">
+                                <td colspan="4" class="px-6 py-4 text-sm font-semibold text-gray-800 dark:text-neutral-200">
+                                    Purata Keseluruhan Jabatan
+                                    <span class="ml-2 font-normal text-gray-500 dark:text-neutral-400">
+                                        ({{ $summary['courses_scored'] }} daripada {{ $summary['courses_total'] }} kursus dinilai)
+                                    </span>
+                                </td>
+                                <td class="px-6 py-4 text-sm font-semibold text-gray-800 dark:text-neutral-200">
+                                    @if ($summary['average'] !== null)
+                                        {{ number_format($summary['average'], 2) }}<span class="text-gray-400">/60.00</span>
+                                    @else
+                                        &mdash;
+                                    @endif
+                                </td>
+                            </tr>
+                        </tfoot>
 					</table>
 				</div>
 

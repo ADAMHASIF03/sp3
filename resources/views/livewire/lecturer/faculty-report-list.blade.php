@@ -6,10 +6,10 @@
 			<div class="grid gap-3 border-b px-6 py-4 md:flex md:items-center md:justify-between"
 				style="border-color: var(--skydash-row-border);">
 				<div>
-					<h2 class="text-xl font-semibold text-gray-800 dark:text-neutral-200">Faculty Reports</h2>
-					<p class="text-sm text-gray-600 dark:text-neutral-400">
-						Evaluation results for lecturers in your faculty.
-					</p>
+					<h2 class="text-xl font-semibold text-gray-800 dark:text-neutral-200">Laporan Jabatan</h2>
+                    <p class="text-sm text-gray-600 dark:text-neutral-400">
+                        Keputusan penilaian bagi pensyarah di {{ auth()->user()->lecturer->department?->name ?? 'jabatan anda' }}.
+                    </p>
 				</div>
 			</div>
 
