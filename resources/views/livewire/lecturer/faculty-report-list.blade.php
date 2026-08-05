@@ -22,7 +22,7 @@
 							placeholder="Search lecturer..." class="skydash-input text-sm">
 					</div>
 
-					<div class="w-full md:w-48">
+					<div class="w-full md:w-125">
 						<select wire:model.live="academicSessionFilter" class="skydash-select text-sm">
                             <option value="">All Sessions</option>
                            @foreach ($academicSessions as $session)
@@ -32,14 +32,6 @@
                                 </option>
                             @endforeach
                         </select>
-					</div>
-
-					<div class="w-full md:w-40">
-						<select wire:model.live="statusFilter" class="skydash-select text-sm">
-							<option value="">All Status</option>
-							<option value="Y">Active</option>
-							<option value="N">Inactive</option>
-						</select>
 					</div>
 				</div>
 
@@ -124,7 +116,7 @@
 										</span>
 									</td>
                                     <td class="whitespace-nowrap">
-                                        <a href="{{ route('lecturer.faculty-report.view', [
+                                        <a href="{{ route('lecturer.department-report.view', [
                                                 'lecturer_id' => $assignment->lecturer_id,
                                                 'course_id' => $assignment->course_id,
                                                 'academic_sessions_id' => $assignment->academic_sessions_id,
@@ -204,7 +196,7 @@
 							</div>
 
 							<div class="mt-4">
-								<a href="{{ route('lecturer.faculty-report.view', [
+								<a href="{{ route('lecturer.department-report.view', [
 									'lecturer_id' => $assignment->lecturer_id,
 									'course_id' => $assignment->course_id,
 									'academic_sessions_id' => $assignment->academic_sessions_id,

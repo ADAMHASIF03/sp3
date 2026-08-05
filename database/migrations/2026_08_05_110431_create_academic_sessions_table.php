@@ -21,7 +21,7 @@ return new class extends Migration
             $table->date('pdp_start_date')->nullable();
             $table->date('pdp_end_date')->nullable();
             $table->enum('status', ['Y', 'N'])->nullable();
-            $table->timestamp('created_at')->nullable();
+            $table->timestamps();
             $table->integer('programme_type_id')->nullable()->index('fk_semester_programme_type');
         });
     }

@@ -12,16 +12,11 @@ return new class extends Migration
     public function up(): void
     {
         Schema::create('departments', function (Blueprint $table) {
-            $table->id('department_id');
+            $table->bigIncrements('department_id');
             $table->integer('faculty_id');
             $table->string('code', 20)->unique();
             $table->string('name');
             $table->timestamps();
-
-            $table->foreign('faculty_id')
-                  ->references('faculty_id')->on('faculty')
-                  ->cascadeOnUpdate()
-                  ->restrictOnDelete();
 
             $table->unique(['faculty_id', 'name']);
         });

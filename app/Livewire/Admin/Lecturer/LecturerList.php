@@ -12,6 +12,8 @@ use Masmerise\Toaster\Toaster;
 use Livewire\WithPagination;
 use Illuminate\Database\QueryException;
 use Livewire\Attributes\Title;
+use App\Models\Faculty;
+use App\Models\Department;
 #[Title('Admin | Lecturer ')]
 
 class LecturerList extends Component
@@ -23,6 +25,9 @@ class LecturerList extends Component
     public $lecturerToDelete = null;
     public $showDeleteConfirm = false;
     public $deletionWarnings = [];
+    public $facultyFilter = '';
+    public $departmentFilter = '';
+
 
     // reset filter for choosing sort
     public function updatingSortBy()
@@ -36,9 +41,24 @@ class LecturerList extends Component
         $this->resetPage();
     }
 
+    public function updatingFacultyFilter()
+    {
+        $this->resetPage();
+    }
+
+    public function updatedFacultyFilter()
+    {
+        $this->departmentFilter = '';
+    }
+
+    public function updatingDepartmentFilter()
+    {
+        $this->resetPage();
+    }
+
     public function clearFilters()
     {
-        $this->reset(['search', 'sortBy']);
+        $this->reset(['search', 'sortBy', 'facultyFilter', 'departmentFilter']);
         $this->resetPage();
     }
 
@@ -166,19 +186,6 @@ class LecturerList extends Component
         })->get(['course_name', 'course_code']);
     }
 
-    public function toggleFacultyReports($lecturerId)
-    {
-        $lecturer = \App\Models\Lecturer::findOrFail($lecturerId);
-        $lecturer->can_view_faculty_reports = ! $lecturer->can_view_faculty_reports;
-        $lecturer->save();
-
-        \Masmerise\Toaster\Toaster::success(
-            $lecturer->can_view_faculty_reports
-                ? "{$lecturer->user->name} can now view faculty reports."
-                : "Faculty report access removed for {$lecturer->user->name}."
-        );
-    }
-
     public function resetPassword(int $lecturerId): void
     {
         abort_unless(auth()->user()->isAdmin(), 403);
@@ -245,6 +252,11 @@ class LecturerList extends Component
                     ->orderBy('users.name', 'desc')
                     ->select('lecturers.*');
             })
+            ->when($this->facultyFilter, fn ($q) => $q->whereHas('department',
+                fn ($sub) => $sub->where('faculty_id', $this->facultyFilter)))
+
+            ->when($this->departmentFilter, fn ($q) =>
+                $q->where('department_id', $this->departmentFilter))
 
             ->when($this->sortBy === 'staff_asc', fn ($q) => $q->orderBy('staff_number', 'asc'))
             ->when($this->sortBy === 'staff_desc', fn ($q) => $q->orderBy('staff_number', 'desc'))
@@ -260,6 +272,11 @@ class LecturerList extends Component
         return view("livewire.admin.lecturer.lecturerlist", [
             "lecturers"      => $lecturers,
             "activeSessions" => $activeSessions,
+            "faculties"      => Faculty::orderBy('faculty_name')->get(),
+            "departments"    => $this->facultyFilter
+                ? Department::where('faculty_id', $this->facultyFilter)->orderBy('name')->get()
+                : collect(),
+            "orphanCount" => Lecturer::whereNull('department_id')->count(),
         ]);
     }
 }

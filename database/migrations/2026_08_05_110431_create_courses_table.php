@@ -16,7 +16,6 @@ return new class extends Migration
             $table->string('course_name', 200)->nullable();
             $table->tinyInteger('credit_hours')->nullable();
             $table->string('course_code', 100)->nullable()->unique('subject_code');
-            $table->integer('programme_id')->nullable()->index('fk_courses_programmes');
         });
     }
 

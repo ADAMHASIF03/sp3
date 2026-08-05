@@ -12,6 +12,8 @@ use Livewire\Component;
 use Livewire\WithPagination;
 use Livewire\Attributes\Title;
 use App\Models\User;
+use App\Models\Faculty;
+use App\Models\Programme;
 
 #[Title('Admin | Student ')]
 
@@ -22,7 +24,7 @@ class StudentList extends Component
     public $search = '';
     public $sortBy = null;
     public $facultyFilter = null;
-    public $courseFilter = null;
+    public $programmeFilter = '';
 
     public $studentToDelete = null;
     public $showDeleteConfirm = false;
@@ -156,7 +158,22 @@ class StudentList extends Component
 
     public function clearFilters()
     {
-        $this->reset(['search', 'sortBy']);
+        $this->reset(['search', 'sortBy', 'facultyFilter', 'programmeFilter']);
+        $this->resetPage();
+    }
+
+    public function updatingFacultyFilter()
+    {
+        $this->resetPage();
+    }
+
+    public function updatedFacultyFilter()
+    {
+        $this->programmeFilter = '';
+    }
+
+    public function updatingProgrammeFilter()
+    {
         $this->resetPage();
     }
 
@@ -221,6 +238,14 @@ class StudentList extends Component
                         ->orWhere('matric_number', 'like', '%' . $this->search . '%');
                 });
             })
+
+            ->when($this->facultyFilter, fn ($q) => $q->whereHas('programme',
+                fn ($sub) => $sub->where('faculty_id', $this->facultyFilter)))
+
+            ->when($this->programmeFilter, fn ($q) =>
+                $q->where('programme_id', $this->programmeFilter))
+
+
             // Sort by name (requires join with users table)
             ->when($this->sortBy === 'name_asc', function ($query) {
                 $query->join('users', 'student.users_id', '=', 'users.id')
@@ -244,11 +269,17 @@ class StudentList extends Component
             ->when($this->sortBy === 'matric_desc', function ($query) {
                 $query->orderBy('matric_number', 'desc');
             })
+
+
             ->paginate(10);
 
-        return view('livewire.admin.student.studentlist', [
-            'students'       => $students,
-            'activeSessions' => $activeSessions,
+       return view('livewire.admin.student.studentlist', [
+        'students'       => $students,
+        'activeSessions' => $activeSessions,
+        'faculties'      => Faculty::orderBy('faculty_name')->get(),
+        'programmes'     => $this->facultyFilter
+            ? Programme::where('faculty_id', $this->facultyFilter)->orderBy('programme_name')->get()
+            : collect(),
         ]);
     }
 }

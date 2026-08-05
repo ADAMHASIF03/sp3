@@ -91,6 +91,7 @@
                 heading="Academic Data"
                 :expanded="request()->routeIs(
                     'admin.faculty.*',
+                    'admin.department.*',
                     'admin.programme.*',
                     'admin.courses.*',
                     'admin.academic-session.*',
@@ -100,6 +101,10 @@
             >
                 <flux:navlist.item icon="building-library" :href="route('admin.faculty.list')" :current="request()->routeIs('admin.faculty.*')" wire:navigate>
                     Faculty
+                </flux:navlist.item>
+
+                <flux:navlist.item icon="rectangle-group" :href="route('admin.department.list')" :current="request()->routeIs('admin.department.*')" wire:navigate>
+                    Department
                 </flux:navlist.item>
 
                 <flux:navlist.item icon="circle-stack" :href="route('admin.programme.list')" :current="request()->routeIs('admin.programme.*')" wire:navigate>
@@ -164,7 +169,7 @@
                 {{-- Only appears for deans (can_view_faculty_reports = true) --}}
                 @if (auth()->user()->isFacultyReportViewer())
                     <flux:navlist.group class="grid">
-                        <flux:navlist.item icon="clipboard-document-list" :href="route('lecturer.faculty-reports')" :current="request()->routeIs('lecturer.faculty-reports*')" wire:navigate>
+                        <flux:navlist.item icon="clipboard-document-list" :href="route('lecturer.department-reports')" :current="request()->routeIs('lecturer.department-reports*')" wire:navigate>
                             {{ 'Department Reports' }}
                         </flux:navlist.item>
                     </flux:navlist.group>

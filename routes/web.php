@@ -20,6 +20,7 @@ use App\Livewire\Admin\Report\ViewReport;
 use App\Livewire\Admin\Student\StudentList;
 use App\Livewire\Admin\Student\StudentShow;
 use App\Livewire\Admin\Import\ImportCsv;
+use App\Livewire\Admin\Department\DepartmentList;
 
 
 //roles lecturer
@@ -97,6 +98,8 @@ Route::middleware(['auth','admin'])->group(function(){
     Route::get('/admin/faculty/facultylist', FacultyList::class)->name('admin.faculty.list');
     Route::get('/admin/programme/programmelist', ProgrammeList::class)->name('admin.programme.list');
     Route::get('/admin/courses/courseslist', CoursesList::class)->name('admin.courses.list');
+    Route::get('/admin/department/departmentlist', DepartmentList::class)
+    ->name('admin.department.list');
     Route::get('/admin/academic-session/academicsessionlist', AcademicSessionList::class)->name('admin.academic-session.list');
     Route::get('/admin/lecturer/lecturerlist', LecturerList::class)->name('admin.lecturer.list');
     Route::get('/admin/lecturer/{lecturer:lecturer_id}', LecturerShow::class)->name('admin.lecturer.show');
@@ -114,9 +117,10 @@ Route::middleware(['auth','lecturer'])->group(function(){
     Route::get('/lecturer/dashboard',LecturerDashboard::class)->name('lecturer.dashboard');
     Route::get('/lecturer/teaching-assignment',TeachingAssignment::class)->name('lecturer.teaching-assignment');
     Route::get('/lecturer/subjectscore/{course_id}/{academic_sessions_id}',Subjectscore::class)->name('lecturer.subjectscore');
-    Route::get('/lecturer/faculty-reports', FacultyReportList::class)->name('lecturer.faculty-reports');
-    Route::get('/lecturer/faculty-report/{lecturer_id}/{course_id}/{academic_sessions_id}', FacultyViewReport::class)
-    ->name('lecturer.faculty-report.view');
+    Route::get('/lecturer/department-reports', FacultyReportList::class)
+        ->name('lecturer.department-reports');
+    Route::get('/lecturer/department-report/{lecturer_id}/{course_id}/{academic_sessions_id}', FacultyViewReport::class)
+        ->name('lecturer.department-report.view');
 });
 
 Route::middleware(['auth','student'])->group(function(){

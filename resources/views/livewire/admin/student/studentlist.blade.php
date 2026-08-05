@@ -49,21 +49,33 @@
                   </div>
                 </div>
 
-                <!-- Filter Ascending and Descending -->
-                <div class="w-full md:w-40">
-                  <select wire:model.live="sortBy" class="skydash-select text-sm">
-                    <option value="name">Sort by Name</option>
-                    <option value="name_asc">Name: A to Z</option>
-                    <option value="name_desc">Name: Z to A</option>
-                    <option value="matric_asc">Matric: Low to High</option>
-                    <option value="matric_desc">Matric: High to Low</option>
-                  </select>
+                <div class="w-full md:w-48">
+                    <select wire:model.live="facultyFilter" class="skydash-select text-sm">
+                        <option value="">All Faculties</option>
+                        @foreach ($faculties as $faculty)
+                        <option value="{{ $faculty->faculty_id }}">{{ $faculty->faculty_name }}</option>
+                        @endforeach
+                    </select>
+                    </div>
+
+                    <div class="w-full md:w-48">
+                    <select wire:model.live="programmeFilter" class="skydash-select text-sm"
+                            @disabled(blank($facultyFilter))>
+                        <option value="">
+                        {{ blank($facultyFilter) ? 'Select faculty first' : 'All Programmes' }}
+                        </option>
+                        @foreach ($programmes as $programme)
+                        <option value="{{ $programme->programme_id }}">
+                            {{ $programme->programme_code }} — {{ $programme->programme_name }}
+                        </option>
+                        @endforeach
+                    </select>
                 </div>
               </div>
 
               <!-- Right Side: Clear Filters (if any active) -->
               <div class="flex justify-end">
-                @if ($search || $sortBy)
+                @if ($search || $programmeFilter || $facultyFilter)
                   <button wire:click="clearFilters"
                     class="inline-flex items-center gap-x-2 rounded-lg bg-[var(--skydash-primary-600)] px-3 py-2 text-sm font-medium text-white hover:opacity-90">
                     <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -193,7 +205,7 @@
 
                 {{-- Trigger stays in the dropdown --}}
                 <label for="reset-student-{{ $student->student_id }}"
-                    class="flex w-full cursor-pointer items-center gap-x-3 rounded-lg py-2 px-3 text-sm text-gray-800 hover:bg-gray-100 dark:text-neutral-300 dark:hover:bg-neutral-700">
+                    class="inline-flex cursor-pointer items-center gap-x-2 rounded-lg border border-gray-200 px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 dark:border-neutral-700 dark:text-neutral-200 dark:hover:bg-neutral-800">
                     <svg class="shrink-0 size-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round"
                             d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"/>
@@ -238,7 +250,7 @@
                   <tr>
                     <td colspan="5" class="h-px w-auto whitespace-nowrap py-8 text-center">
                       <div class="text-gray-500 dark:text-neutral-400">
-                        @if ($search || $courseFilter || $facultyFilter)
+                        @if ($search || $programmeFilter || $facultyFilter)
                           <svg class="mx-auto mb-4 h-12 w-12 text-gray-400" fill="none" stroke="currentColor"
                             viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
@@ -288,7 +300,7 @@
                       {{ $students->total() }}
                     </span>
                     <span class="ml-1">results</span>
-                    @if ($search || $courseFilter || $facultyFilter)
+                    @if ($search || $programmeFilter || $facultyFilter)
                       <span class="text-gray-500">
                         @if ($search)
                           for "{{ $search }}"

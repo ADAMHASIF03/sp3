@@ -12,16 +12,19 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('lecturers', function (Blueprint $table) {
-            $table->dropForeign(['faculty_id']);
-            $table->dropColumn('faculty_id');
+            $table->foreign(['users_id'], 'FK_lecturers_users')->references(['id'])->on('users')->onUpdate('no action')->onDelete('no action');
+            $table->foreign(['department_id'])->references(['department_id'])->on('departments')->onUpdate('cascade')->onDelete('set null');
         });
     }
 
+    /**
+     * Reverse the migrations.
+     */
     public function down(): void
     {
         Schema::table('lecturers', function (Blueprint $table) {
-            $table->integer('faculty_id')->nullable()->after('lecturer_id');
-            $table->foreign('faculty_id')->references('faculty_id')->on('faculty');
+            $table->dropForeign('FK_lecturers_users');
+            $table->dropForeign('lecturers_department_id_foreign');
         });
     }
 };

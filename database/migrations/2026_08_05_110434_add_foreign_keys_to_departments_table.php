@@ -11,8 +11,8 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::table('courses', function (Blueprint $table) {
-            $table->foreign(['programme_id'], 'FK_courses_programmes')->references(['programme_id'])->on('programmes')->onUpdate('no action')->onDelete('no action');
+        Schema::table('departments', function (Blueprint $table) {
+            $table->foreign(['faculty_id'])->references(['faculty_id'])->on('faculty')->onUpdate('cascade')->onDelete('restrict');
         });
     }
 
@@ -21,8 +21,8 @@ return new class extends Migration
      */
     public function down(): void
     {
-        Schema::table('courses', function (Blueprint $table) {
-            $table->dropForeign('FK_courses_programmes');
+        Schema::table('departments', function (Blueprint $table) {
+            $table->dropForeign('departments_faculty_id_foreign');
         });
     }
 };

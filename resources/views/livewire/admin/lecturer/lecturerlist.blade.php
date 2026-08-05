@@ -20,6 +20,11 @@
                     · No active session
                     @endif
                 </p>
+                @if ($orphanCount > 0)
+                    <p class="mt-1 text-xs text-amber-600 dark:text-amber-400">
+                        {{ $orphanCount }} lecturer(s) have no department — they won't appear in any department report.
+                    </p>
+                    @endif
                 </div>
             </div>
             <!-- End Header -->
@@ -48,24 +53,36 @@
                         </svg>
                       </div>
                     @endif
+
+
                   </div>
                 </div>
 
-                <!-- Filter Ascending and Descending -->
-                <div class="w-full md:w-40">
-                  <select wire:model.live="sortBy" class="skydash-select text-sm">
-                    <option value="">Default Sort</option>
-                    <option value="name_asc">Name: A to Z</option>
-                    <option value="name_desc">Name: Z to A</option>
-                    <option value="staff_asc">Staff No: Low to High</option>
-                    <option value="staff_desc">Staff No: High to Low</option>
-                  </select>
+                <div class="w-full md:w-48">
+                <select wire:model.live="facultyFilter" class="skydash-select text-sm">
+                    <option value="">All Faculties</option>
+                    @foreach ($faculties as $faculty)
+                    <option value="{{ $faculty->faculty_id }}">{{ $faculty->faculty_name }}</option>
+                    @endforeach
+                </select>
+                </div>
+
+                <div class="w-full md:w-48">
+                <select wire:model.live="departmentFilter" class="skydash-select text-sm"
+                        @disabled(blank($facultyFilter))>
+                    <option value="">
+                    {{ blank($facultyFilter) ? 'Select faculty first' : 'All Departments' }}
+                    </option>
+                    @foreach ($departments as $department)
+                    <option value="{{ $department->department_id }}">{{ $department->name }}</option>
+                    @endforeach
+                </select>
                 </div>
               </div>
 
               <!-- Right Side: Clear Filters (if any active) -->
               <div class="flex justify-end">
-                @if ($search || $sortBy)
+                @if ($search || $sortBy || $facultyFilter || $departmentFilter)
                   <button wire:click="clearFilters"
                     class="inline-flex items-center gap-x-2 rounded-lg bg-[var(--skydash-primary-600)] px-3 py-2 text-sm font-medium text-white hover:opacity-90">
                     <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
