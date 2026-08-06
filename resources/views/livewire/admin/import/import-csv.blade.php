@@ -28,7 +28,7 @@
                         </svg>
                     </button>
 
-                    <div id="acc-faculty-content" class="hs-accordion-content hidden w-full overflow-hidden transition-[height] duration-300" role="region">
+                    <div id="acc-faculty-content" wire:ignore.self class="hs-accordion-content hidden w-full overflow-hidden transition-[height] duration-300" role="region">
                         <div class="pb-6">
                             @if (!$facultyShowPreview)
                                 <div class="space-y-2">
@@ -52,9 +52,10 @@
 
                                     <div class="mt-4 p-4 rounded-lg border" style="border-color: var(--skydash-row-border);">
                                         <h4 class="text-sm font-medium text-gray-800 dark:text-neutral-200 mb-2">Expected format:</h4>
-                                        <div class="text-xs text-gray-600 dark:text-neutral-400 font-mono p-2 rounded border" style="border-color: var(--skydash-row-border);">
+                                        <div class="text-xs text-gray-600 dark:text-neutral-400 font-mono p-2 rounded border overflow-x-auto" style="border-color: var(--skydash-row-border);">
                                             faculty_code,faculty_name<br>S7,FACULTY OF EDUCATION<br>S8,FACULTY OF COMPUTING
                                         </div>
+                                        <button type="button" wire:click="downloadTemplate('faculty')" class="mt-3 inline-flex items-center gap-x-2 rounded-lg border px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50 dark:text-neutral-300" style="border-color: var(--skydash-row-border);">Download template</button>
                                     </div>
 
                                     <div wire:loading wire:target="facultyFile" class="flex items-center justify-center py-4">
@@ -63,6 +64,8 @@
                                     </div>
                                 </div>
                             @endif
+
+
 
                             @if (!empty($facultyErrors))
                                 <div class="mb-6 p-4 bg-red-50 border border-red-200 rounded-lg dark:bg-red-900/20">
@@ -107,7 +110,7 @@
                                             <span wire:loading.remove wire:target="importFaculty">Import {{ count($facultyRows) }} Faculty</span>
                                             <span wire:loading wire:target="importFaculty">Importing...</span>
                                         </button>
-                                        <button wire:click="$set('facultyShowPreview', false)" class="skydash-btn" style="background:#e5e7eb;color:#111827;">Cancel</button>
+                                        <button wire:click="$set('facultyShowPreview', false)" class="skydash-btn skydash-btn-secondary">Cancel</button>
                                     </div>
                                 </div>
                             @endif
@@ -135,7 +138,7 @@
                         </svg>
                     </button>
 
-                    <div id="acc-department-content" class="hs-accordion-content hidden w-full overflow-hidden transition-[height] duration-300" role="region">
+                    <div id="acc-department-content" wire:ignore.self class="hs-accordion-content hidden w-full overflow-hidden transition-[height] duration-300" role="region">
                         <div class="pb-6">
                             @if (!$departmentShowPreview)
                                 <div class="space-y-2">
@@ -220,7 +223,7 @@
                                             <span wire:loading.remove wire:target="importDepartment">Import {{ count($departmentRows) }} Department(s)</span>
                                             <span wire:loading wire:target="importDepartment">Importing...</span>
                                         </button>
-                                        <button wire:click="$set('departmentShowPreview', false)" class="skydash-btn" style="background:#e5e7eb;color:#111827;">Cancel</button>
+                                        <button wire:click="$set('departmentShowPreview', false)" class="skydash-btn skydash-btn-secondary">Cancel</button>
                                     </div>
                                 </div>
                             @endif
@@ -228,12 +231,12 @@
                     </div>
                 </div>
 
-                {{-- ==================== 2. PROGRAMME ==================== --}}
+                {{-- ==================== 3. PROGRAMME ==================== --}}
                 <div class="hs-accordion border-t pt-2" id="acc-programme" style="border-color: var(--skydash-row-border);">
                     <button class="hs-accordion-toggle flex w-full items-center justify-between gap-x-3 py-4 text-start"
                             aria-expanded="false" aria-controls="acc-programme-content">
                         <span class="flex items-center gap-x-3">
-                            <span class="flex size-8 shrink-0 items-center justify-center rounded-full bg-[var(--skydash-primary-600)] text-sm font-semibold text-white">2</span>
+                            <span class="flex size-8 shrink-0 items-center justify-center rounded-full bg-[var(--skydash-primary-600)] text-sm font-semibold text-white">3</span>
                             <span>
                                 <span class="block text-lg font-semibold text-gray-800 dark:text-neutral-200">Programme</span>
                                 <span class="block text-xs text-gray-500 dark:text-neutral-400">Columns: programme_code, programme_name, level, faculty_code, programme_type_name · needs step 1</span>
@@ -244,7 +247,7 @@
                         </svg>
                     </button>
 
-                    <div id="acc-programme-content" class="hs-accordion-content hidden w-full overflow-hidden transition-[height] duration-300" role="region">
+                    <div id="acc-programme-content" wire:ignore.self class="hs-accordion-content hidden w-full overflow-hidden transition-[height] duration-300" role="region">
                         <div class="pb-6">
                             @if (!$programmeShowPreview)
                                 <div class="space-y-2">
@@ -329,7 +332,7 @@
                                             <span wire:loading.remove wire:target="importProgramme">Import {{ count($programmeRows) }} Programme(s)</span>
                                             <span wire:loading wire:target="importProgramme">Importing...</span>
                                         </button>
-                                        <button wire:click="$set('programmeShowPreview', false)" class="skydash-btn" style="background:#e5e7eb;color:#111827;">Cancel</button>
+                                        <button wire:click="$set('programmeShowPreview', false)" class="skydash-btn skydash-btn-secondary">Cancel</button>
                                     </div>
                                 </div>
                             @endif
@@ -337,12 +340,12 @@
                     </div>
                 </div>
 
-                {{-- ==================== 3. COURSE (with credit_hours) ==================== --}}
+                {{-- ==================== 4. COURSE (with credit_hours) ==================== --}}
                 <div class="hs-accordion border-t pt-2" id="acc-course" style="border-color: var(--skydash-row-border);">
                     <button class="hs-accordion-toggle flex w-full items-center justify-between gap-x-3 py-4 text-start"
                             aria-expanded="false" aria-controls="acc-course-content">
                         <span class="flex items-center gap-x-3">
-                            <span class="flex size-8 shrink-0 items-center justify-center rounded-full bg-[var(--skydash-primary-600)] text-sm font-semibold text-white">3</span>
+                            <span class="flex size-8 shrink-0 items-center justify-center rounded-full bg-[var(--skydash-primary-600)] text-sm font-semibold text-white">4</span>
                             <span>
                                 <span class="block text-lg font-semibold text-gray-800 dark:text-neutral-200">Course</span>
                                 <span class="block text-xs text-gray-500 dark:text-neutral-400">Columns: course_code, course_name, credit_hours</span>
@@ -353,7 +356,7 @@
                         </svg>
                     </button>
 
-                    <div id="acc-course-content" class="hs-accordion-content hidden w-full overflow-hidden transition-[height] duration-300" role="region">
+                    <div id="acc-course-content" wire:ignore.self class="hs-accordion-content hidden w-full overflow-hidden transition-[height] duration-300" role="region">
                         <div class="pb-6">
                             @if (!$courseShowPreview)
                                 <div class="space-y-2">
@@ -407,50 +410,61 @@
                                 </div>
                             @endif
 
-                            @if ($courseShowPreview && !empty($courseRows))
-                                <div class="space-y-6">
-                                    <div class="p-4 bg-green-50 border border-green-200 rounded-lg dark:bg-green-900/20">
-                                        <h4 class="font-medium text-green-800 dark:text-green-400 mb-3">{{ count($courseRows) }} row(s) ready — {{ collect($courseRows)->where('is_new', true)->count() }} new, {{ collect($courseRows)->where('is_new', false)->count() }} update</h4>
-                                        <div class="max-h-60 overflow-y-auto border rounded" style="border-color: var(--skydash-row-border);">
-                                            <table class="skydash-table">
-                                                <thead class="skydash-thead"><tr><th class="text-start">Code</th><th class="text-start">Name</th><th class="text-start">Credit</th><th class="text-start">Status</th></tr></thead>
-                                                <tbody class="skydash-tbody">
-                                                    @foreach (array_slice($courseRows, 0, 10) as $row)
-                                                        <tr>
-                                                            <td class="text-sm font-semibold">{{ $row['course_code'] }}</td>
-                                                            <td class="skydash-td--wrap max-w-[20rem] text-sm">{{ $row['course_name'] }}</td>
-                                                            <td class="text-sm">{{ $row['credit_hours'] ?: '—' }}</td>
-                                                            <td class="text-sm">
-                                                                @if ($row['is_new'])<span class="inline-flex rounded-full bg-green-100 px-2 py-1 text-xs font-medium text-green-800 dark:bg-green-800/30 dark:text-green-500">New</span>
-                                                                @else<span class="inline-flex rounded-full bg-blue-100 px-2 py-1 text-xs font-medium text-blue-800 dark:bg-blue-800/30 dark:text-blue-400">Update</span>@endif
-                                                            </td>
-                                                        </tr>
-                                                    @endforeach
-                                                    @if (count($courseRows) > 10)<tr><td colspan="4" class="text-center text-sm text-gray-500">... and {{ count($courseRows) - 10 }} more rows</td></tr>@endif
-                                                </tbody>
-                                            </table>
-                                        </div>
+                            @if ($courseShowPreview)
+                                <div class="mb-6 p-4 bg-green-50 border border-green-200 rounded-lg dark:bg-green-900/20">
+
+                                    <div class="flex items-baseline justify-between mb-3">
+                                        <h4 class="font-medium text-green-800 dark:text-green-400">
+                                            {{ $courseValidCount }} valid row(s) ready
+                                        </h4>
+                                        <span class="text-xs text-green-700 dark:text-green-500">
+                                            {{ $courseNewCount }} new,
+                                            {{ $courseValidCount - $courseNewCount }} will be updated
+                                        </span>
                                     </div>
-                                    <div class="flex gap-4">
-                                        <button wire:click="importCourse" wire:loading.attr="disabled" wire:target="importCourse" class="skydash-btn skydash-btn-primary">
-                                            <div wire:loading wire:target="importCourse" class="inline-block size-4 animate-spin rounded-full border-2 border-current border-t-transparent"></div>
-                                            <span wire:loading.remove wire:target="importCourse">Import {{ count($courseRows) }} Course(s)</span>
-                                            <span wire:loading wire:target="importCourse">Importing...</span>
-                                        </button>
-                                        <button wire:click="$set('courseShowPreview', false)" class="skydash-btn" style="background:#e5e7eb;color:#111827;">Cancel</button>
+
+                                    <div class="max-h-64 overflow-y-auto">
+                                        <table class="min-w-full">
+                                            <tbody class="divide-y divide-green-200">
+                                                @foreach ($coursePreview as $row)
+                                                    <tr>
+                                                        <td class="px-3 py-2 text-sm align-top">{{ $row['course_code'] }}</td>
+                                                        <td class="px-3 py-2 text-xs align-top">{{ $row['course_name'] }}</td>
+                                                        <td class="px-3 py-2 text-xs align-top">{{ $row['credit_hours'] ?: '—' }}</td>
+                                                        <td class="px-3 py-2 text-xs align-top">
+                                                            @if ($row['is_new'])
+                                                                <span class="text-green-700 dark:text-green-400">New</span>
+                                                            @else
+                                                                <span class="text-gray-500">Update</span>
+                                                            @endif
+                                                        </td>
+                                                    </tr>
+                                                @endforeach
+                                            </tbody>
+                                        </table>
                                     </div>
+
+                                    @if ($courseValidCount > count($coursePreview))
+                                        <p class="mt-2 text-xs text-gray-600 dark:text-gray-400">
+                                            Showing first {{ count($coursePreview) }} of {{ $courseValidCount }} rows.
+                                        </p>
+                                    @endif
+
+                                    <flux:button wire:click="importCourse" wire:loading.attr="disabled" variant="primary" class="mt-4">
+                                        Import {{ $courseValidCount }} course(s)
+                                    </flux:button>
                                 </div>
                             @endif
                         </div>
                     </div>
                 </div>
 
-                {{-- ==================== 4. COURSE → PROGRAMME LINKS ==================== --}}
+                {{-- ==================== 5. COURSE → PROGRAMME LINKS ==================== --}}
                 <div class="hs-accordion border-t pt-2" id="acc-link" style="border-color: var(--skydash-row-border);">
                     <button class="hs-accordion-toggle flex w-full items-center justify-between gap-x-3 py-4 text-start"
                             aria-expanded="false" aria-controls="acc-link-content">
                         <span class="flex items-center gap-x-3">
-                            <span class="flex size-8 shrink-0 items-center justify-center rounded-full bg-[var(--skydash-primary-600)] text-sm font-semibold text-white">4</span>
+                            <span class="flex size-8 shrink-0 items-center justify-center rounded-full bg-[var(--skydash-primary-600)] text-sm font-semibold text-white">5</span>
                             <span>
                                 <span class="block text-lg font-semibold text-gray-800 dark:text-neutral-200">Course &rarr; Programme Links</span>
                                 <span class="block text-xs text-gray-500 dark:text-neutral-400">Columns: course_code, programme_code · one row per link · needs steps 2 &amp; 3</span>
@@ -461,7 +475,7 @@
                         </svg>
                     </button>
 
-                    <div id="acc-link-content" class="hs-accordion-content hidden w-full overflow-hidden transition-[height] duration-300" role="region">
+                    <div id="acc-link-content" wire:ignore.self class="hs-accordion-content hidden w-full overflow-hidden transition-[height] duration-300" role="region">
                         <div class="pb-6">
                             @if (!$linkShowPreview)
                                 <div class="space-y-2">
@@ -515,36 +529,59 @@
                                 </div>
                             @endif
 
-                            @if ($linkShowPreview && !empty($linkRows))
+                           @if ($linkShowPreview && $linkValidCount > 0)
                                 <div class="space-y-6">
                                     <div class="p-4 bg-green-50 border border-green-200 rounded-lg dark:bg-green-900/20">
-                                        <h4 class="font-medium text-green-800 dark:text-green-400 mb-3">{{ count($linkRows) }} link(s) ready — {{ collect($linkRows)->where('is_new', true)->count() }} new, {{ collect($linkRows)->where('is_new', false)->count() }} already linked</h4>
+                                        <h4 class="font-medium text-green-800 dark:text-green-400 mb-3">
+                                            {{ number_format($linkValidCount) }} link(s) ready —
+                                            {{ number_format($linkNewCount) }} new,
+                                            {{ number_format($linkValidCount - $linkNewCount) }} already linked
+                                        </h4>
+
                                         <div class="max-h-60 overflow-y-auto border rounded" style="border-color: var(--skydash-row-border);">
                                             <table class="skydash-table">
-                                                <thead class="skydash-thead"><tr><th class="text-start">Course</th><th class="text-start">Programme</th><th class="text-start">Status</th></tr></thead>
+                                                <thead class="skydash-thead">
+                                                    <tr>
+                                                        <th class="text-start">Course</th>
+                                                        <th class="text-start">Programme</th>
+                                                        <th class="text-start">Status</th>
+                                                    </tr>
+                                                </thead>
                                                 <tbody class="skydash-tbody">
-                                                    @foreach (array_slice($linkRows, 0, 10) as $row)
+                                                    @foreach ($linkPreview as $row)
                                                         <tr>
                                                             <td class="text-sm font-semibold">{{ $row['course_code'] }}</td>
                                                             <td class="text-sm">{{ $row['programme_code'] }}</td>
                                                             <td class="text-sm">
-                                                                @if ($row['is_new'])<span class="inline-flex rounded-full bg-green-100 px-2 py-1 text-xs font-medium text-green-800 dark:bg-green-800/30 dark:text-green-500">New</span>
-                                                                @else<span class="inline-flex rounded-full bg-gray-100 px-2 py-1 text-xs font-medium text-gray-700 dark:bg-gray-800/30 dark:text-gray-400">Exists</span>@endif
+                                                                @if ($row['is_new'])
+                                                                    <span class="inline-flex rounded-full bg-green-100 px-2 py-1 text-xs font-medium text-green-800 dark:bg-green-800/30 dark:text-green-500">New</span>
+                                                                @else
+                                                                    <span class="inline-flex rounded-full bg-gray-100 px-2 py-1 text-xs font-medium text-gray-700 dark:bg-gray-800/30 dark:text-gray-400">Exists</span>
+                                                                @endif
                                                             </td>
                                                         </tr>
                                                     @endforeach
-                                                    @if (count($linkRows) > 10)<tr><td colspan="3" class="text-center text-sm text-gray-500">... and {{ count($linkRows) - 10 }} more rows</td></tr>@endif
                                                 </tbody>
                                             </table>
                                         </div>
+
+                                       @if ($linkErrorCount > 0)
+                                        <h4 ...>
+                                            {{ number_format($linkErrorCount) }} row(s) skipped
+                                            @if ($linkErrorCount > count($linkErrors))
+                                                <span class="text-sm font-normal">(showing first {{ count($linkErrors) }})</span>
+                                            @endif
+                                        </h4>
+                                        @endif
                                     </div>
+
                                     <div class="flex gap-4">
                                         <button wire:click="importLink" wire:loading.attr="disabled" wire:target="importLink" class="skydash-btn skydash-btn-primary">
                                             <div wire:loading wire:target="importLink" class="inline-block size-4 animate-spin rounded-full border-2 border-current border-t-transparent"></div>
-                                            <span wire:loading.remove wire:target="importLink">Import {{ count($linkRows) }} Link(s)</span>
+                                            <span wire:loading.remove wire:target="importLink">Import {{ number_format($linkValidCount) }} Link(s)</span>
                                             <span wire:loading wire:target="importLink">Importing...</span>
                                         </button>
-                                        <button wire:click="$set('linkShowPreview', false)" class="skydash-btn" style="background:#e5e7eb;color:#111827;">Cancel</button>
+                                        <button wire:click="cancelLink" class="skydash-btn skydash-btn-secondary">Cancel</button>
                                     </div>
                                 </div>
                             @endif
@@ -552,12 +589,12 @@
                     </div>
                 </div>
 
-                {{-- ==================== 5. ACADEMIC SESSION (with pdp dates) ==================== --}}
+                {{-- ==================== 6. ACADEMIC SESSION (with pdp dates) ==================== --}}
                 <div class="hs-accordion border-t pt-2" id="acc-session" style="border-color: var(--skydash-row-border);">
                     <button class="hs-accordion-toggle flex w-full items-center justify-between gap-x-3 py-4 text-start"
                             aria-expanded="false" aria-controls="acc-session-content">
                         <span class="flex items-center gap-x-3">
-                            <span class="flex size-8 shrink-0 items-center justify-center rounded-full bg-[var(--skydash-primary-600)] text-sm font-semibold text-white">5</span>
+                            <span class="flex size-8 shrink-0 items-center justify-center rounded-full bg-[var(--skydash-primary-600)] text-sm font-semibold text-white">6</span>
                             <span>
                                 <span class="block text-lg font-semibold text-gray-800 dark:text-neutral-200">Academic Session</span>
                                 <span class="block text-xs text-gray-500 dark:text-neutral-400">Columns: session_code, academic_year, term, programme_type_name, start_date, end_date, pdp_start_date, pdp_end_date</span>
@@ -568,7 +605,7 @@
                         </svg>
                     </button>
 
-                    <div id="acc-session-content" class="hs-accordion-content hidden w-full overflow-hidden transition-[height] duration-300" role="region">
+                    <div id="acc-session-content" wire:ignore.self class="hs-accordion-content hidden w-full overflow-hidden transition-[height] duration-300" role="region">
                         <div class="pb-6">
                             @if (!$sessionShowPreview)
                                 <div class="space-y-2">
@@ -655,7 +692,7 @@
                                             <span wire:loading.remove wire:target="importSession">Import {{ count($sessionRows) }} Session(s)</span>
                                             <span wire:loading wire:target="importSession">Importing...</span>
                                         </button>
-                                        <button wire:click="$set('sessionShowPreview', false)" class="skydash-btn" style="background:#e5e7eb;color:#111827;">Cancel</button>
+                                        <button wire:click="$set('sessionShowPreview', false)" class="skydash-btn skydash-btn-secondary">Cancel</button>
                                     </div>
                                 </div>
                             @endif
@@ -663,15 +700,15 @@
                     </div>
                 </div>
 
-                {{-- ==================== 6. ENROLLMENT ==================== --}}
+                {{-- ==================== 7. ENROLLMENT ==================== --}}
                 <div class="hs-accordion border-t pt-2" id="acc-enroll" style="border-color: var(--skydash-row-border);">
                     <button class="hs-accordion-toggle flex w-full items-center justify-between gap-x-3 py-4 text-start"
                             aria-expanded="false" aria-controls="acc-enroll-content">
                         <span class="flex items-center gap-x-3">
-                            <span class="flex size-8 shrink-0 items-center justify-center rounded-full bg-[var(--skydash-primary-600)] text-sm font-semibold text-white">6</span>
+                            <span class="flex size-8 shrink-0 items-center justify-center rounded-full bg-[var(--skydash-primary-600)] text-sm font-semibold text-white">7</span>
                             <span>
                                 <span class="block text-lg font-semibold text-gray-800 dark:text-neutral-200">Enrollment &amp; Teaching Assignments</span>
-                                <span class="block text-xs text-gray-500 dark:text-neutral-400">One row per student-lecturer pairing · needs steps 1–5</span>
+                                <span class="block text-xs text-gray-500 dark:text-neutral-400">One row per student-lecturer pairing · needs steps 1–6</span>
                             </span>
                         </span>
                         <svg class="hs-accordion-active:rotate-180 size-5 shrink-0 text-gray-500 transition-transform" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
@@ -679,7 +716,7 @@
                         </svg>
                     </button>
 
-                    <div id="acc-enroll-content" class="hs-accordion-content hidden w-full overflow-hidden transition-[height] duration-300" role="region">
+                    <div id="acc-enroll-content" wire:ignore.self class="hs-accordion-content hidden w-full overflow-hidden transition-[height] duration-300" role="region">
                         <div class="pb-6">
                             @if (!$enrollShowPreview)
                                 <div class="space-y-2">
@@ -766,7 +803,7 @@
                                             <span wire:loading.remove wire:target="importEnroll">Import {{ count($enrollRows) }} Pairing(s)</span>
                                             <span wire:loading wire:target="importEnroll">Importing...</span>
                                         </button>
-                                        <button wire:click="$set('enrollShowPreview', false)" class="skydash-btn" style="background:#e5e7eb;color:#111827;">Cancel</button>
+                                        <button wire:click="$set('enrollShowPreview', false)" class="skydash-btn skydash-btn-secondary">Cancel</button>
                                     </div>
                                 </div>
                             @endif

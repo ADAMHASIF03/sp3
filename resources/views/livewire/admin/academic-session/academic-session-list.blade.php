@@ -184,7 +184,7 @@
                                     </p>
                                     <div class="flex gap-3">
                                     <label for="activate-{{ $session->academic_sessions_id }}"
-                                        class="skydash-btn flex-1 cursor-pointer bg-gray-500 text-center text-white hover:bg-gray-600">
+                                        class="skydash-btn skydash-btn-secondary flex-1 cursor-pointer text-center">
                                         Cancel
                                     </label>
                                     <button wire:click="toggleStatus({{ $session->academic_sessions_id }})"
@@ -259,7 +259,7 @@
                             </p>
                             <div class="flex gap-3">
                             <label for="activate-m-{{ $session->academic_sessions_id }}"
-                                class="skydash-btn flex-1 cursor-pointer bg-gray-500 text-center text-white hover:bg-gray-600">
+                                class="skydash-btn skydash-btn-secondary flex-1 cursor-pointer text-center">
                                 Cancel
                             </label>
                             <button wire:click="toggleStatus({{ $session->academic_sessions_id }})"

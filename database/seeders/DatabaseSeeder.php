@@ -20,6 +20,7 @@ class DatabaseSeeder extends Seeder
             $this->call([
             QuestionSeeder::class,
             ProgrammeTypeSeeder::class,
+            AdminSeeder::class,
         ]);
     }
 }

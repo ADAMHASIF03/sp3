@@ -177,7 +177,7 @@
                 <div class="flex flex-wrap items-center justify-between gap-2 border-b border-line px-[18px] py-3.5 dark:border-neutral-800">
                     <div>
                         <h2 class="font-serif text-[20px] font-semibold leading-7 text-ink dark:text-white">
-                            Response rate by faculty
+                            Response Rate Based On Faculty
                         </h2>
                         @if ($sessions->count() > 1)
                             <p class="text-[13.5px] text-muted">

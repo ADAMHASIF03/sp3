@@ -13,6 +13,9 @@
                 <span class="h-10 w-[110px] shrink-0 bg-contain bg-left bg-no-repeat sm:h-11 sm:w-[120px]"
                     style="background-image: url('{{ asset('images/uis-logo.png') }}')"
                     role="img" aria-label="Universiti Islam Selangor"></span>
+                    <span class="h-10 w-[110px] shrink-0 bg-contain bg-left bg-no-repeat sm:h-11 sm:w-[120px]"
+                    style="background-image: url('{{ asset('images/logo-sp3.png') }}')"
+                    role="img" aria-label="Universiti Islam Selangor"></span>
                 <span class="h-8 w-px shrink-0 bg-line"></span>
                 <p class="min-w-0 truncate text-[13px] font-semibold text-ink dark:text-white">
                     Universiti Islam Selangor

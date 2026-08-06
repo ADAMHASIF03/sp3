@@ -19,6 +19,7 @@ use App\Models\Teaching_Assigment;
 use App\Models\Subject_Enrollment;
 use App\Models\StudentLecturerAssignment;
 use App\Models\Department;
+use Illuminate\Support\Facades\Cache;
 
 
 #[Title('Admin | Import Reference Data')]
@@ -43,12 +44,22 @@ class ImportCsv extends Component
     public $linkRows = [];
     public $linkErrors = [];
     public $linkShowPreview = false;
+    public ?string $linkCacheKey = null;
+    public array $linkPreview = [];
+    public int $linkValidCount = 0;
+    public int $linkNewCount = 0;
 
     // --- Course section ---
     public $courseFile;
     public $courseRows = [];
     public $courseErrors = [];
     public $courseShowPreview = false;
+
+    public ?string $courseCacheKey = null;
+    public array $coursePreview = [];   // first 50 only
+    public int $courseValidCount = 0;
+    public int $courseNewCount = 0;
+    public int $linkErrorCount = 0;
 
     // --- Academic Session section ---
     public $sessionFile;
@@ -78,6 +89,33 @@ class ImportCsv extends Component
         $this->parseFaculty();
     }
 
+    private function readCsv(string $path): \Generator
+    {
+        $handle = fopen($path, 'r');
+
+        if ($handle === false) {
+            return;
+        }
+
+        try {
+            $header = fgetcsv($handle);
+
+            if ($header === false) {
+                return;
+            }
+
+            $idx = array_flip(array_map(fn ($h) => strtolower(trim($h)), $header));
+
+            $lineNumber = 1;
+
+            while (($row = fgetcsv($handle)) !== false) {
+                $lineNumber++;
+                yield $lineNumber => ['row' => $row, 'idx' => $idx];
+            }
+        } finally {
+            fclose($handle);
+        }
+    }
     private function parseFaculty()
     {
         $this->facultyRows = [];
@@ -256,10 +294,10 @@ class ImportCsv extends Component
     {
         $templates = [
             'faculty'   => "faculty_code,faculty_name\nS7,FACULTY OF EDUCATION\n",
-            'programme' => "programme_code,programme_name,level,faculty_code,programme_type_name\nBE02,IJAZAH SARJANA MUDA PENDIDIKAN ISLAM DENGAN MULTIMEDIA (KEPUJIAN),Ijazah Sarjana Muda,S7,\"Diploma & Ijazah Sarjana Muda (Sepenuh Masa)\"\n",
+            'programme' => "programme_code,programme_name,level,faculty_code,programme_type_name\nBE02,IJAZAH SARJANA MUDA PENDIDIKAN ISLAM DENGAN MULTIMEDIA (KEPUJIAN),Ijazah Sarjana Muda,S7,\"DIPLOMA DAN DEGREE (SEPENUH MASA)\"\n",
             'course' => "course_code,course_name,credit_hours\nPBIM3073,PEDAGOGI PENDIDIKAN ISLAM I,3\n",
             'course_programme' => "course_code,programme_code\nPBIM3073,BE02\nPBIM3073,MS39\n",
-            'academic_session' => "session_code,academic_year,term,programme_type_name,start_date,end_date,pdp_start_date,pdp_end_date\n1271,2026/2027,1,\"Diploma & Ijazah Sarjana Muda (Sepenuh Masa)\",2026-09-01,2027-01-31,2026-09-10,2027-01-20\n",
+            'academic_session' => "session_code,academic_year,term,programme_type_name,start_date,end_date,pdp_start_date,pdp_end_date\n1271,2026/2027,1,\"DIPLOMA DAN DEGREE (SEPENUH MASA)\",2026-09-01,2027-01-31,2026-09-10,2027-01-20\n",
             'enrollment' => "session_code,course_code,staff_number,lecturer_name,lecturer_faculty_code,matric_number,student_name,programme_code,lecturer_department_code\n1271,PBIM3073,1454,KAMARULNIZAM BIN SANI,S7,23BE02223,NURUL SYAFIQAH BINTI OTHMAN,BE02,JPA\n",
             'department' => "department_code,department_name,faculty_code\nJPA,JABATAN PERAKAUNAN,S7\n",
         ];
@@ -281,9 +319,10 @@ class ImportCsv extends Component
 
     private function parseCourse()
     {
-        $this->courseRows = [];
+        $this->reset(['coursePreview', 'courseCacheKey', 'courseValidCount', 'courseNewCount']);
         $this->courseErrors = [];
 
+        $rows = [];   // local, not a public property
         $existing = Course::pluck('course_code')->map(fn ($c) => $this->normalizeKey($c))->flip();
 
         $csv = array_map('str_getcsv', file($this->courseFile->getRealPath()));
@@ -294,10 +333,10 @@ class ImportCsv extends Component
             if (empty(array_filter($row))) continue;
 
             $data = [
-                'course_code' => trim($row[0] ?? ''),
-                'course_name' => trim($row[1] ?? ''),
+                'course_code'  => trim($row[0] ?? ''),
+                'course_name'  => trim($row[1] ?? ''),
                 'credit_hours' => trim($row[2] ?? ''),
-                'row_number'  => $rowNumber,
+                'row_number'   => $rowNumber,
             ];
 
             $errors = [];
@@ -309,16 +348,24 @@ class ImportCsv extends Component
 
             if (empty($errors)) {
                 $data['is_new'] = ! $existing->has($this->normalizeKey($data['course_code']));
-                $this->courseRows[] = $data;
+                $rows[] = $data;
             } else {
                 $this->courseErrors[] = ['row' => $rowNumber, 'data' => $data, 'errors' => $errors];
             }
         }
 
-        if (count($this->courseRows) > 0) {
+        if (count($rows) > 0) {
+            $this->courseCacheKey = 'import:course:' . auth()->id() . ':' . str()->uuid();
+            Cache::put($this->courseCacheKey, $rows, now()->addHour());
+
+            $this->coursePreview    = array_slice($rows, 0, 50);
+            $this->courseValidCount = count($rows);
+            $this->courseNewCount   = count(array_filter($rows, fn ($r) => $r['is_new']));
+
             $this->courseShowPreview = true;
-            Toaster::success(count($this->courseRows) . ' valid course rows found.');
+            Toaster::success(count($rows) . ' valid course rows found.');
         }
+
         if (count($this->courseErrors) > 0) {
             Toaster::warning(count($this->courseErrors) . ' rows have errors.');
         }
@@ -326,59 +373,99 @@ class ImportCsv extends Component
 
     public function importCourse()
     {
-        if (empty($this->courseRows)) {
+        if (! $this->courseCacheKey) {
             Toaster::error('No valid rows to import.');
             return;
         }
 
-        $created = 0; $updated = 0;
+        $rows = Cache::get($this->courseCacheKey);
 
-        DB::transaction(function () use (&$created, &$updated) {
-            foreach ($this->courseRows as $row) {
-                $course = Course::updateOrCreate(
-                    ['course_code' => $row['course_code']],
-                    [
-                        'course_name'  => $row['course_name'],
-                        'credit_hours' => $row['credit_hours'] !== '' ? (int) $row['credit_hours'] : null,
-                    ]
-                );
-                $course->wasRecentlyCreated ? $created++ : $updated++;
-            }
+        if (! $rows) {
+            Toaster::error('Preview expired. Please re-upload the file.');
+            return;
+        }
+
+        $newCount = $this->courseNewCount;
+        $updateCount = $this->courseValidCount - $newCount;
+
+        $payload = collect($rows)->map(fn ($r) => [
+            'course_code'  => $r['course_code'],
+            'course_name'  => $r['course_name'],
+            'credit_hours' => $r['credit_hours'] !== '' ? (int) $r['credit_hours'] : null,
+        ]);
+
+        DB::transaction(function () use ($payload) {
+            $payload->chunk(500)->each(fn ($chunk) =>
+                Course::upsert($chunk->all(), ['course_code'], ['course_name', 'credit_hours'])
+            );
         });
 
-        Toaster::success("Course import done: {$created} created, {$updated} updated.");
-        $this->reset(['courseFile', 'courseRows', 'courseErrors', 'courseShowPreview']);
+        Cache::forget($this->courseCacheKey);
+
+        Toaster::success("Course import done: {$newCount} created, {$updateCount} updated.");
+
+        $this->reset([
+            'courseFile', 'coursePreview', 'courseCacheKey',
+            'courseValidCount', 'courseNewCount',
+            'courseErrors', 'courseShowPreview',
+        ]);
     }
 
-        public function updatedLinkFile()
+    public function updatedLinkFile()
     {
+        $t = microtime(true);
         $this->validate(['linkFile' => 'required|file|mimes:csv,txt|max:2048']);
+        logger()->info('LINK 1 validate', ['s' => round(microtime(true) - $t, 3)]);
+
         $this->parseLink();
     }
 
     private function parseLink()
     {
-        $this->linkRows = [];
+        $tStart = microtime(true);
+        logger()->info('LINK 0 memory_limit', ['limit' => ini_get('memory_limit')]);
+
+        $this->reset(['linkPreview', 'linkCacheKey', 'linkValidCount', 'linkNewCount', 'linkErrorCount']);
         $this->linkErrors = [];
 
-        $courseMap = Course::get()->mapWithKeys(fn ($c) => [$this->normalizeKey($c->course_code) => $c->course_id]);
-        $progMap   = Programme::get()->mapWithKeys(fn ($p) => [$this->normalizeKey($p->programme_code) => $p->programme_id]);
+        $rows = [];
+        $seen = [];
 
+        $errorCount = 0;
+        $dupeCount = 0;
+        $blankCount = 0;
+
+        $t = microtime(true);
+        $courseMap = Course::get()->mapWithKeys(fn ($c) => [$this->normalizeKey($c->course_code) => $c->course_id]);
+        logger()->info('LINK 2 courseMap', ['s' => round(microtime(true) - $t, 3), 'n' => $courseMap->count()]);
+
+        $t = microtime(true);
+        $progMap = Programme::get()->mapWithKeys(fn ($p) => [$this->normalizeKey($p->programme_code) => $p->programme_id]);
+        logger()->info('LINK 3 progMap', ['s' => round(microtime(true) - $t, 3), 'n' => $progMap->count()]);
+
+        $t = microtime(true);
         $existing = DB::table('course_programme')
             ->get()
             ->map(fn ($r) => $r->course_id . '-' . $r->programme_id)
             ->flip();
+        logger()->info('LINK 4 existing', ['s' => round(microtime(true) - $t, 3), 'n' => $existing->count()]);
 
-        $csv = array_map('str_getcsv', file($this->linkFile->getRealPath()));
-        array_shift($csv);
+        $t = microtime(true);
 
-        foreach ($csv as $index => $row) {
-            $rowNumber = $index + 2;
-            if (empty(array_filter($row))) continue;
+        $t = microtime(true);
+        logger()->info('LINK 5 stream start');
+        $lineCount = 0;
 
-            $data = [
-                'course_code'    => trim($row[0] ?? ''),
-                'programme_code' => trim($row[1] ?? ''),
+       foreach ($this->readCsv($this->linkFile->getRealPath()) as $rowNumber => $entry) {
+            $lineCount++;
+            $row = $entry['row'];
+            $idx = $entry['idx'];
+
+            if (empty(array_filter($row))) { $blankCount++; continue; }
+
+           $data = [
+                'course_code'    => trim($row[$idx['course_code'] ?? 0] ?? ''),
+                'programme_code' => trim($row[$idx['programme_code'] ?? 1] ?? ''),
                 'row_number'     => $rowNumber,
             ];
 
@@ -398,56 +485,97 @@ class ImportCsv extends Component
                 $errors[] = "Programme '{$data['programme_code']}' not found — import programmes first";
             }
 
-            if (empty($errors)) {
-                $data['course_id'] = $courseId;
-                $data['programme_id'] = $progId;
-                $data['is_new'] = ! $existing->has($courseId . '-' . $progId);
-                $this->linkRows[] = $data;
-            } else {
-                $this->linkErrors[] = ['row' => $rowNumber, 'data' => $data, 'errors' => $errors];
+            if (! empty($errors)) {
+                $errorCount++;
+                if (count($this->linkErrors) < 100) {
+                    $this->linkErrors[] = ['row' => $rowNumber, 'data' => $data, 'errors' => $errors];
+                }
+                continue;
             }
+
+            $pair = $courseId . '-' . $progId;
+             if (isset($seen[$pair])) { $dupeCount++; continue; }
+            $seen[$pair] = true;
+
+            $data['course_id']    = $courseId;
+            $data['programme_id'] = $progId;
+            $data['is_new']       = ! $existing->has($pair);
+            $rows[] = $data;
         }
 
-        if (count($this->linkRows) > 0) {
+        logger()->info('LINK 6 loop', [
+            'lines'  => $lineCount,
+            'valid'  => count($rows),
+            'errors' => $errorCount,
+            'dupes'  => $dupeCount,
+            'blanks' => $blankCount,
+        ]);
+
+        if (count($rows) > 0) {
+            $t = microtime(true);
+            $this->linkCacheKey = 'import:link:' . auth()->id() . ':' . str()->uuid();
+            Cache::put($this->linkCacheKey, $rows, now()->addHour());
+            logger()->info('LINK 7 cache write', ['s' => round(microtime(true) - $t, 3)]);
+
+            $this->linkPreview    = array_slice($rows, 0, 50);
+            $this->linkValidCount = count($rows);
+            $this->linkNewCount   = count(array_filter($rows, fn ($r) => $r['is_new']));
+
             $this->linkShowPreview = true;
-            Toaster::success(count($this->linkRows) . ' valid links found.');
+            Toaster::success(count($rows) . ' valid links found.');
         }
+
         if (count($this->linkErrors) > 0) {
             Toaster::warning(count($this->linkErrors) . ' rows have errors.');
         }
+
+        logger()->info('LINK 8 TOTAL', [
+            's' => round(microtime(true) - $tStart, 3),
+            'peak_mb' => round(memory_get_peak_usage(true) / 1048576, 1),
+        ]);
     }
 
     public function importLink()
     {
-        if (empty($this->linkRows)) {
+        if (! $this->linkCacheKey) {
             Toaster::error('No valid rows to import.');
             return;
         }
 
-        $created = 0; $skipped = 0;
+        $rows = Cache::get($this->linkCacheKey);
 
-        DB::transaction(function () use (&$created, &$skipped) {
-            foreach ($this->linkRows as $row) {
-                $exists = DB::table('course_programme')
-                    ->where('course_id', $row['course_id'])
-                    ->where('programme_id', $row['programme_id'])
-                    ->exists();
+        if (! $rows) {
+            Toaster::error('Preview expired. Please re-upload the file.');
+            return;
+        }
 
-                if ($exists) {
-                    $skipped++;
-                    continue;
-                }
+        $newCount = $this->linkNewCount;
+        $existingCount = $this->linkValidCount - $newCount;
 
-                DB::table('course_programme')->insert([
-                    'course_id'    => $row['course_id'],
-                    'programme_id' => $row['programme_id'],
-                ]);
-                $created++;
-            }
+        $payload = collect($rows)->map(fn ($r) => [
+            'course_id'    => $r['course_id'],
+            'programme_id' => $r['programme_id'],
+        ]);
+
+        DB::transaction(function () use ($payload) {
+            $payload->chunk(1000)->each(fn ($chunk) =>
+                DB::table('course_programme')->upsert(
+                    $chunk->all(),
+                    ['course_id', 'programme_id'],
+                    ['course_id']
+                )
+            );
         });
 
-        Toaster::success("Links: {$created} created, {$skipped} already existed.");
-        $this->reset(['linkFile', 'linkRows', 'linkErrors', 'linkShowPreview']);
+        Cache::forget($this->linkCacheKey);
+
+        Toaster::success("Links: {$newCount} created, {$existingCount} already existed.");
+
+        $this->reset([
+            'linkFile', 'linkPreview', 'linkCacheKey',
+            'linkValidCount', 'linkNewCount', 'linkErrorCount',
+            'linkErrors', 'linkShowPreview',
+        ]);
     }
 
 
@@ -507,11 +635,19 @@ private function parseSession()
 
         // Dates are optional, but must be valid if present
         foreach (['start_date', 'end_date', 'pdp_start_date', 'pdp_end_date'] as $field) {
-            if ($data[$field] !== '' && ! strtotime($data[$field])) {
+            if ($data[$field] === '') continue;
+
+            try {
+                $data[$field] = \Carbon\Carbon::parse($data[$field])->format('Y-m-d');
+            } catch (\Exception $e) {
                 $errors[] = "Invalid {$field}: '{$data[$field]}'";
             }
         }
 
+        if ($data['start_date'] && $data['end_date'] && $data['start_date'] > $data['end_date']) {
+            $errors[] = 'Start date is after end date';
+        }
+        
         if (empty($errors)) {
             $data['programme_type_id'] = $typeId;
             $data['is_new'] = ! $existing->has($this->normalizeKey($data['session_code']) . '-' . $typeId);
@@ -528,6 +664,10 @@ private function parseSession()
     if (count($this->sessionErrors) > 0) {
         Toaster::warning(count($this->sessionErrors) . ' rows have errors.');
     }
+    logger()->info('SESSION dates', [
+    'raw' => $row[4] ?? '',
+    'parsed' => $data['start_date'],
+    ]);
 }
 
 public function importSession()
@@ -885,6 +1025,19 @@ private function parseEnroll()
     }
 
 }
+
+    public function cancelLink()
+    {
+        if ($this->linkCacheKey) {
+            Cache::forget($this->linkCacheKey);
+        }
+
+        $this->reset([
+            'linkFile', 'linkPreview', 'linkCacheKey',
+            'linkValidCount', 'linkNewCount',
+            'linkErrors', 'linkShowPreview',
+        ]);
+    }
 
     public function render()
     {

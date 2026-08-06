@@ -73,81 +73,6 @@ img {
     }
 }
 
-@layer components {
-    /* Shell for any list page: table flush to edges, corners clipped */
-    .list-card {
-        border: 1px solid var(--color-line);
-        background: #fff;
-        border-radius: 12px;
-        overflow: hidden;
-    }
-    .dark .list-card { background: var(--color-neutral-900); border-color: var(--color-neutral-800); }
-
-    .list-card-head {
-        display: flex; flex-wrap: wrap; align-items: flex-start;
-        justify-content: space-between; gap: 0.75rem;
-        border-bottom: 1px solid var(--color-line);
-        padding: 1rem 18px;
-    }
-    .dark .list-card-head { border-color: var(--color-neutral-800); }
-
-    .list-card-title {
-        font-family: var(--font-serif);
-        font-size: 20px; font-weight: 600; line-height: 1.75rem;
-        color: var(--color-ink);
-    }
-    .dark .list-card-title { color: #fff; }
-    .list-card-sub { font-size: 13.5px; color: var(--color-muted); margin-top: 2px; }
-
-    .list-card-foot {
-        border-top: 1px solid var(--color-line);
-        padding: 0.875rem 18px;
-        font-size: 13.5px; color: var(--color-muted);
-    }
-    .dark .list-card-foot { border-color: var(--color-neutral-800); }
-
-    /* Mobile cards */
-    .list-mobile > * + * { border-top: 1px solid var(--color-line); }
-    .dark .list-mobile > * + * { border-color: var(--color-neutral-800); }
-    .list-mobile-item { padding: 1rem; }
-
-    .list-mobile-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.75rem; }
-    .list-mobile-title { font-size: 13.5px; font-weight: 600; color: var(--color-ink); }
-    .dark .list-mobile-title { color: var(--color-neutral-200); }
-    .list-mobile-meta { font-size: 13.5px; line-height: 1.35; color: var(--color-muted); margin-top: 2px; }
-
-    .list-mobile-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; margin-top: 0.75rem; }
-    .list-mobile-label {
-        font-size: 12px; font-weight: 600; line-height: 1rem;
-        letter-spacing: 0.04em; text-transform: uppercase;
-        color: var(--color-muted);
-    }
-    .list-mobile-value { font-size: 13.5px; line-height: 1.35; color: var(--color-ink); margin-top: 2px; }
-    .dark .list-mobile-value { color: var(--color-neutral-300); }
-
-    /* Status pills */
-    .pill { display: inline-flex; align-items: center; gap: 0.375rem; flex: none;
-            border-radius: 999px; padding: 0.25rem 0.625rem;
-            font-size: 12px; font-weight: 600; }
-    .pill::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
-    .pill-success { background: var(--color-success-tint); color: var(--color-success); }
-    .pill-warning { background: var(--color-warning-tint); color: var(--color-warning); }
-    .pill-muted   { background: var(--color-canvas); color: var(--color-muted); }
-
-    /* Full-width action button, mobile */
-    .btn-primary {
-        display: inline-flex; align-items: center; justify-content: center; gap: 0.375rem;
-        border-radius: 8px; padding: 0.5rem 1rem;
-        font-size: 13.5px; font-weight: 600; color: #fff;
-        background: var(--color-brand-800);
-        transition: background-color .12s ease;
-    }
-    .btn-primary:hover { background: var(--color-brand-900); }
-    .btn-block { width: 100%; }
-}
-
-
-
 [data-flux-field]:not(ui-radio, ui-checkbox) {
     display: grid;
     gap: 0.5rem;
@@ -231,7 +156,6 @@ select:focus[data-flux-control] {
 [data-flux-navlist-group] > button {
     transition: background-color 0.12s ease, color 0.12s ease;
 }
-
 
 /* Ensure icons change color on hover too */
 [data-flux-navlist-item]:hover {
@@ -390,12 +314,6 @@ select:focus[data-flux-control] {
     border-color: var(--skydash-primary-600);
 }
 
-/* Error state for validation */
-.skydash-select--error {
-    border-color: #ef4444;
-    box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.1);
-}
-
 /* Disabled state */
 .skydash-select:disabled {
     background: #f9fafb;
@@ -449,10 +367,6 @@ select:focus[data-flux-control] {
 }
 .skydash-input--with-clear{          /* space for the clear "X" button on the right */
   padding-right: 2.25rem;
-}
-
-.skydash-select--with-icon {
-    padding-left: 2.5rem;
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -521,13 +435,6 @@ select:focus[data-flux-control] {
     color: #f9fafb;
 }
 
-
-
-/* Checkbox accent (if you add one) */
-.skydash-checkbox {
-    accent-color: var(--skydash-primary-600);
-}
-
 /* Buttons */
 .skydash-btn {
     display: inline-flex;
@@ -542,10 +449,6 @@ select:focus[data-flux-control] {
     cursor: pointer;
     transition: filter 0.15s ease, transform 0.05s ease;
 }
-.skydash-btn--full {
-    display: flex;
-    width: 100%;
-}
 
 .skydash-btn:active {
     transform: translateY(0.5px);
@@ -557,14 +460,29 @@ select:focus[data-flux-control] {
     box-shadow: 0 6px 16px rgba(75, 73, 172, 0.25);
 }
 
+.skydash-btn-secondary {
+    background: var(--color-canvas);
+    color: var(--color-ink);
+    border: 1px solid var(--color-line);
+}
+
 .skydash-btn-primary:hover {
     filter: brightness(0.95);
+}
+
+.skydash-btn-secondary:hover {
+    filter: brightness(0.97);
 }
 
 .skydash-btn-primary:focus {
     outline: none;
     box-shadow: 0 0 0 4px var(--skydash-primary-50),
         0 0 0 1px var(--skydash-primary-700);
+}
+
+.skydash-btn-secondary:focus {
+    outline: none;
+    box-shadow: 0 0 0 3px var(--skydash-primary-50);
 }
 
 /* Table base */
@@ -610,17 +528,6 @@ select:focus[data-flux-control] {
     line-height: 1.35;
 }
 
-/* Optional: cap at two lines with an ellipsis */
-.skydash-tbody td.skydash-td--clamp {
-    white-space: normal;
-    line-height: 1.35;
-}
-.skydash-tbody td.skydash-td--clamp > span {
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
-}
 
 /* Zebra (optional) */
 .skydash-tbody tr:nth-child(even) {
@@ -655,15 +562,6 @@ select:focus[data-flux-control] {
     display: none;
 }
 
-.stretch-card {
-  @include display-flex;
-  @include align-items(stretch);
-  @include justify-content(stretch);
-  >.card{
-    width: 100%;
-    min-width: 100%;
-  }
-}
 
 /* \[:where(&)\]:size-4 {
     @apply size-4;

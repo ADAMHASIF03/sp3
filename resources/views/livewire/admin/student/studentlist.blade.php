@@ -113,7 +113,7 @@
                         </p>
                         <div class="flex gap-3">
                             <label for="reset-all-students"
-                                class="skydash-btn flex-1 cursor-pointer bg-gray-500 text-center text-white hover:bg-gray-600">
+                                class="skydash-btn skydash-btn-secondary flex-1 cursor-pointer text-center">
                                 Cancel
                             </label>
                             <button wire:click="resetAllStudentPasswords"
@@ -233,7 +233,7 @@
             </p>
             <div class="flex gap-3">
                 <label for="reset-student-{{ $student->student_id }}"
-                    class="skydash-btn flex-1 cursor-pointer bg-gray-500 text-center text-white hover:bg-gray-600">
+                    class="skydash-btn skydash-btn-secondary flex-1 cursor-pointer text-center">
                     Cancel
                 </label>
                 <button wire:click="resetPassword({{ $student->student_id }})"

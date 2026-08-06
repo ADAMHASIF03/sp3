@@ -166,7 +166,7 @@
                     </flux:navlist.item>
                 </flux:navlist.group>
 
-                {{-- Only appears for deans (can_view_faculty_reports = true) --}}
+                {{-- Only appears for deans (can_view_department_reports = true) --}}
                 @if (auth()->user()->isFacultyReportViewer())
                     <flux:navlist.group class="grid">
                         <flux:navlist.item icon="clipboard-document-list" :href="route('lecturer.department-reports')" :current="request()->routeIs('lecturer.department-reports*')" wire:navigate>
