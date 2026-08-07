@@ -770,29 +770,33 @@
                                 </div>
                             @endif
 
-                            @if ($enrollShowPreview && !empty($enrollRows))
+                            @if ($enrollShowPreview && !empty($enrollValidCount > 0))
                                 <div class="space-y-6">
                                     <div class="p-4 bg-green-50 border border-green-200 rounded-lg dark:bg-green-900/20">
-                                        <h4 class="font-medium text-green-800 dark:text-green-400 mb-1">{{ count($enrollRows) }} pairing(s) ready to import</h4>
+                                        <h4 class="font-medium text-green-800 dark:text-green-400 mb-1">{{ number_format($enrollValidCount) }} pairing(s) ready to import</h4>
                                         <p class="text-xs text-green-700 dark:text-green-500 mb-3">
-                                            {{ collect($enrollRows)->pluck('matric_number')->unique()->count() }} students ·
-                                            {{ collect($enrollRows)->pluck('staff_number')->unique()->count() }} lecturers ·
-                                            {{ collect($enrollRows)->pluck('course_code')->unique()->count() }} courses
+                                            {{ number_format($enrollStudentCount) }} students ·
+                                            {{ number_format($enrollLecturerCount) }} lecturers ·
+                                            {{ number_format($enrollCourseCount) }} courses
                                         </p>
                                         <div class="max-h-60 overflow-auto border rounded" style="border-color: var(--skydash-row-border);">
                                             <table class="skydash-table">
                                                 <thead class="skydash-thead"><tr><th class="text-start">Session</th><th class="text-start">Course</th><th class="text-start">Lecturer</th><th class="text-start">Student</th><th class="text-start">Programme</th></tr></thead>
                                                 <tbody class="skydash-tbody">
-                                                    @foreach (array_slice($enrollRows, 0, 10) as $row)
+                                                    @foreach ($enrollPreview as $row)
                                                         <tr>
                                                             <td class="text-sm">{{ $row['session_code'] }}</td>
                                                             <td class="text-sm font-semibold">{{ $row['course_code'] }}</td>
-                                                            <td class="skydash-td--wrap max-w-[14rem] text-sm">{{ $row['lecturer_name'] }}<span class="block text-xs text-gray-500">{{ $row['staff_number'] }} · {{ $row['lecturer_department_code'] }} · {{ $row['lecturer_faculty_code'] }}</span></td>
+                                                            <td class="skydash-td--wrap max-w-[14rem] text-sm">{{ $row['lecturer_name'] }}<span class="block text-xs text-gray-500">{{ $row['staff_number'] }} · {{ $row['lecturer_department_name'] }} · {{ $row['lecturer_faculty_code'] }}</span></td>
                                                             <td class="skydash-td--wrap max-w-[14rem] text-sm">{{ $row['student_name'] }}<span class="block text-xs text-gray-500">{{ $row['matric_number'] }}</span></td>
                                                             <td class="text-sm">{{ $row['programme_code'] }}</td>
                                                         </tr>
                                                     @endforeach
-                                                    @if (count($enrollRows) > 10)<tr><td colspan="5" class="text-center text-sm text-gray-500">... and {{ count($enrollRows) - 10 }} more rows</td></tr>@endif
+                                                    @if ($enrollValidCount > count($enrollPreview))
+                                                        <tr><td colspan="5" class="text-center text-sm text-gray-500">
+                                                            Showing first {{ count($enrollPreview) }} of {{ number_format($enrollValidCount) }} rows
+                                                        </td></tr>
+                                                    @endif
                                                 </tbody>
                                             </table>
                                         </div>
@@ -800,7 +804,7 @@
                                     <div class="flex gap-4">
                                         <button wire:click="importEnroll" wire:loading.attr="disabled" wire:target="importEnroll" class="skydash-btn skydash-btn-primary">
                                             <div wire:loading wire:target="importEnroll" class="inline-block size-4 animate-spin rounded-full border-2 border-current border-t-transparent"></div>
-                                            <span wire:loading.remove wire:target="importEnroll">Import {{ count($enrollRows) }} Pairing(s)</span>
+                                           <span wire:loading.remove wire:target="importEnroll">Import {{ number_format($enrollValidCount) }} Pairing(s)</span>
                                             <span wire:loading wire:target="importEnroll">Importing...</span>
                                         </button>
                                         <button wire:click="$set('enrollShowPreview', false)" class="skydash-btn skydash-btn-secondary">Cancel</button>

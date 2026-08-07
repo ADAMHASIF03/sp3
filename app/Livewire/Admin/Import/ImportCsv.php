@@ -20,6 +20,7 @@ use App\Models\Subject_Enrollment;
 use App\Models\StudentLecturerAssignment;
 use App\Models\Department;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Storage;
 
 
 #[Title('Admin | Import Reference Data')]
@@ -72,6 +73,14 @@ class ImportCsv extends Component
     public $enrollRows = [];
     public $enrollErrors = [];
     public $enrollShowPreview = false;
+    public ?string $enrollCacheKey = null;
+
+    public array $enrollPreview = [];
+    public int $enrollValidCount = 0;
+    public int $enrollErrorCount = 0;
+    public int $enrollStudentCount = 0;
+    public int $enrollLecturerCount = 0;
+    public int $enrollCourseCount = 0;
 
     // --- Department section ---
     public $departmentFile;
@@ -194,10 +203,12 @@ class ImportCsv extends Component
         $this->parseProgramme();
     }
 
-    private function normalizeKey(string $value): string
+    private function normalizeKey(?string $v): string
     {
-        // collapse all runs of whitespace to a single space, trim, uppercase
-        return strtoupper(trim(preg_replace('/\s+/u', ' ', $value)));
+        $v = strtoupper(trim((string) $v));
+        $v = preg_replace('/\s+/', ' ', $v);   // collapse double spaces
+        $v = str_replace(['–', '—'], '-', $v); // en/em dash → hyphen
+        return $v;
     }
 
     private function parseProgramme()
@@ -647,7 +658,7 @@ private function parseSession()
         if ($data['start_date'] && $data['end_date'] && $data['start_date'] > $data['end_date']) {
             $errors[] = 'Start date is after end date';
         }
-        
+
         if (empty($errors)) {
             $data['programme_type_id'] = $typeId;
             $data['is_new'] = ! $existing->has($this->normalizeKey($data['session_code']) . '-' . $typeId);
@@ -789,242 +800,333 @@ public function importDepartment()
 }
 public function importEnroll()
 {
-    if (empty($this->enrollRows)) {
+    if (! $this->enrollCacheKey || ! Storage::disk('local')->exists($this->enrollCacheKey)) {
+        Toaster::error('Preview expired. Please re-upload the file.');
+        return;
+    }
+
+    $tStart = microtime(true);
+
+    $rows = json_decode(Storage::disk('local')->get($this->enrollCacheKey), true);
+
+    if (empty($rows)) {
         Toaster::error('No valid rows to import.');
         return;
     }
 
-   $stats = ['lecturers' => 0, 'faculties_fixed' => 0, 'students' => 0, 'assignments' => 0, 'enrollments' => 0, 'pairings' => 0];
+    logger()->info('IMP 0 loaded', ['rows' => count($rows)]);
 
+    $stats = ['lecturers' => 0, 'students' => 0, 'assignments' => 0, 'enrollments' => 0, 'pairings' => 0];
 
-    DB::transaction(function () use (&$stats) {
-        // In-memory caches — the same lecturer appears on many rows.
-        $lecturerCache = [];
-        $studentCache  = [];
+    DB::transaction(function () use ($rows, &$stats) {
 
-        foreach ($this->enrollRows as $row) {
-
-            // ---- Lecturer (user + lecturer) ----
-            $staffKey = $this->normalizeKey($row['staff_number']);
-            if (! isset($lecturerCache[$staffKey])) {
-                $lecturer = Lecturer::where('staff_number', $row['staff_number'])->first();
-
-              if ($lecturer) {
-                $lecturer->user?->update(['name' => $row['lecturer_name']]);
-
-                $fill = [];
-
-                if (blank($lecturer->department_id) && $row['department_id']) $fill['department_id'] = $row['department_id'];
-
-                if ($fill) {
-                    $lecturer->update($fill);
-                    $stats['faculties_fixed']++;
-                }
-            } else {
-                $user = User::create([
-                    'name'  => $row['lecturer_name'],
-                    'email' => null,
-                    'role'  => 'Lecturer',
-                ]);
-                $lecturer = Lecturer::create([
-                    'staff_number'  => $row['staff_number'],
-                    'users_id'      => $user->id,
-                    'department_id' => $row['department_id'],
-                ]);
-                $stats['lecturers']++;
-            }
-                $lecturerCache[$staffKey] = $lecturer->lecturer_id;
-            }
-            $lecturerId = $lecturerCache[$staffKey];
-
-            // ---- Student (user + student) ----
-            $matricKey = $this->normalizeKey($row['matric_number']);
-            if (! isset($studentCache[$matricKey])) {
-                $student = Student::where('matric_number', $row['matric_number'])->first();
-
-                if ($student) {
-                    $student->user?->update(['name' => $row['student_name']]);
-                    $student->update(['programme_id' => $row['programme_id']]);
-                } else {
-                    $user = User::create([
-                        'name'  => $row['student_name'],
-                        'email' => null,
-                        'role'  => 'Student',
-                    ]);
-                    $student = Student::create([
-                        'matric_number' => $row['matric_number'],
-                        'users_id'      => $user->id,
-                        'programme_id'  => $row['programme_id'],
-                    ]);
-                    $stats['students']++;
-                }
-                $studentCache[$matricKey] = $student->student_id;
-            }
-            $studentId = $studentCache[$matricKey];
-
-            // ---- Teaching assignment ----
-            $ta = Teaching_Assigment::firstOrCreate(
-                [
-                    'lecturer_id'          => $lecturerId,
-                    'course_id'            => $row['course_id'],
-                    'academic_sessions_id' => $row['session_id'],
-                ],
-                ['assigned_at' => now()]
-            );
-            if ($ta->wasRecentlyCreated) $stats['assignments']++;
-
-            // ---- Subject enrollment ----
-                       $se = Subject_Enrollment::firstOrCreate([
-                'student_id'           => $studentId,
-                'course_id'            => $row['course_id'],
-                'academic_sessions_id' => $row['session_id'],
-            ]);
-            if ($se->wasRecentlyCreated) $stats['enrollments']++;
-
-            // ---- Student ↔ Lecturer pairing (who actually taught this student) ----
-            $sla = StudentLecturerAssignment::firstOrCreate([
-                'student_id'           => $studentId,
-                'lecturer_id'          => $lecturerId,
-                'course_id'            => $row['course_id'],
-                'academic_sessions_id' => $row['session_id'],
-            ]);
-            if ($sla->wasRecentlyCreated) $stats['pairings']++;
+        // ---- Resolve lecturers in bulk ----
+        $t = microtime(true);
+        $lecturerRows = [];
+        foreach ($rows as $r) {
+            $lecturerRows[$r['staff_number']] = [
+                'name' => $r['lecturer_name'],
+                'department_id' => $r['department_id'],
+            ];
         }
+
+        $existingLecturers = Lecturer::whereIn('staff_number', array_keys($lecturerRows))
+            ->pluck('lecturer_id', 'staff_number');
+
+        foreach ($lecturerRows as $staff => $info) {
+            if ($existingLecturers->has($staff)) continue;
+
+            $user = User::create([
+                'name' => $info['name'], 'email' => null, 'role' => 'Lecturer',
+            ]);
+            $lecturer = Lecturer::create([
+                'staff_number' => $staff,
+                'users_id' => $user->id,
+                'department_id' => $info['department_id'],
+            ]);
+            $existingLecturers[$staff] = $lecturer->lecturer_id;
+            $stats['lecturers']++;
+        }
+        logger()->info('IMP 1 lecturers', ['s' => round(microtime(true) - $t, 2)]);
+
+        // ---- Resolve students in bulk ----
+        $t = microtime(true);
+        $studentRows = [];
+        foreach ($rows as $r) {
+            $studentRows[$r['matric_number']] = [
+                'name' => $r['student_name'],
+                'programme_id' => $r['programme_id'],
+            ];
+        }
+
+        $existingStudents = Student::whereIn('matric_number', array_keys($studentRows))
+            ->pluck('student_id', 'matric_number');
+
+        foreach ($studentRows as $matric => $info) {
+            if ($existingStudents->has($matric)) continue;
+
+            $user = User::create([
+                'name' => $info['name'], 'email' => null, 'role' => 'Student',
+            ]);
+            $student = Student::create([
+                'matric_number' => $matric,
+                'users_id' => $user->id,
+                'programme_id' => $info['programme_id'],
+            ]);
+            $existingStudents[$matric] = $student->student_id;
+            $stats['students']++;
+        }
+        logger()->info('IMP 2 students', ['s' => round(microtime(true) - $t, 2)]);
+
+        // ---- Build deduped tuples ----
+        $t = microtime(true);
+        $ta = []; $se = []; $sla = [];
+
+        foreach ($rows as $r) {
+            $lecturerId = $existingLecturers[$r['staff_number']];
+            $studentId  = $existingStudents[$r['matric_number']];
+            $courseId   = $r['course_id'];
+            $sessionId  = $r['session_id'];
+
+            $ta["{$lecturerId}-{$courseId}-{$sessionId}"] = [
+                'lecturer_id' => $lecturerId,
+                'course_id' => $courseId,
+                'academic_sessions_id' => $sessionId,
+                'assigned_at' => now(),
+            ];
+
+            $se["{$studentId}-{$courseId}-{$sessionId}"] = [
+                'student_id' => $studentId,
+                'course_id' => $courseId,
+                'academic_sessions_id' => $sessionId,
+            ];
+
+            $sla["{$studentId}-{$lecturerId}-{$courseId}-{$sessionId}"] = [
+                'student_id' => $studentId,
+                'lecturer_id' => $lecturerId,
+                'course_id' => $courseId,
+                'academic_sessions_id' => $sessionId,
+            ];
+        }
+        logger()->info('IMP 3 tuples', [
+            's' => round(microtime(true) - $t, 2),
+            'ta' => count($ta), 'se' => count($se), 'sla' => count($sla),
+        ]);
+
+        // ---- Chunked upserts ----
+        $t = microtime(true);
+
+        collect($ta)->values()->chunk(1000)->each(fn ($c) =>
+            Teaching_Assigment::upsert($c->all(),
+                ['lecturer_id', 'course_id', 'academic_sessions_id'],
+                ['assigned_at'])
+        );
+
+        collect($se)->values()->chunk(1000)->each(fn ($c) =>
+            Subject_Enrollment::upsert($c->all(),
+                ['student_id', 'course_id', 'academic_sessions_id'],
+                ['student_id'])
+        );
+
+        collect($sla)->values()->chunk(1000)->each(fn ($c) =>
+            StudentLecturerAssignment::upsert($c->all(),
+                ['student_id', 'lecturer_id', 'course_id', 'academic_sessions_id'],
+                ['student_id'])
+        );
+
+        $stats['assignments'] = count($ta);
+        $stats['enrollments'] = count($se);
+        $stats['pairings']    = count($sla);
+
+        logger()->info('IMP 4 upserts', ['s' => round(microtime(true) - $t, 2)]);
     });
 
-     Toaster::success(
-        "Import done — {$stats['lecturers']} new lecturers, {$stats['students']} new students, "
-        . "{$stats['assignments']} teaching assignments, {$stats['enrollments']} enrollments, "
-        . "{$stats['pairings']} student-lecturer pairings. , "
-        . "{$stats['faculties_fixed']} lecturer faculties backfilled, "
+    Storage::disk('local')->delete($this->enrollCacheKey);
 
+    logger()->info('IMP 5 TOTAL', [
+        's' => round(microtime(true) - $tStart, 2),
+        'peak_mb' => round(memory_get_peak_usage(true) / 1048576, 1),
+    ]);
+
+    Toaster::success(
+        "Import done — {$stats['lecturers']} new lecturers, {$stats['students']} new students, "
+        . number_format($stats['assignments']) . " teaching assignments, "
+        . number_format($stats['enrollments']) . " enrollments, "
+        . number_format($stats['pairings']) . " pairings."
     );
 
-    $this->reset(['enrollFile', 'enrollRows', 'enrollErrors', 'enrollShowPreview']);
+    $this->reset([
+        'enrollFile', 'enrollPreview', 'enrollCacheKey',
+        'enrollValidCount', 'enrollErrorCount',
+        'enrollStudentCount', 'enrollLecturerCount', 'enrollCourseCount',
+        'enrollErrors', 'enrollShowPreview',
+    ]);
 }
 
 public function updatedEnrollFile()
 {
-    $this->validate(['enrollFile' => 'required|file|mimes:csv,txt|max:4096']);
+    try {
+        $this->validate(['enrollFile' => 'required|file|extensions:csv,txt|max:20480']);
+    } catch (\Illuminate\Validation\ValidationException $e) {
+        Toaster::error(collect($e->errors())->flatten()->implode(' | '));
+        throw $e;
+    }
     $this->parseEnroll();
 }
 
-private function parseEnroll()
-{
-    $this->enrollRows = [];
-    $this->enrollErrors = [];
+    private function parseEnroll()
+    {
+        $tStart = microtime(true);
+        logger()->info('ENR 0 start', ['limit' => ini_get('memory_limit')]);
 
-    // Preload every lookup once.
-    $facultyMap = Faculty::get()->mapWithKeys(fn ($f) => [$this->normalizeKey($f->faculty_code) => $f->faculty_id]);
-    $courseMap = Course::get()->mapWithKeys(fn ($c) => [$this->normalizeKey($c->course_code) => $c->course_id]);
-    $progMap   = Programme::get()->mapWithKeys(fn ($p) => [$this->normalizeKey($p->programme_code) => [
-            'id'      => $p->programme_id,
-            'type_id' => $p->programme_type_id,
-        ],
-    ]);
-    // Sessions keyed by code + programme_type
-    $sessionMap = AcademicSession::get()->mapWithKeys(fn ($s) => [
-        $this->normalizeKey($s->session_code) . '-' . $s->programme_type_id => $s->academic_sessions_id,
-    ]);
+        $this->reset([
+            'enrollPreview', 'enrollCacheKey', 'enrollValidCount', 'enrollErrorCount',
+            'enrollStudentCount', 'enrollLecturerCount', 'enrollCourseCount',
+        ]);
+        $this->enrollErrors = [];
 
-    $deptMap = Department::get()->mapWithKeys(fn ($d) => [
-    $this->normalizeKey($d->code) => [
-        'id'         => $d->department_id,
-        'faculty_id' => $d->faculty_id,
-        ],
-    ]);
+        $rows = [];
+        $lineCount = 0;
+        $errorCount = 0;
+        $blankCount = 0;
 
-    $csv = array_map('str_getcsv', file($this->enrollFile->getRealPath()));
-    array_shift($csv);
+        $students = [];
+        $lecturers = [];
+        $courses = [];
 
-    foreach ($csv as $index => $row) {
-        $rowNumber = $index + 2;
-        if (empty(array_filter($row))) continue;
 
-        $data = [
-            'session_code'          => trim($row[0] ?? ''),
-            'course_code'           => trim($row[1] ?? ''),
-            'staff_number'          => trim($row[2] ?? ''),
-            'lecturer_name'         => trim($row[3] ?? ''),
-            'lecturer_faculty_code' => trim($row[4] ?? ''),
-            'matric_number'         => trim($row[5] ?? ''),
-            'student_name'          => trim($row[6] ?? ''),
-            'programme_code'        => trim($row[7] ?? ''),
-            'lecturer_department_code' => trim($row[8] ?? ''),
-            'row_number'            => $rowNumber,
-        ];
+        $t = microtime(true);
+        $facultyMap = Faculty::get()->mapWithKeys(fn ($f) => [$this->normalizeKey($f->faculty_code) => $f->faculty_id]);
+        $courseMap  = Course::get()->mapWithKeys(fn ($c) => [$this->normalizeKey($c->course_code) => $c->course_id]);
+        $progMap    = Programme::get()->mapWithKeys(fn ($p) => [$this->normalizeKey($p->programme_code) => [
+            'id' => $p->programme_id, 'type_id' => $p->programme_type_id,
+        ]]);
+        $sessionMap = AcademicSession::get()->mapWithKeys(fn ($s) => [
+            $this->normalizeKey($s->session_code) . '-' . $s->programme_type_id => $s->academic_sessions_id,
+        ]);
+        $deptByName = Department::get()->mapWithKeys(fn ($d) => [
+            $d->faculty_id . '|' . $this->normalizeKey($d->name) => [
+                'id' => $d->department_id, 'faculty_id' => $d->faculty_id,
+            ],
+        ]);
+        logger()->info('ENR 1 lookups', ['s' => round(microtime(true) - $t, 3)]);
 
-        $errors = [];
+        $t = microtime(true);
 
-        foreach (['session_code', 'course_code', 'staff_number', 'lecturer_name',
-          'matric_number', 'student_name', 'programme_code',
-          'lecturer_department_code'] as $field) {
-            if ($data[$field] === '') {
-                $errors[] = str_replace('_', ' ', ucfirst($field)) . ' is required';
+        foreach ($this->readCsv($this->enrollFile->getRealPath()) as $rowNumber => $entry) {
+            $lineCount++;
+            $row = $entry['row'];
+            $idx = $entry['idx'];
+
+
+            if (empty(array_filter($row))) { $blankCount++; continue; }
+
+            $data = [
+                'session_code'             => trim($row[$idx['semester_id'] ?? 0] ?? ''),
+                'course_code'              => trim($row[$idx['course_code'] ?? 1] ?? ''),
+                'staff_number'             => trim($row[$idx['staff_no'] ?? 2] ?? ''),
+                'lecturer_name'            => trim($row[$idx['lecturer_name'] ?? 3] ?? ''),
+                'lecturer_faculty_code'    => trim($row[$idx['lecturer_faculty'] ?? 4] ?? ''),
+                'matric_number'            => trim($row[$idx['matric_no'] ?? 5] ?? ''),
+                'student_name'             => trim($row[$idx['student_name'] ?? 6] ?? ''),
+                'programme_code'           => trim($row[$idx['program_code'] ?? 7] ?? ''),
+                'lecturer_department_name' => trim($row[$idx['jbtn'] ?? 8] ?? ''),
+                'row_number'               => $rowNumber,
+            ];
+
+            $errors = [];
+
+            foreach (['session_code', 'course_code', 'staff_number', 'lecturer_name',
+                    'matric_number', 'student_name', 'programme_code',
+                    'lecturer_department_name'] as $field) {
+                if ($data[$field] === '') {
+                    $errors[] = str_replace('_', ' ', ucfirst($field)) . ' is required';
+                }
             }
-        }
 
-        // Course
-        $courseId = $courseMap[$this->normalizeKey($data['course_code'])] ?? null;
-        if ($data['course_code'] !== '' && ! $courseId) {
-            $errors[] = "Course '{$data['course_code']}' not found — import courses first";
-        }
-
-        // Programme (also gives us the programme_type for the session lookup)
-        $prog = $progMap[$this->normalizeKey($data['programme_code'])] ?? null;
-        if ($data['programme_code'] !== '' && ! $prog) {
-            $errors[] = "Programme '{$data['programme_code']}' not found — import programmes first";
-        }
-
-        // Session — needs code AND the programme's type
-        $sessionId = null;
-        if ($prog && $data['session_code'] !== '') {
-            $key = $this->normalizeKey($data['session_code']) . '-' . $prog['type_id'];
-            $sessionId = $sessionMap[$key] ?? null;
-            if (! $sessionId) {
-                $errors[] = "Session '{$data['session_code']}' not found for this programme's type — import academic sessions first";
+            $courseId = $courseMap[$this->normalizeKey($data['course_code'])] ?? null;
+            if ($data['course_code'] !== '' && ! $courseId) {
+                $errors[] = "Course '{$data['course_code']}' not found";
             }
-        }
 
-        $dept = $deptMap[$this->normalizeKey($data['lecturer_department_code'])] ?? null;
-        if ($data['lecturer_department_code'] !== '' && ! $dept) {
-            $errors[] = "Department '{$data['lecturer_department_code']}' not found — import departments first";
-        }
+            $prog = $progMap[$this->normalizeKey($data['programme_code'])] ?? null;
+            if ($data['programme_code'] !== '' && ! $prog) {
+                $errors[] = "Programme '{$data['programme_code']}' not found";
+            }
 
-        // faculty is DERIVED from department — never read straight from the CSV
-        $facultyId = $dept['faculty_id'] ?? null;
+            $sessionId = null;
+            if ($prog && $data['session_code'] !== '') {
+                $key = $this->normalizeKey($data['session_code']) . '-' . $prog['type_id'];
+                $sessionId = $sessionMap[$key] ?? null;
+                if (! $sessionId) {
+                    $errors[] = "Session '{$data['session_code']}' not found for this programme type";
+                }
+            }
 
-       // the faculty column is now only a cross-check against BTM's data
-        if ($dept && $data['lecturer_faculty_code'] !== '') {
             $csvFacultyId = $facultyMap[$this->normalizeKey($data['lecturer_faculty_code'])] ?? null;
-
-            if ($csvFacultyId && $csvFacultyId !== $facultyId) {
-                $errors[] = "Faculty '{$data['lecturer_faculty_code']}' does not match "
-                        . "department '{$data['lecturer_department_code']}'";
+            if ($data['lecturer_faculty_code'] !== '' && ! $csvFacultyId) {
+                $errors[] = "Faculty '{$data['lecturer_faculty_code']}' not found";
             }
-        }
 
-        if (empty($errors)) {
-            $data['course_id']    = $courseId;
-            $data['programme_id'] = $prog['id'];
-            $data['session_id']   = $sessionId;
-            $data['faculty_id']    = $facultyId;
+            $dept = null;
+            if ($csvFacultyId && $data['lecturer_department_name'] !== '') {
+                $key = $csvFacultyId . '|' . $this->normalizeKey($data['lecturer_department_name']);
+                $dept = $deptByName[$key] ?? null;
+                if (! $dept) {
+                    $errors[] = "Department '{$data['lecturer_department_name']}' not found under faculty '{$data['lecturer_faculty_code']}'";
+                }
+            }
+
+
+            if (! empty($errors)) {
+                $errorCount++;
+                if (count($this->enrollErrors) < 100) {
+                    $this->enrollErrors[] = ['row' => $rowNumber, 'data' => $data, 'errors' => $errors];
+                }
+                continue;
+            }
+
+            $data['course_id']     = $courseId;
+            $data['programme_id']  = $prog['id'];
+            $data['session_id']    = $sessionId;
+            $data['faculty_id']    = $dept['faculty_id'] ?? null;
             $data['department_id'] = $dept['id'] ?? null;
-            $this->enrollRows[] = $data;
-        } else {
-            $this->enrollErrors[] = ['row' => $rowNumber, 'data' => $data, 'errors' => $errors];
+
+            $students[$this->normalizeKey($data['matric_number'])] = true;
+            $lecturers[$this->normalizeKey($data['staff_number'])] = true;
+            $courses[$this->normalizeKey($data['course_code'])] = true;
+
+            $rows[] = $data;
         }
-    }
 
-    if (count($this->enrollRows) > 0) {
-        $this->enrollShowPreview = true;
-        Toaster::success(count($this->enrollRows) . ' valid rows found.');
-    }
-    if (count($this->enrollErrors) > 0) {
-        Toaster::warning(count($this->enrollErrors) . ' rows have errors.');
-    }
+        logger()->info('ENR 2 loop', [
+            's' => round(microtime(true) - $t, 3),
+            'lines' => $lineCount,
+            'valid' => count($rows),
+            'errors' => $errorCount,
+            'blanks' => $blankCount,
+            'mem_mb' => round(memory_get_peak_usage(true) / 1048576, 1),
+        ]);
 
-}
+        if (count($rows) > 0) {
+            $this->enrollCacheKey = 'imports/enroll-' . auth()->id() . '-' . str()->uuid() . '.json';
+            Storage::disk('local')->put($this->enrollCacheKey, json_encode($rows));
+
+            $this->enrollPreview       = array_slice($rows, 0, 50);
+            $this->enrollValidCount    = count($rows);
+            $this->enrollStudentCount  = count($students);
+            $this->enrollLecturerCount = count($lecturers);
+            $this->enrollCourseCount   = count($courses);
+            $this->enrollShowPreview   = true;
+        }
+
+        $this->enrollErrorCount = $errorCount;
+
+        logger()->info('ENR 4 TOTAL', [
+            's' => round(microtime(true) - $tStart, 3),
+            'peak_mb' => round(memory_get_peak_usage(true) / 1048576, 1),
+        ]);
+    }
 
     public function cancelLink()
     {
