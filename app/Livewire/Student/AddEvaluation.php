@@ -69,6 +69,17 @@ class AddEvaluation extends Component
             return redirect()->route('student.evaluatelist');
         }
 
+        if ($currentAcademicSession->academic_sessions_id !== $this->academic_sessions_id) {
+            session()->flash('error', 'Evaluation is only allowed for the current active semester.');
+            return redirect()->route('student.evaluatelist');
+        }
+
+        // 🔒 Evaluation window must be open
+        if (! $currentAcademicSession->isEvaluationOpen()) {
+            session()->flash('error', 'The evaluation period for this semester has not opened yet.');
+            return redirect()->route('student.evaluatelist');
+        }
+
         // 🔒 SECURITY CHECK 2: Verify student is enrolled in this courses
         $enrollment = Subject_Enrollment::where('student_id', $student->student_id)
             ->where('course_id', $this->course_id)
@@ -251,6 +262,13 @@ class AddEvaluation extends Component
             session()->flash('error', 'Your student profile is incomplete. Please contact the administrator.');
             return;
         }
+
+        $session = AcademicSession::find($this->academic_sessions_id);
+
+    if (! $session?->isEvaluationOpen()) {
+        session()->flash('error', 'The evaluation period for this semester has closed.');
+        return redirect()->route('student.evaluatelist');
+    }
 
         if (!$this->validateAllQuestionsAnswered()) {
             $totalQuestions    = collect($this->scores)->count();

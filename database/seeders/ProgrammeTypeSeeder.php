@@ -4,7 +4,7 @@ namespace Database\Seeders;
 
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
-use App\Models\ProgrammeType; 
+use App\Models\ProgrammeType;
 
 class ProgrammeTypeSeeder extends Seeder
 {
@@ -14,9 +14,9 @@ class ProgrammeTypeSeeder extends Seeder
    public function run(): void
     {
         $types = [
-            ['code' => 'ASASI-SM', 'name' => 'ASASI (SEPENUH MASA)'],
-            ['code' => 'DD-SM',    'name' => 'DIPLOMA DAN DEGREE (SEPENUH MASA)'],
-            ['code' => 'DD-PM',    'name' => 'DIPLOMA DAN DEGREE (SEPARUH MASA)'],
+            ['code' => 'ASASI-SM', 'name' => 'ASASI (FULL MASA)'],
+            ['code' => 'DD-SM',    'name' => 'DIPLOMA DAN DEGREE (FULL TIME)'],
+            ['code' => 'DD-PM',    'name' => 'DIPLOMA DAN DEGREE (PART TIME)'],
         ];
 
         foreach ($types as $type) {

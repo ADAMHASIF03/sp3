@@ -19,9 +19,18 @@ class AcademicSessionList extends Component
     public $programmeTypeFilter = '';
     public $statusFilter = '';
     public $sortBy = '';
+    public $recentlyChangedId = null;
+    public $evaluationFilter = '';
 
+
+    public function updatingEvaluationFilter()
+    {
+        $this->recentlyChangedId = null;
+        $this->resetPage();
+    }
     public function updatingSearch()
     {
+        $this->recentlyChangedId = null;
         $this->resetPage();
     }
 
@@ -48,43 +57,82 @@ class AcademicSessionList extends Component
 
     public function toggleStatus($sessionId)
     {
+        $session = AcademicSession::with('programmeType')->findOrFail($sessionId);
+
+        if ($session->status === 'Y') {
+            Toaster::info('This session is already active.');
+            return;
+        }
+
+        if (is_null($session->programme_type_id)) {
+            Toaster::error('Cannot activate: this session has no programme type set.');
+            return;
+        }
+
         try {
-            DB::beginTransaction();
+            DB::transaction(function () use ($session) {
+                // Deactivate the current active session for the SAME programme type,
+                // and close its evaluation window so no stale 'Y' is left behind.
+                AcademicSession::where('status', 'Y')
+                    ->where('programme_type_id', $session->programme_type_id)
+                    ->where('academic_sessions_id', '!=', $session->academic_sessions_id)
+                    ->update(['status' => 'N', 'evaluation_open' => 'N']);
 
-            $session = AcademicSession::findOrFail($sessionId);
+                $session->update(['status' => 'Y']);
 
-            if ($session->status === 'Y') {
-                DB::rollBack();
-                Toaster::info('This session is already active.');
-                return;
-            }
+            $this->recentlyChangedId = $session->academic_sessions_id;
 
-            // Guard: the "one active per programme type" rule can't apply without a type
-            if (is_null($session->programme_type_id)) {
-                DB::rollBack();
-                Toaster::error('Cannot activate: this session has no programme type set.');
-                return;
-            }
-
-            // Deactivate the current active session for the SAME programme type
-            AcademicSession::where('status', 'Y')
-                ->where('programme_type_id', $session->programme_type_id)
-                ->where('academic_sessions_id', '!=', $session->academic_sessions_id)
-                ->update(['status' => 'N']);
-
-            $session->update(['status' => 'Y']);
-
-            DB::commit();
+            });
 
             Toaster::success('Academic session activated.');
             Toaster::info(
                 ($session->programmeType->name ?? 'Unknown') . ': ' .
                 $session->academic_year . ' — Semester ' . $session->term
             );
-        } catch (\Exception $e) {
-            DB::rollBack();
+        } catch (\Throwable $e) {
             Toaster::error('Failed to activate session: ' . $e->getMessage());
             logger()->error('AcademicSession activation error', [
+                'academic_sessions_id' => $sessionId,
+                'error' => $e->getMessage(),
+                'line'  => $e->getLine(),
+                'file'  => $e->getFile(),
+            ]);
+        }
+    }
+
+    public function toggleEvaluation($sessionId)
+    {
+        $session = AcademicSession::with('programmeType')->findOrFail($sessionId);
+        $this->recentlyChangedId = $session->academic_sessions_id;
+
+        if ($session->status !== 'Y') {
+            Toaster::error('Only the current session can have its evaluation window changed.');
+            return;
+        }
+
+        try {
+            $opening = $session->evaluation_open !== 'Y';
+
+            $session->update(['evaluation_open' => $opening ? 'Y' : 'N']);
+
+            $typeName = $session->programmeType->name ?? 'this programme type';
+
+            if ($opening) {
+                Toaster::success('Evaluation opened for ' . $typeName . '.');
+            } else {
+                Toaster::success('Evaluation closed for ' . $typeName . '.');
+                Toaster::info('Students can no longer submit. Existing submissions and reports are unaffected.');
+            }
+
+            logger()->info('Evaluation window changed', [
+                'academic_sessions_id' => $session->academic_sessions_id,
+                'programme_type_id'    => $session->programme_type_id,
+                'evaluation_open'      => $opening ? 'Y' : 'N',
+                'by_user_id'           => auth()->id(),
+            ]);
+        } catch (\Throwable $e) {
+            Toaster::error('Failed to update evaluation window: ' . $e->getMessage());
+            logger()->error('Evaluation window error', [
                 'academic_sessions_id' => $sessionId,
                 'error' => $e->getMessage(),
                 'line'  => $e->getLine(),
@@ -113,6 +161,10 @@ class AcademicSessionList extends Component
                 $query->where('status', $this->statusFilter);
             })
 
+            ->when($this->evaluationFilter, function ($query) {
+                    $query->where('evaluation_open', $this->evaluationFilter);
+                })
+
             ->when($this->sortBy === 'date_asc', fn($q) => $q->orderBy('start_date', 'asc'))
             ->when($this->sortBy === 'date_desc', fn($q) => $q->orderBy('start_date', 'desc'))
             ->when($this->sortBy === 'year_asc', fn($q) => $q->orderBy('academic_year', 'asc')->orderBy('term', 'asc'))
@@ -120,8 +172,7 @@ class AcademicSessionList extends Component
 
             // Default: active first, then newest
             ->when($this->sortBy === '', function ($query) {
-                $query->orderByRaw("status = 'Y' DESC")
-                      ->orderBy('start_date', 'desc');
+                $query->orderBy('start_date', 'desc');
             })
 
             ->paginate(10);

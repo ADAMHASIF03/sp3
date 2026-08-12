@@ -18,7 +18,11 @@ class EvaluateList extends Component
     #[Computed]
     public function data(): array
     {
-        $empty = ['rows' => collect(), 'currentAcademicSession' => null];
+        $empty = [
+            'rows' => collect(),
+            'currentAcademicSession' => null,
+            'evaluationOpen' => false,
+        ];
 
         $student = Student::with('programme')
             ->where('users_id', Auth::id())
@@ -92,7 +96,7 @@ class EvaluateList extends Component
             }
         }
 
-        return ['rows' => $rows, 'currentAcademicSession' => $session];
+       return ['rows' => $rows,'currentAcademicSession' => $session,'evaluationOpen' => $session->isEvaluationOpen(),];
     }
 
     public function render()

@@ -20,6 +20,7 @@ class AcademicSession extends Model
         'pdp_start_date',
         'pdp_end_date',
         'status',
+        'evaluation_open',
         'programme_type_id',
     ];
 
@@ -46,6 +47,17 @@ class AcademicSession extends Model
                  ->where('status', 'Y');
     }
 
+    /** True only when this session is current AND accepting submissions. */
+    public function isEvaluationOpen(): bool
+    {
+        return $this->status === 'Y' && $this->evaluation_open === 'Y';
+    }
+
+    public function scopeEvaluationOpen($q)
+    {
+        return $q->where('status', 'Y')->where('evaluation_open', 'Y');
+    }
+    
     /** IDs of every open session. */
     public static function currentIds(): \Illuminate\Support\Collection
     {

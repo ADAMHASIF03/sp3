@@ -562,6 +562,68 @@ select:focus[data-flux-control] {
     display: none;
 }
 
+/* --- Modal internals --- */
+.skydash-modal-title {
+    font-size: 1.125rem;
+    font-weight: 600;
+    margin-bottom: 0.25rem;
+}
+
+.skydash-modal-lead {
+    font-size: 0.875rem;
+    color: var(--color-muted);
+    margin-bottom: 1rem;
+    line-height: 1.5;
+}
+
+/* Label/value detail rows */
+.skydash-modal-details {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 0.4rem 1rem;
+    font-size: 0.8125rem;
+    padding: 0.75rem 0.875rem;
+    border-radius: 10px;
+    background: var(--color-canvas);
+    margin-bottom: 1rem;
+}
+
+.skydash-modal-details dt {
+    color: var(--color-muted);
+    white-space: nowrap;
+}
+
+.skydash-modal-details dd {
+    color: var(--color-ink);
+    font-weight: 500;
+    margin: 0;
+}
+
+/* Inline note strip */
+.skydash-modal-note {
+    display: flex;
+    gap: 0.5rem;
+    font-size: 0.8125rem;
+    line-height: 1.45;
+    padding: 0.625rem 0.75rem;
+    border-radius: 10px;
+    margin-bottom: 1.25rem;
+}
+
+.skydash-modal-note--warning {
+    background: var(--color-warning-tint);
+    color: var(--color-ink);
+}
+
+.skydash-modal-actions {
+    display: flex;
+    gap: 0.75rem;
+}
+
+.skydash-card--modal {
+    padding: 1.5rem;
+    width: 100%;
+}
 
 /* \[:where(&)\]:size-4 {
     @apply size-4;
