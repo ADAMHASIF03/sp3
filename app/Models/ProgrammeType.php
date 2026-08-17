@@ -9,7 +9,7 @@ class ProgrammeType extends Model
 {
     protected $table = 'programme_types';
     public $timestamps = false;
-    protected $fillable = ['name', 'code'];
+    protected $fillable = ['name', 'code' , 'upstream_code'];
 
     public function programmes(): HasMany
     {

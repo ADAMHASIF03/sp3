@@ -14,15 +14,15 @@ class ProgrammeTypeSeeder extends Seeder
    public function run(): void
     {
         $types = [
-            ['code' => 'ASASI-SM', 'name' => 'ASASI (FULL MASA)'],
-            ['code' => 'DD-SM',    'name' => 'DIPLOMA DAN DEGREE (FULL TIME)'],
-            ['code' => 'DD-PM',    'name' => 'DIPLOMA DAN DEGREE (PART TIME)'],
+            ['code' => 'ASASI-FM', 'name' => 'ASASI (Sepenuh Masa)',              'upstream_code' => 3],
+            ['code' => 'DD-FT',    'name' => 'Diploma & Ijazah Sarjana Muda (Sepenuh Masa)', 'upstream_code' => 1],
+            ['code' => 'DD-PT',    'name' => 'Diploma & Ijazah Sarjana Muda (Separuh Masa)', 'upstream_code' => 2],
         ];
 
         foreach ($types as $type) {
             ProgrammeType::updateOrCreate(
                 ['code' => $type['code']],
-                ['name' => $type['name']]
+                ['name' => $type['name'], 'upstream_code' => $type['upstream_code']]
             );
         }
     }
