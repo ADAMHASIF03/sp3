@@ -100,7 +100,6 @@ Route::middleware(['auth'])->group(function () {
 Route::middleware(['auth','admin'])->group(function(){
 
     Route::get('/admin/dashboard', AdminDashboard::class)->name('admin.dashboard');
-
     Route::get('/admin/faculty/facultylist', FacultyList::class)->name('admin.faculty.list');
     Route::get('/admin/programme/programmelist', ProgrammeList::class)->name('admin.programme.list');
     Route::get('/admin/courses/courseslist', CoursesList::class)->name('admin.courses.list');
@@ -111,16 +110,13 @@ Route::middleware(['auth','admin'])->group(function(){
     Route::get('/admin/lecturer/{lecturer:lecturer_id}', LecturerShow::class)->name('admin.lecturer.show');
     Route::get('/admin/student/studentlist', StudentList::class)->name('admin.student.list');
     Route::get('/admin/student/{student:student_id}', StudentShow::class)->name('admin.student.show');
-
-
     Route::get('/admin/report/reportlist', ReportList::class)->name('admin.report.list');
     Route::get('/admin/report/viewreport/{lecturer_id}/{course_id}/{academic_sessions_id}', ViewReport::class)->name('admin.report.view');
-
     Route::get('/admin/import/csv', ImportCsv::class)->name('admin.import.csv');
 
     //help desk
     Route::get('/admin/help/manual', function () {
-        $path = storage_path('app/manual-book/admin-manual.pdf'); // atau nama file admin punya
+    $path = storage_path('app/manual-book/admin-manual.pdf'); // atau nama file admin punya
 
         abort_unless(file_exists($path), 404, 'Manual belum dimuat naik.');
 
@@ -128,6 +124,7 @@ Route::middleware(['auth','admin'])->group(function(){
             'Content-Type' => 'application/pdf',
             'Content-Disposition' => 'inline; filename="admin-manual.pdf"',
         ]);
+
     })->name('admin.help.manual');
 
     Route::get('/admin/help/video', AdminHelpVideo::class)->name('admin.help.video');
@@ -147,7 +144,7 @@ Route::middleware(['auth','lecturer'])->group(function(){
 
     Route::get('/lecturer/dashboard',LecturerDashboard::class)->name('lecturer.dashboard');
     Route::get('/lecturer/teaching-assignment',TeachingAssignment::class)->name('lecturer.teaching-assignment');
-    Route::get('/lecturer/subjectscore/{course_id}/{academic_sessions_id}',Subjectscore::class)->name('lecturer.subjectscore');
+    Route::get('/lecturer/subjectscore/{course_id}/{academic_sessions_id}',SubjectScore::class)->name('lecturer.subjectscore');
     Route::get('/lecturer/department-reports', FacultyReportList::class)
         ->name('lecturer.department-reports');
     Route::get('/lecturer/department-report/{lecturer_id}/{course_id}/{academic_sessions_id}', FacultyViewReport::class)
@@ -182,7 +179,7 @@ Route::middleware(['auth','lecturer'])->group(function(){
 
 Route::middleware(['auth','student'])->group(function(){
 
-    Route::get('/student/dashboard',Studentdashboard::class)->name('student.dashboard');
+    Route::get('/student/dashboard',StudentDashboard::class)->name('student.dashboard');
     Route::get('/student/evaluatelist',Evaluatelist::class)->name('student.evaluatelist');
     Route::get('/student/addevaluation/{course_id}/{academic_sessions_id}/{lecturer_id}', AddEvaluation::class)
         ->name('student.addevaluation');
