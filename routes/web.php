@@ -21,6 +21,7 @@ use App\Livewire\Admin\Student\StudentList;
 use App\Livewire\Admin\Student\StudentShow;
 use App\Livewire\Admin\Import\ImportCsv;
 use App\Livewire\Admin\Department\DepartmentList;
+use App\Livewire\Admin\AdminHelpVideo;
 
 
 //roles lecturer
@@ -29,12 +30,17 @@ use App\Livewire\Lecturer\TeachingAssignment;
 use App\Livewire\Lecturer\LecturerDashboard;
 use App\Livewire\Lecturer\FacultyViewReport;
 use App\Livewire\Lecturer\FacultyReportList;
+use App\Livewire\Lecturer\LecturerHelpContact;
+use App\Livewire\Lecturer\LecturerHelpQuestion;
+use App\Livewire\Lecturer\LecturerHelpVideo;
 
 //roles student
 use App\Livewire\Student\StudentDashboard;
 use App\Livewire\Student\AddEvaluation;
 use App\Livewire\Student\EvaluateList;
-
+use App\Livewire\Student\StudentHelpContact;
+use App\Livewire\Student\StudentHelpQuestion;
+use App\Livewire\Student\StudentHelpVideo;
 
 
 use App\Livewire\Auth\Login;
@@ -111,7 +117,32 @@ Route::middleware(['auth','admin'])->group(function(){
     Route::get('/admin/report/viewreport/{lecturer_id}/{course_id}/{academic_sessions_id}', ViewReport::class)->name('admin.report.view');
 
     Route::get('/admin/import/csv', ImportCsv::class)->name('admin.import.csv');
+
+    //help desk
+    Route::get('/admin/help/manual', function () {
+        $path = storage_path('app/manual-book/admin-manual.pdf'); // atau nama file admin punya
+
+        abort_unless(file_exists($path), 404, 'Manual belum dimuat naik.');
+
+        return response()->file($path, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="admin-manual.pdf"',
+        ]);
+    })->name('admin.help.manual');
+
+    Route::get('/admin/help/video', AdminHelpVideo::class)->name('admin.help.video');
+
+    Route::get('/admin/help/video/stream', function () {
+        $path = storage_path('app/manual-video/admin-manual.mp4');
+
+        abort_unless(file_exists($path), 404, 'Video belum dimuat naik.');
+
+        return response()->file($path, [
+            'Content-Type' => 'video/mp4',
+        ]);
+    })->name('admin.help.video.stream');
 });
+
 Route::middleware(['auth','lecturer'])->group(function(){
 
     Route::get('/lecturer/dashboard',LecturerDashboard::class)->name('lecturer.dashboard');
@@ -121,6 +152,32 @@ Route::middleware(['auth','lecturer'])->group(function(){
         ->name('lecturer.department-reports');
     Route::get('/lecturer/department-report/{lecturer_id}/{course_id}/{academic_sessions_id}', FacultyViewReport::class)
         ->name('lecturer.department-report.view');
+
+    // Help Desk
+    Route::get('/lecturer/help/contact', LecturerHelpContact::class)->name('lecturer.help.contact');
+    Route::get('/lecturer/help/faqs', LecturerHelpQuestion::class)->name('lecturer.help.faqs');
+
+    Route::get('/lecturer/help/manual', function () {
+        $path = storage_path('app/manual-book/lecturer-manual.pdf');
+
+        abort_unless(file_exists($path), 404, 'Manual belum dimuat naik.');
+
+        return response()->file($path, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="lecturer-manual.pdf"',
+        ]);
+    })->name('lecturer.help.manual');
+
+    Route::get('/lecturer/help/video', LecturerHelpVideo::class)->name('lecturer.help.video');
+    Route::get('/lecturer/help/video/stream', function () {
+        $path = storage_path('app/manual-video/lecturer-manual.mp4');
+
+        abort_unless(file_exists($path), 404, 'Video belum dimuat naik.');
+
+        return response()->file($path, [
+            'Content-Type' => 'video/mp4',
+        ]);
+    })->name('lecturer.help.video.stream');
 });
 
 Route::middleware(['auth','student'])->group(function(){
@@ -128,7 +185,33 @@ Route::middleware(['auth','student'])->group(function(){
     Route::get('/student/dashboard',Studentdashboard::class)->name('student.dashboard');
     Route::get('/student/evaluatelist',Evaluatelist::class)->name('student.evaluatelist');
     Route::get('/student/addevaluation/{course_id}/{academic_sessions_id}/{lecturer_id}', AddEvaluation::class)
-    ->name('student.addevaluation');
+        ->name('student.addevaluation');
+
+    // Help Desk
+    Route::get('/student/help/contact', StudentHelpContact::class)->name('student.help.contact');
+    Route::get('/student/help/faqs', StudentHelpQuestion::class)->name('student.help.faqs');
+
+    Route::get('/student/help/manual', function () {
+        $path = storage_path('app/manual-book/student-manual.pdf');
+
+        abort_unless(file_exists($path), 404, 'Manual belum dimuat naik.');
+
+        return response()->file($path, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="student-manual.pdf"',
+        ]);
+    })->name('student.help.manual');
+
+     Route::get('/student/help/video', StudentHelpVideo::class)->name('student.help.video');
+     Route::get('/student/help/video/stream', function () {
+        $path = storage_path('app/manual-video/student-manual.mp4');
+
+        abort_unless(file_exists($path), 404, 'Video belum dimuat naik.');
+
+        return response()->file($path, [
+            'Content-Type' => 'video/mp4',
+        ]);
+    })->name('student.help.video.stream');
 });
 
 
