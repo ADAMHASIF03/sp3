@@ -112,14 +112,26 @@
         @if ($step === 'activate')
             <form wire:submit="activate" class="flex flex-col gap-[18px]">
                 <p class="rounded-lg border border-line bg-canvas px-3.5 py-3 text-[13.5px] leading-[1.5] text-text-2 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-300">
-                    {{ __('This account has not been activated yet. Choose a password to finish setting it up.') }}
+                    {{ __('This account has not been activated yet. Confirm your date of birth and choose a password to finish setting it up.') }}
                 </p>
+
+                <div class="flex flex-col gap-2">
+                    <label for="date_of_birth" class="text-[13px] font-semibold text-text-2 dark:text-neutral-300">
+                        {{ __('Date of birth') }}
+                    </label>
+                    <input id="date_of_birth" wire:model="date_of_birth" type="date" required autofocus
+                           class="w-full min-h-11 rounded-lg border-[1.5px] border-line bg-white px-3.5 py-3 text-[15px] text-ink outline-none transition focus:border-brand-500 focus:ring-[3px] focus:ring-brand-500/25 dark:border-neutral-700 dark:bg-neutral-800 dark:text-white" />
+                    <p class="text-xs text-muted">{{ __('As recorded with the university.') }}</p>
+                    @error('date_of_birth')
+                        <p class="text-sm text-danger">{{ $message }}</p>
+                    @enderror
+                </div>
 
                 <div class="flex flex-col gap-2">
                     <label for="new_password" class="text-[13px] font-semibold text-text-2 dark:text-neutral-300">
                         {{ __('New password') }}
                     </label>
-                    <input id="new_password" wire:model="password" type="password" required autofocus autocomplete="new-password"
+                    <input id="new_password" wire:model="password" type="password" required autocomplete="new-password"
                            placeholder="{{ __('At least 8 characters') }}"
                            class="w-full min-h-11 rounded-lg border-[1.5px] border-line bg-white px-3.5 py-3 text-[15px] text-ink outline-none transition focus:border-brand-500 focus:ring-[3px] focus:ring-brand-500/25 dark:border-neutral-700 dark:bg-neutral-800 dark:text-white" />
                     @error('password')

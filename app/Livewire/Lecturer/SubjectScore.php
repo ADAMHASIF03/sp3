@@ -11,14 +11,15 @@ use App\Support\EvaluationStats;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
 use Masmerise\Toaster\Toaster;
+use Livewire\Attributes\Locked;
 
 #[Title('Lecturer | SubjectScore ')]
 
 class SubjectScore extends Component
 {
-    public $course_id;
-    public $academic_sessions_id;
-    public $lecturer_id;
+    #[Locked] public $course_id;
+    #[Locked] public $academic_sessions_id;
+    #[Locked] public $lecturer_id;
     public $lecturer_name;
     public $subjectInfo;
     public $semesterInfo;
@@ -27,24 +28,45 @@ class SubjectScore extends Component
 
     public function mount($course_id, $academic_sessions_id)
     {
-        $this->course_id = $course_id;
-        $this->academic_sessions_id = $academic_sessions_id;
+        $this->course_id            = (int) $course_id;
+        $this->academic_sessions_id = (int) $academic_sessions_id;
+        $this->lecturer_id          = $this->resolveLecturerId();
 
-        // Get lecturer_id from lecturers table using the authenticated user's ID
+        $this->ensureAuthorized();
+        $this->loadData();
+    }
+
+    /** The authenticated user's own lecturer_id. Never taken from the client. */
+    private function resolveLecturerId(): int
+    {
         $lecturer = DB::table('lecturers')
             ->where('users_id', Auth::id())
             ->first();
 
-        if (!$lecturer) {
-            abort(403, 'Lecturer profile not found.');
-        }
+        abort_if(! $lecturer, 403, 'Lecturer profile not found.');
 
-        $this->lecturer_id = $lecturer->lecturer_id;
-
-        $this->loadData();
+        return (int) $lecturer->lecturer_id;
     }
 
-    public function loadData()
+    private function ensureAuthorized(): void
+    {
+        // Re-derive rather than trust the property, even though it is #[Locked].
+        abort_unless(
+            $this->lecturer_id === $this->resolveLecturerId(),
+            403,
+            'You are not authorized to view this evaluation.'
+        );
+
+        $teaches = DB::table('teaching_assignments')
+            ->where('lecturer_id', $this->lecturer_id)
+            ->where('course_id', $this->course_id)
+            ->where('academic_sessions_id', $this->academic_sessions_id)
+            ->exists();
+
+        abort_unless($teaches, 403, 'You are not authorized to view this evaluation.');
+    }
+
+    private function loadData()
     {
         $this->lecturer_name = DB::table('lecturers')
             ->join('users', 'lecturers.users_id', '=', 'users.id')
@@ -58,14 +80,6 @@ class SubjectScore extends Component
         $this->semesterInfo = DB::table('academic_sessions')
             ->where('academic_sessions_id', $this->academic_sessions_id)
             ->first();
-
-        $teaches = DB::table('teaching_assignments')
-            ->where('lecturer_id', $this->lecturer_id)
-            ->where('course_id', $this->course_id)
-            ->where('academic_sessions_id', $this->academic_sessions_id)
-            ->exists();
-
-        abort_unless($teaches, 403, 'You are not authorized to view this evaluation.');
 
         $this->evaluationSummary = EvaluationStats::perQuestion(
             $this->lecturer_id, $this->course_id, $this->academic_sessions_id
@@ -204,6 +218,9 @@ class SubjectScore extends Component
 
     public function exportToPdf()
     {
+
+    $this->ensureAuthorized();
+
         if (($this->overallStats['total_students'] ?? 0) === 0) {
             Toaster::error('Cannot export — no students have responded to this evaluation yet.');
             return;

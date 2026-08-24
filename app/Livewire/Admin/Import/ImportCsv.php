@@ -88,6 +88,12 @@ class ImportCsv extends Component
     public $departmentErrors = [];
     public $departmentShowPreview = false;
 
+    // --- Date of birth (identity verification) section ---
+    public $identityFile;
+    public $identityRows = [];
+    public $identityErrors = [];
+    public $identityShowPreview = false;
+
 
     public function updatedFacultyFile()
     {
@@ -311,6 +317,7 @@ class ImportCsv extends Component
             'academic_session' => "session_code,academic_year,term,programme_type_name,start_date,end_date,pdp_start_date,pdp_end_date\n1271,2026/2027,1,\"DIPLOMA DAN DEGREE (SEPENUH MASA)\",2026-09-01,2027-01-31,2026-09-10,2027-01-20\n",
             'enrollment' => "session_code,course_code,staff_number,lecturer_name,lecturer_faculty_code,matric_number,student_name,programme_code,lecturer_department_code\n1271,PBIM3073,1454,KAMARULNIZAM BIN SANI,S7,23BE02223,NURUL SYAFIQAH BINTI OTHMAN,BE02,JPA\n",
             'department' => "department_code,department_name,faculty_code\nJPA,JABATAN PERAKAUNAN,S7\n",
+            'identity' => "type,identifier,date_of_birth\nstudent,23BE02223,2003-05-14\nlecturer,1454,1985-11-02\n",
         ];
 
         $content = $templates[$type] ?? '';
@@ -797,6 +804,113 @@ public function importDepartment()
 
     Toaster::success("Department import done: {$created} created, {$updated} updated.");
     $this->reset(['departmentFile', 'departmentRows', 'departmentErrors', 'departmentShowPreview']);
+}
+
+public function updatedIdentityFile()
+{
+    $this->validate(['identityFile' => 'required|file|mimes:csv,txt|max:2048']);
+    $this->parseIdentity();
+}
+
+/**
+ * matric_number/staff_number are how Login already resolves a person
+ * (see Login::identify), so DOB import matches the same way rather
+ * than trusting a users_id from the file.
+ */
+private function parseIdentity()
+{
+    $this->identityRows = [];
+    $this->identityErrors = [];
+
+    $studentMap = Student::pluck('users_id', 'matric_number')
+        ->mapWithKeys(fn ($usersId, $matric) => [$this->normalizeKey($matric) => $usersId]);
+    $lecturerMap = Lecturer::pluck('users_id', 'staff_number')
+        ->mapWithKeys(fn ($usersId, $staff) => [$this->normalizeKey($staff) => $usersId]);
+
+    $csv = array_map('str_getcsv', file($this->identityFile->getRealPath()));
+    array_shift($csv);
+
+    foreach ($csv as $index => $row) {
+        $rowNumber = $index + 2;
+        if (empty(array_filter($row))) continue;
+
+        $data = [
+            'type'          => strtolower(trim($row[0] ?? '')),
+            'identifier'    => trim($row[1] ?? ''),
+            'date_of_birth' => trim($row[2] ?? ''),
+            'row_number'    => $rowNumber,
+        ];
+
+        $errors = [];
+
+        if (! in_array($data['type'], ['student', 'lecturer'], true)) {
+            $errors[] = "Type must be 'student' or 'lecturer', got '{$data['type']}'";
+        }
+
+        if ($data['identifier'] === '') {
+            $errors[] = 'Matric/staff number is required';
+        }
+
+        $usersId = null;
+        if ($data['identifier'] !== '' && in_array($data['type'], ['student', 'lecturer'], true)) {
+            $usersId = $data['type'] === 'student'
+                ? ($studentMap[$this->normalizeKey($data['identifier'])] ?? null)
+                : ($lecturerMap[$this->normalizeKey($data['identifier'])] ?? null);
+
+            if (! $usersId) {
+                $errors[] = ucfirst($data['type']) . " '{$data['identifier']}' not found — import {$data['type']}s first";
+            }
+        }
+
+        if ($data['date_of_birth'] === '') {
+            $errors[] = 'Date of birth is required';
+        } else {
+            try {
+                $parsed = \Carbon\Carbon::parse($data['date_of_birth']);
+                if ($parsed->isFuture()) {
+                    $errors[] = 'Date of birth cannot be in the future';
+                }
+                $data['date_of_birth'] = $parsed->format('Y-m-d');
+            } catch (\Exception $e) {
+                $errors[] = "Invalid date of birth: '{$data['date_of_birth']}'";
+            }
+        }
+
+        if (empty($errors)) {
+            $data['users_id'] = $usersId;
+            $this->identityRows[] = $data;
+        } else {
+            $this->identityErrors[] = ['row' => $rowNumber, 'data' => $data, 'errors' => $errors];
+        }
+    }
+
+    if (count($this->identityRows) > 0) {
+        $this->identityShowPreview = true;
+        Toaster::success(count($this->identityRows) . ' valid date-of-birth rows found.');
+    }
+    if (count($this->identityErrors) > 0) {
+        Toaster::warning(count($this->identityErrors) . ' rows have errors.');
+    }
+}
+
+public function importIdentity()
+{
+    if (empty($this->identityRows)) {
+        Toaster::error('No valid rows to import.');
+        return;
+    }
+
+    $updated = 0;
+
+    DB::transaction(function () use (&$updated) {
+        foreach ($this->identityRows as $row) {
+            User::where('id', $row['users_id'])->update(['date_of_birth' => $row['date_of_birth']]);
+            $updated++;
+        }
+    });
+
+    Toaster::success("Date of birth import done: {$updated} account(s) updated.");
+    $this->reset(['identityFile', 'identityRows', 'identityErrors', 'identityShowPreview']);
 }
 public function importEnroll()
 {

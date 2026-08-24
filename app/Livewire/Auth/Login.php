@@ -14,19 +14,21 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Layout;
 use Livewire\Component;
+use Livewire\Attributes\Locked;
 
 #[Layout('components.layouts.auth')]
 class Login extends Component
 {
-    public string $step = 'identify';   // identify | password | activate
+     #[Locked] public string $step = 'identify';    // identify | password | activate
 
     public string $identifier = '';
     public string $password = '';
     public string $password_confirmation = '';
+    public string $date_of_birth = '';
     public bool $remember = false;
 
-    public ?string $resolvedName = null;   // shown on step 2/3 so they know it found them
-    public ?int $resolvedUserId = null;
+    #[Locked] public ?string $resolvedName = null;   // shown on step 2/3 so they know it found them
+    #[Locked] public ?int $resolvedUserId = null;
 
     /** Step 1 — find the user, decide which form comes next. */
     public function identify(): void
@@ -71,22 +73,57 @@ class Login extends Component
     }
 
     /** Step 2b — no password yet, set one and log in. */
+       /** Step 2b — no password yet, set one and log in. */
     public function activate(): void
     {
+        // Only reachable if identify() actually put us on the activate step.
+        // A crafted /livewire/update that calls activate() cold hits this.
+        abort_unless($this->step === 'activate' && $this->resolvedUserId !== null, 403);
+
+        $this->ensureIsNotRateLimited();
+
         $this->validate([
             'password' => 'required|string|min:8|confirmed',
+            'date_of_birth' => 'required|date',
         ]);
 
-        $user = User::findOrFail($this->resolvedUserId);
+        $user = User::find($this->resolvedUserId);
 
-        if ($user->password !== null) {
+        if (! $user) {
+            RateLimiter::hit($this->throttleKey());
+            throw ValidationException::withMessages([
+                'identifier' => __('We could not find an account with that number.'),
+            ]);
+        }
+
+        if ($user->password !== null && $user->password !== '') {
             // Someone already activated between step 1 and now.
+            RateLimiter::hit($this->throttleKey());
             $this->step = 'password';
             $this->reset('password', 'password_confirmation');
             return;
         }
 
-        $user->update(['password' => $this->password]);   // 'hashed' cast handles it
+        if ($user->date_of_birth === null) {
+            // No DOB on file to check against — admin needs to import it
+            // before this account can be self-activated.
+            RateLimiter::hit($this->throttleKey());
+            throw ValidationException::withMessages([
+                'date_of_birth' => __('We could not verify your identity. Please contact your administrator.'),
+            ]);
+        }
+
+        if (! $user->date_of_birth->isSameDay($this->date_of_birth)) {
+            RateLimiter::hit($this->throttleKey());
+            throw ValidationException::withMessages([
+                'date_of_birth' => __('That date of birth does not match our records.'),
+            ]);
+        }
+
+        $user->password = $this->password;   // 'hashed' cast bcrypts it
+        $user->save();
+
+        RateLimiter::clear($this->throttleKey());
 
         Auth::login($user, $this->remember);
         Session::regenerate();
@@ -95,7 +132,7 @@ class Login extends Component
 
     public function back(): void
     {
-        $this->reset('password', 'password_confirmation', 'resolvedUserId', 'resolvedName');
+        $this->reset('password', 'password_confirmation', 'date_of_birth', 'resolvedUserId', 'resolvedName');
         $this->step = 'identify';
     }
 
