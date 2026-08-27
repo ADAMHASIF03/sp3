@@ -154,10 +154,10 @@ class ReportList extends Component
             return;
         }
 
-        $filename = ($department ? 'LaporanJabatan_' : 'LaporanFakulti_')
-            . str($department->code ?? $faculty->faculty_code ?? 'report')->slug('_') . '_'
-            . str($session->session_code ?? '')->slug('_') . '_'
-            . now()->format('d-m-Y') . '.pdf';
+        $filename = 'LaporanSoalSelidik_'
+        . str($assignment->course->course_code ?? 'kursus')->slug('_') . '_'
+        . str($assignment->academicSession->session_code ?? '')->slug('_') . '_'
+        . now()->format('d-m-Y') . '.pdf';
 
         return response()->streamDownload(fn () => print($pdf), $filename, [
             'Content-Type' => 'application/pdf',

@@ -196,6 +196,30 @@ class AddEvaluation extends Component
         }
     }
 
+    private function expectedQuestionIds(): array
+    {
+        $questionnaire = Questionnaires::where('course_id', $this->course_id)
+            ->where('academic_sessions_id', $this->academic_sessions_id)
+            ->first();
+
+        abort_if(! $questionnaire, 403, 'No questionnaire exists for this course and session.');
+
+        $ids = Questionnaire_Question::where('questionnaires_id', $questionnaire->questionnaires_id)
+            ->orderBy('order_no')
+            ->get(['question_id', 'order_no'])
+            // Same section filter loadQuestions() applies, so the expected set
+            // matches exactly what the student was shown.
+            ->filter(fn ($item) => EvaluationScoring::sectionFor((int) ($item->order_no ?? 0)) !== null)
+            ->pluck('question_id')
+            ->map(fn ($id) => (int) $id)
+            ->unique()
+            ->values()
+            ->all();
+
+        abort_if(empty($ids), 403, 'This questionnaire has no questions configured.');
+
+        return $ids;
+    }
 
     public function updatedScores($value, $key)
     {
@@ -217,24 +241,6 @@ class AddEvaluation extends Component
     {
         return collect($this->scores)->filter()->count() === collect($this->scores)->count() &&
             collect($this->scores)->count() > 0;
-    }
-
-    private function validateAllQuestionsAnswered()
-    {
-        $totalQuestions    = collect($this->scores)->count();
-        $answeredQuestions = collect($this->scores)->filter(function ($score) {
-            return $score !== null && $score !== '';
-        })->count();
-
-        logger()->info('Question validation check:', [
-            'total_questions'      => $totalQuestions,
-            'answered_questions'   => $answeredQuestions,
-            'completion_percentage' => $totalQuestions > 0
-                ? round(($answeredQuestions / $totalQuestions) * 100)
-                : 0
-        ]);
-
-        return $answeredQuestions === $totalQuestions && $totalQuestions > 0;
     }
 
     public function submitEvaluation()
@@ -270,13 +276,42 @@ class AddEvaluation extends Component
         return redirect()->route('student.evaluatelist');
     }
 
-        if (!$this->validateAllQuestionsAnswered()) {
-            $totalQuestions    = collect($this->scores)->count();
-            $answeredQuestions = collect($this->scores)->filter()->count();
-            $remainingQuestions = $totalQuestions - $answeredQuestions;
+       $expected = $this->expectedQuestionIds();
 
-            session()->flash('error', "You must answer all questions. You have {$remainingQuestions} unanswered questions remaining.");
-            Toaster::error("Please complete all {$totalQuestions} questions before submitting.");
+        $submitted = [];
+        foreach ($this->scores as $questionId => $score) {
+            $submitted[(int) $questionId] = $score;
+        }
+
+        $submittedIds = array_keys($submitted);
+        sort($submittedIds);
+        sort($expected);
+
+        if ($submittedIds !== $expected) {
+            Toaster::error('Your evaluation form is out of date. Please reload the page and try again.');
+            return redirect()->route('student.evaluatelist');
+        }
+
+        // 🔒 Now validate the values, with the key set already proven correct.
+        $unanswered = 0;
+
+        foreach ($expected as $questionId) {
+            $score = $submitted[$questionId];
+
+            if ($score === null || $score === '') {
+                $unanswered++;
+                continue;
+            }
+
+            if (! is_numeric($score) || (int) $score < 1 || (int) $score > EvaluationScoring::MAX_PER_ANSWER) {
+                Toaster::error('Invalid rating submitted. Please choose a rating between 1 and 5.');
+                return;
+            }
+        }
+
+        if ($unanswered > 0) {
+            session()->flash('error', "You must answer all questions. You have {$unanswered} unanswered questions remaining.");
+            Toaster::error("Please complete all " . count($expected) . " questions before submitting.");
             return;
         }
 
@@ -297,19 +332,21 @@ class AddEvaluation extends Component
         }
 
         // Insert evaluations
-       DB::transaction(function () use ($student) {
-        $rows = [];
-        foreach ($this->scores as $question_id => $score) {
-            $rows[] = [
-                'student_id'           => $student->student_id,
-                'question_id'          => $question_id,
-                'course_id'            => $this->course_id,
-                'lecturer_id'          => $this->lecturer_id,
-                'academic_sessions_id' => $this->academic_sessions_id,
-                'score'                => $score,
-                'evaluated_at'         => now(),
-            ];
-        }
+        DB::transaction(function () use ($student, $expected, $submitted) {
+            $rows = [];
+
+            foreach ($expected as $questionId) {
+                $rows[] = [
+                    'student_id'           => $student->student_id,
+                    'question_id'          => $questionId,              // from the DB, never the client
+                    'course_id'            => $this->course_id,
+                    'lecturer_id'          => $this->lecturer_id,
+                    'academic_sessions_id' => $this->academic_sessions_id,
+                    'score'                => (int) $submitted[$questionId],
+                    'evaluated_at'         => now(),
+                ];
+            }
+
             Evaluate::insert($rows);
         });
 

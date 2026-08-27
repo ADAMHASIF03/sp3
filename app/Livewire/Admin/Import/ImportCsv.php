@@ -21,6 +21,7 @@ use App\Models\StudentLecturerAssignment;
 use App\Models\Department;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
+use Livewire\Attributes\Locked;
 
 
 #[Title('Admin | Import Reference Data')]
@@ -45,7 +46,7 @@ class ImportCsv extends Component
     public $linkRows = [];
     public $linkErrors = [];
     public $linkShowPreview = false;
-    public ?string $linkCacheKey = null;
+    #[Locked] public ?string $linkCacheKey = null;
     public array $linkPreview = [];
     public int $linkValidCount = 0;
     public int $linkNewCount = 0;
@@ -56,7 +57,7 @@ class ImportCsv extends Component
     public $courseErrors = [];
     public $courseShowPreview = false;
 
-    public ?string $courseCacheKey = null;
+    #[Locked] public ?string $courseCacheKey = null;
     public array $coursePreview = [];   // first 50 only
     public int $courseValidCount = 0;
     public int $courseNewCount = 0;
@@ -73,7 +74,7 @@ class ImportCsv extends Component
     public $enrollRows = [];
     public $enrollErrors = [];
     public $enrollShowPreview = false;
-    public ?string $enrollCacheKey = null;
+    #[Locked] public ?string $enrollCacheKey = null;
 
     public array $enrollPreview = [];
     public int $enrollValidCount = 0;
@@ -94,6 +95,11 @@ class ImportCsv extends Component
     public $identityErrors = [];
     public $identityShowPreview = false;
 
+
+    public function mount(): void
+    {
+        abort_unless(auth()->user()?->isAdmin(), 403);
+    }
 
     public function updatedFacultyFile()
     {
@@ -914,6 +920,14 @@ public function importIdentity()
 }
 public function importEnroll()
 {
+    abort_unless(auth()->user()?->isAdmin(), 403);
+    $this->assertSafeEnrollKey($this->enrollCacheKey);
+
+    if (! Storage::disk('local')->exists($this->enrollCacheKey)) {
+            Toaster::error('Preview expired. Please re-upload the file.');
+            return;
+        }
+
     if (! $this->enrollCacheKey || ! Storage::disk('local')->exists($this->enrollCacheKey)) {
         Toaster::error('Preview expired. Please re-upload the file.');
         return;
@@ -950,9 +964,12 @@ public function importEnroll()
         foreach ($lecturerRows as $staff => $info) {
             if ($existingLecturers->has($staff)) continue;
 
-            $user = User::create([
-                'name' => $info['name'], 'email' => null, 'role' => 'Lecturer',
-            ]);
+            $user = new User();
+            $user->name  = $info['name'];
+            $user->email = null;
+            $user->role  = 'Lecturer';
+            $user->save();
+
             $lecturer = Lecturer::create([
                 'staff_number' => $staff,
                 'users_id' => $user->id,
@@ -979,14 +996,18 @@ public function importEnroll()
         foreach ($studentRows as $matric => $info) {
             if ($existingStudents->has($matric)) continue;
 
-            $user = User::create([
-                'name' => $info['name'], 'email' => null, 'role' => 'Student',
-            ]);
+            $user = new User();
+            $user->name  = $info['name'];
+            $user->email = null;
+            $user->role  = 'Student';
+            $user->save();
+
             $student = Student::create([
                 'matric_number' => $matric,
                 'users_id' => $user->id,
                 'programme_id' => $info['programme_id'],
             ]);
+
             $existingStudents[$matric] = $student->student_id;
             $stats['students']++;
         }
@@ -1076,6 +1097,16 @@ public function importEnroll()
         'enrollErrors', 'enrollShowPreview',
     ]);
 }
+
+    private function assertSafeEnrollKey(?string $key): void
+        {
+            abort_unless(
+                is_string($key)
+                    && preg_match('#^imports/enroll-\d+-[0-9a-f-]{36}\.json$#', $key) === 1,
+                403,
+                'Invalid import reference.'
+            );
+        }
 
 public function updatedEnrollFile()
 {
