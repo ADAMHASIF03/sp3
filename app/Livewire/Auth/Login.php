@@ -35,6 +35,7 @@ class Login extends Component
     {
         $this->validate(['identifier' => 'required|string']);
         $this->ensureIsNotRateLimited();
+        RateLimiter::hit($this->ipThrottleKey(), 900);
 
         $id = trim($this->identifier);
 
@@ -151,14 +152,33 @@ class Login extends Component
         }
     }
 
+     protected function ipThrottleKey(): string
+    {
+        return 'login-ip|'.request()->ip();
+    }
+
+    /** Charge a failed attempt to both buckets. */
+    protected function hitRateLimiter(): void
+    {
+        RateLimiter::hit($this->throttleKey(), 60);    // per-account: 1 min decay
+        RateLimiter::hit($this->ipThrottleKey(), 900); // per-IP: 15 min decay
+    }
+
     protected function ensureIsNotRateLimited(): void
     {
-        if (! RateLimiter::tooManyAttempts($this->throttleKey(), 5)) {
+        $account = RateLimiter::tooManyAttempts($this->throttleKey(), 5);
+        $ip      = RateLimiter::tooManyAttempts($this->ipThrottleKey(), 40);
+
+        if (! $account && ! $ip) {
             return;
         }
 
         event(new Lockout(request()));
-        $seconds = RateLimiter::availableIn($this->throttleKey());
+
+        $seconds = max(
+            $account ? RateLimiter::availableIn($this->throttleKey()) : 0,
+            $ip      ? RateLimiter::availableIn($this->ipThrottleKey()) : 0,
+        );
 
         throw ValidationException::withMessages([
             'identifier' => __('auth.throttle', [
@@ -170,6 +190,10 @@ class Login extends Component
 
     protected function throttleKey(): string
     {
-        return Str::transliterate(Str::lower($this->identifier).'|'.request()->ip());
+        $bucket = $this->resolvedUserId !== null
+            ? 'uid:'.$this->resolvedUserId
+            : 'id:'.Str::transliterate(Str::lower(trim($this->identifier)));
+
+        return 'login|'.$bucket.'|'.request()->ip();
     }
 }

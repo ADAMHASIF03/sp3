@@ -15,6 +15,7 @@ return new class extends Migration
             $table->integer('id', true);
             $table->string('name', 100)->unique('uq_programme_types_name');
             $table->string('code', 20)->nullable();
+            $table->tinyInteger('upstream_code')->nullable();
         });
     }
 

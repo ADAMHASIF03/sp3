@@ -18,6 +18,7 @@ return new class extends Migration
             $table->string('password', 100)->nullable();
             $table->enum('role', ['Student', 'Lecturer', 'Admin'])->nullable();
             $table->timestamps();
+            $table->date('date_of_birth')->nullable();
         });
     }
 
