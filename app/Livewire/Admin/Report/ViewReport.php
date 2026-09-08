@@ -6,7 +6,7 @@ use Livewire\Component;
 use Livewire\Attributes\Title;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use Spatie\Browsershot\Browsershot;
+use App\Support\ReportPdf;
 use Masmerise\Toaster\Toaster;
 use App\Support\EvaluationScoring;
 use App\Support\EvaluationStats;
@@ -199,12 +199,7 @@ class ViewReport extends Component
         $html = view('pdf.evaluation-report', $this->buildReportData())->render();
 
         try {
-            $pdf = Browsershot::html($html)
-                ->format('A4')
-                ->margins(10, 10, 10, 10)
-                ->portrait()
-                ->showBackground()
-                ->pdf();
+            $pdf = ReportPdf::fromHtml($html);
         } catch (\Throwable $e) {
             Log::error('Evaluation report PDF failed', [
                 'error'    => $e->getMessage(),

@@ -1,0 +1,166 @@
+# ---------------------------------------------------------------------------
+# E-Soal Selidik — production stack
+#
+#   docker compose build
+#   docker compose up -d
+#   docker compose logs -f app
+#
+# One image, three roles (app / queue / scheduler) + nginx, Redis, MariaDB.
+# ---------------------------------------------------------------------------
+
+x-app-image: &app-image
+  build:
+    context: .
+    dockerfile: docker/Dockerfile
+    target: app
+  image: esoalselidik/app:latest
+  restart: unless-stopped
+  # Which env file to feed the containers.
+  #
+  #   Production:  docker compose up -d
+  #                → reads .env
+  #
+  #   Local test:  docker compose --env-file .env.docker up -d
+  #                → reads .env.docker (which sets APP_ENV_FILE=.env.docker),
+  #                  leaving your Herd .env untouched
+  env_file:
+    - ${APP_ENV_FILE:-.env}
+  volumes:
+    # The env file stays outside the image — secrets never get baked into a layer.
+    - ./${APP_ENV_FILE:-.env}:/var/www/html/.env:ro
+    # Uploaded manuals and generated files survive redeploys.
+    - storage-app:/var/www/html/storage/app
+  depends_on:
+    mariadb:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+  networks: [internal]
+
+services:
+
+  # -------------------------------------------------------------------------
+  # PHP-FPM
+  # -------------------------------------------------------------------------
+  app:
+    <<: *app-image
+    environment:
+      CONTAINER_ROLE: app
+      # Flip to "false" once you'd rather run migrations as a deliberate step:
+      #   docker compose exec app php artisan migrate --force
+      RUN_MIGRATIONS: "true"
+    # Chromium writes to /dev/shm and Docker's 64 MB default makes it crash
+    # with an opaque "Target closed" error. This is the fix for that.
+    shm_size: 512mb
+    healthcheck:
+      test: ["CMD-SHELL", "php -r 'exit(0);'"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+
+  # -------------------------------------------------------------------------
+  # nginx
+  # -------------------------------------------------------------------------
+  web:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      target: web
+    image: esoalselidik/web:latest
+    restart: unless-stopped
+    ports:
+      # Host-only bind: put Caddy/nginx/a DO load balancer in front for TLS.
+      # Change to "80:80" only if this container is your public edge.
+      - "127.0.0.1:8080:80"
+    volumes:
+      # So the public/storage symlink resolves to real files.
+      - storage-app:/var/www/html/storage/app:ro
+    depends_on:
+      app:
+        condition: service_started
+    networks: [internal]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost/up"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 40s
+
+  # -------------------------------------------------------------------------
+  # Queue worker — this is where Browsershot runs
+  # -------------------------------------------------------------------------
+  queue:
+    <<: *app-image
+    environment:
+      CONTAINER_ROLE: queue
+      QUEUE_TIMEOUT: "180"
+    # ONE worker, deliberately. Each PDF spawns a Chromium at 150-300 MB;
+    # scaling this to 4 is how you OOM a 4 GB droplet and take MariaDB with it.
+    # If exports back up, raise this only after raising droplet RAM.
+    shm_size: 512mb
+    stop_grace_period: 60s
+
+  # -------------------------------------------------------------------------
+  # Scheduler
+  # -------------------------------------------------------------------------
+  scheduler:
+    <<: *app-image
+    environment:
+      CONTAINER_ROLE: scheduler
+    stop_grace_period: 30s
+
+  # -------------------------------------------------------------------------
+  # Redis — sessions, cache, queue
+  # -------------------------------------------------------------------------
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: >
+      redis-server
+      --appendonly yes
+      --maxmemory 256mb
+      --maxmemory-policy noeviction
+    volumes:
+      - redis-data:/data
+    networks: [internal]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  # -------------------------------------------------------------------------
+  # MariaDB
+  # -------------------------------------------------------------------------
+  mariadb:
+    image: mariadb:11.4
+    restart: unless-stopped
+    environment:
+      MARIADB_DATABASE: "${DB_DATABASE}"
+      MARIADB_USER: "${DB_USERNAME}"
+      MARIADB_PASSWORD: "${DB_PASSWORD}"
+      MARIADB_ROOT_PASSWORD: "${DB_ROOT_PASSWORD}"
+    volumes:
+      - db-data:/var/lib/mysql
+      - ./docker/mariadb/my.cnf:/etc/mysql/conf.d/zz-app.cnf:ro
+      # Nightly mysqldump target — see docker/README.md
+      - ./backups:/backups
+    networks: [internal]
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+
+networks:
+  internal:
+    driver: bridge
+
+volumes:
+  # Losing any of these three loses real data. Snapshot the droplet, and run
+  # the mysqldump job in docker/README.md — volumes are not a backup.
+  db-data:
+  redis-data:
+  storage-app:

@@ -1,0 +1,57 @@
+# ---------------------------------------------------------------------------
+# Docker build context exclusions
+#
+# Critically: .env is excluded. Your current root Dockerfile does `COPY . .`
+# with no .dockerignore, which bakes your APP_KEY, DB password, Brevo key and
+# AWS credentials into an image layer — readable by anyone who can pull it.
+# ---------------------------------------------------------------------------
+
+# --- Secrets ----------------------------------------------------------------
+.env
+.env.*
+!.env.example
+!.env.docker.example
+auth.json
+
+# --- Rebuilt inside the image ----------------------------------------------
+node_modules
+vendor
+public/build
+public/hot
+public/storage
+
+# --- Runtime state ----------------------------------------------------------
+storage/app/public/*
+storage/debugbar
+storage/framework/cache/data/*
+storage/framework/sessions/*
+storage/framework/testing/*
+storage/framework/views/*
+storage/logs/*
+bootstrap/cache/*.php
+
+# --- Version control / CI ---------------------------------------------------
+.git
+.gitignore
+.gitattributes
+.github
+
+# --- Dev tooling ------------------------------------------------------------
+.vscode
+.vscode-shared
+.idea
+.editorconfig
+laradumps.yaml
+phpunit.xml
+tests
+.phpunit.result.cache
+.php-cs-fixer.cache
+
+# --- Docker itself ----------------------------------------------------------
+Dockerfile
+docker-compose*.yml
+backups
+
+# --- Docs -------------------------------------------------------------------
+*.md
+!claude.md

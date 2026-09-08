@@ -1,5 +1,5 @@
 <?php
-
+use Illuminate\Support\Facades\DB;
 /*
 |--------------------------------------------------------------------------
 | Test Case
@@ -42,7 +42,24 @@ expect()->extend('toBeOne', function () {
 |
 */
 
-function something()
+function assertQueriesBelow(int $max, Closure $callback): void
 {
-    // ..
+    DB::flushQueryLog();
+    DB::enableQueryLog();
+
+    $callback();
+
+    $queries = DB::getQueryLog();
+    DB::disableQueryLog();
+
+    if (count($queries) >= $max) {
+        test()->fail(sprintf(
+            "Expected fewer than %d queries, got %d:\n\n%s",
+            $max,
+            count($queries),
+            collect($queries)->pluck('query')->implode("\n"),
+        ));
+    }
+
+    expect($queries)->not->toBeEmpty();
 }

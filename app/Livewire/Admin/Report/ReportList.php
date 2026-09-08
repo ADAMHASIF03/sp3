@@ -8,7 +8,7 @@ use Livewire\Attributes\Title;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use Spatie\Browsershot\Browsershot;
+use App\Support\ReportPdf;
 use Masmerise\Toaster\Toaster;
 use App\Models\Teaching_Assigment;
 use App\Models\Evaluate;
@@ -138,12 +138,7 @@ class ReportList extends Component
         $html = view('pdf.evaluation-report', $data)->render();
 
         try {
-            $pdf = Browsershot::html($html)
-                ->format('A4')
-                ->margins(10, 10, 10, 10)
-                ->portrait()
-                ->showBackground()
-                ->pdf();
+            $pdf = ReportPdf::fromHtml($html);
         } catch (\Throwable $e) {
             Log::error('Evaluation report PDF failed', [
                 'error' => $e->getMessage(),
@@ -215,12 +210,7 @@ class ReportList extends Component
         ])->render();
 
         try {
-            $pdf = Browsershot::html($html)
-                ->format('A4')
-                ->landscape()
-                ->margins(10, 10, 10, 10)
-                ->showBackground()
-                ->pdf();
+            $pdf = ReportPdf::listFromHtml($html);
         } catch (\Throwable $e) {
             Log::error('Faculty list PDF failed', ['error' => $e->getMessage(), 'class' => get_class($e)]);
             Toaster::error('Could not generate the report. Please try again.');

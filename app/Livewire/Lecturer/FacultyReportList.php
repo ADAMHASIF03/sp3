@@ -13,7 +13,7 @@ use App\Support\EvaluationScoring;
 use Masmerise\Toaster\Toaster;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use Spatie\Browsershot\Browsershot;
+use App\Support\ReportPdf;
 
 #[Title('Faculty Reports')]
 class FacultyReportList extends Component
@@ -150,12 +150,7 @@ class FacultyReportList extends Component
         ])->render();
 
         try {
-            $pdf = Browsershot::html($html)
-                ->format('A4')
-                ->landscape()
-                ->margins(10, 10, 10, 10)
-                ->showBackground()
-                ->pdf();
+            $pdf = ReportPdf::listFromHtml($html);
         } catch (\Throwable $e) {
             Log::error('Faculty report PDF failed', [
                 'error' => $e->getMessage(),

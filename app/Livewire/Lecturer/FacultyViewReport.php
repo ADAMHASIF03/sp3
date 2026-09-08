@@ -5,7 +5,7 @@ namespace App\Livewire\Lecturer;
 use Livewire\Component;
 use Livewire\Attributes\Title;
 use Illuminate\Support\Facades\DB;
-use Spatie\Browsershot\Browsershot;
+use App\Support\ReportPdf;
 use App\Support\EvaluationScoring;
 use App\Support\EvaluationStats;
 use Masmerise\Toaster\Toaster;
@@ -220,12 +220,7 @@ class FacultyViewReport extends Component
         $html = view('pdf.evaluation-report', $this->buildReportData())->render();
 
         try {
-            $pdf = Browsershot::html($html)
-                ->format('A4')
-                ->margins(10, 10, 10, 10)
-                ->portrait()
-                ->showBackground()
-                ->pdf();
+            $pdf = ReportPdf::fromHtml($html);
         } catch (\Throwable $e) {
             Log::error('Evaluation report PDF failed', [
                 'error'    => $e->getMessage(),

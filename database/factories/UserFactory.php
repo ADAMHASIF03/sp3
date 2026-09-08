@@ -41,4 +41,25 @@ class UserFactory extends Factory
             'email_verified_at' => null,
         ]);
     }
+
+        public function lecturer(): static
+    {
+        return $this->state(fn () => [
+            'role'         => 'lecturer',
+            'staff_number' => (string) $this->faker->unique()->numberBetween(1000, 9999),
+        ]);
+    }
+
+    public function student(): static
+    {
+        return $this->state(fn () => [
+            'role'          => 'student',
+            'matric_number' => '23' . strtoupper($this->faker->unique()->bothify('BE#####')),
+        ]);
+    }
+
+    public function admin(): static
+    {
+        return $this->state(fn () => ['role' => 'admin']);
+    }
 }
