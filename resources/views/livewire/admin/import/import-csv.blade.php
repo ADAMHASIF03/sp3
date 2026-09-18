@@ -815,19 +815,19 @@
                     </div>
                 </div>
 
-                {{-- ==================== 8. DATE OF BIRTH (LOGIN VERIFICATION) ==================== --}}
-                <div class="hs-accordion border-t pt-2" id="acc-identity" style="border-color: var(--skydash-row-border);">
+                {{-- ==================== 8. EMAIL (LOGIN) ==================== --}}
+                <div class="hs-accordion border-t pt-2" id="acc-email" style="border-color: var(--skydash-row-border);">
                     <button class="hs-accordion-toggle flex w-full items-center justify-between gap-x-3 py-4 text-start"
-                            aria-expanded="false" aria-controls="acc-identity-content">
+                            aria-expanded="false" aria-controls="acc-email-content">
                         <span class="flex items-center gap-x-3">
                             <span class="flex size-8 shrink-0 items-center justify-center rounded-full bg-[var(--skydash-primary-600)] text-sm font-semibold text-white">8</span>
                             <span>
-                                <span class="block text-lg font-semibold text-gray-800 dark:text-neutral-200">Date of Birth</span>
+                                <span class="block text-lg font-semibold text-gray-800 dark:text-neutral-200">Email</span>
                                 <span class="block text-xs text-muted">
-                                    Used to verify identity when a student or lecturer activates their account.
-                                    Matched on matric/staff number; students and lecturers must already be imported.
+                                    Where login verification codes are sent. Updates existing students and lecturers only —
+                                    matched on matric/staff number, never creates accounts.
                                 </span>
-                                <span class="block text-xs text-gray-500 dark:text-neutral-400">Columns: type, identifier, date_of_birth · needs step 7</span>
+                                <span class="block text-xs text-gray-500 dark:text-neutral-400">Columns: type, identifier, email · needs step 7</span>
                             </span>
                         </span>
                         <svg class="hs-accordion-active:rotate-180 size-5 shrink-0 text-gray-500 transition-transform" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
@@ -835,9 +835,19 @@
                         </svg>
                     </button>
 
-                    <div id="acc-identity-content" wire:ignore.self class="hs-accordion-content hidden w-full overflow-hidden transition-[height] duration-300" role="region">
+                    <div id="acc-email-content" wire:ignore.self class="hs-accordion-content hidden w-full overflow-hidden transition-[height] duration-300" role="region">
                         <div class="pb-6">
-                            @if (!$identityShowPreview)
+
+                            {{-- Who still cannot receive a code --}}
+                            @if ($lecturersWithoutEmail > 0 || $studentsWithoutEmail > 0)
+                                <div class="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-900 dark:bg-amber-900/20 dark:text-amber-300">
+                                    Without email (cannot activate their account):
+                                    <strong>{{ $lecturersWithoutEmail }}</strong> lecturer(s),
+                                    <strong>{{ $studentsWithoutEmail }}</strong> student(s).
+                                </div>
+                            @endif
+
+                            @if (! $emailShowPreview)
                                 <div class="space-y-2">
                                     <label class="skydash-label">CSV File</label>
                                     <div class="flex justify-center px-6 pt-5 pb-6 border-2 border-dashed rounded-lg transition-colors hover:border-[var(--skydash-primary-600)]" style="border-color: var(--skydash-row-border);">
@@ -846,41 +856,60 @@
                                                 <path d="M28 8H12a4 4 0 00-4 4v20m32-12v8m0 0v8a4 4 0 01-4 4H12a4 4 0 01-4-4v-4m32-4l-3.172-3.172a4 4 0 00-5.656 0L28 28M8 32l9.172-9.172a4 4 0 015.656 0L28 28m0 0l4 4m4-24h8m-4-4v8m-12 4h.02" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
                                             </svg>
                                             <div class="text-sm text-gray-600 dark:text-neutral-400">
-                                                <label for="identityFile" class="relative cursor-pointer rounded-md font-medium text-[var(--skydash-primary-600)] hover:opacity-80">
-                                                    <span>Upload identity.csv</span>
-                                                    <input wire:model="identityFile" id="identityFile" type="file" accept=".csv,.txt" class="sr-only">
+                                                <label for="emailFile" class="relative cursor-pointer rounded-md font-medium text-[var(--skydash-primary-600)] hover:opacity-80">
+                                                    <span>Upload email.csv</span>
+                                                    <input wire:model="emailFile" id="emailFile" type="file" accept=".csv,.txt" class="sr-only">
                                                 </label>
                                                 <p class="pl-1">or drag and drop</p>
                                             </div>
                                             <p class="text-xs text-gray-500">CSV up to 2MB</p>
                                         </div>
                                     </div>
-                                    @error('identityFile') <span class="text-sm text-red-500 mt-1 block">{{ $message }}</span> @enderror
+                                    @error('emailFile') <span class="text-sm text-red-500 mt-1 block">{{ $message }}</span> @enderror
 
                                     <div class="mt-4 p-4 rounded-lg border" style="border-color: var(--skydash-row-border);">
                                         <h4 class="text-sm font-medium text-gray-800 dark:text-neutral-200 mb-2">Expected format:</h4>
                                         <div class="text-xs text-gray-600 dark:text-neutral-400 font-mono p-2 rounded border overflow-x-auto" style="border-color: var(--skydash-row-border);">
-                                            type,identifier,date_of_birth<br>student,23BE02223,2003-05-14<br>lecturer,1454,1985-11-02
+                                            type,identifier,email<br>lecturer,1454,someone@uis.edu.my<br>student,2552001,2552001@undergrad.uis.edu.my
                                         </div>
-                                        <button type="button" wire:click="downloadTemplate('identity')" class="mt-3 inline-flex items-center gap-x-2 rounded-lg border px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50 dark:text-neutral-300" style="border-color: var(--skydash-row-border);">Download template</button>
+                                        <button type="button" wire:click="downloadTemplate('email')" class="mt-3 inline-flex items-center gap-x-2 rounded-lg border px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50 dark:text-neutral-300" style="border-color: var(--skydash-row-border);">Download template</button>
                                     </div>
 
-                                    <div wire:loading wire:target="identityFile" class="flex items-center justify-center py-4">
+                                    <div wire:loading wire:target="emailFile" class="flex items-center justify-center py-4">
                                         <div class="inline-block size-6 animate-spin rounded-full border-2 border-current border-t-transparent text-[var(--skydash-primary-600)]"></div>
                                         <span class="ml-2 text-sm text-gray-600 dark:text-neutral-400">Parsing CSV...</span>
                                     </div>
                                 </div>
+                            @else
+                                {{-- Summary --}}
+                                <div class="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+                                    <div class="rounded-lg border border-green-200 bg-green-50 px-4 py-3 dark:border-green-900 dark:bg-green-900/20">
+                                        <p class="text-xs uppercase text-green-700 dark:text-green-400">To update</p>
+                                        <p class="text-2xl font-semibold text-green-800 dark:text-green-300">{{ number_format($emailUpdateCount) }}</p>
+                                    </div>
+                                    <div class="rounded-lg border px-4 py-3" style="border-color: var(--skydash-row-border);">
+                                        <p class="text-xs uppercase text-gray-500 dark:text-neutral-400">Unchanged</p>
+                                        <p class="text-2xl font-semibold text-gray-800 dark:text-neutral-200">{{ number_format($emailUnchangedCount) }}</p>
+                                    </div>
+                                    <div class="rounded-lg border border-red-200 bg-red-50 px-4 py-3 dark:border-red-900 dark:bg-red-900/20">
+                                        <p class="text-xs uppercase text-red-700 dark:text-red-400">Rejected</p>
+                                        <p class="text-2xl font-semibold text-red-800 dark:text-red-300">{{ number_format($emailErrorCount) }}</p>
+                                    </div>
+                                </div>
                             @endif
 
-                            @if (!empty($identityErrors))
+                            @if (! empty($emailErrors))
                                 <div class="mb-6 p-4 bg-red-50 border border-red-200 rounded-lg dark:bg-red-900/20">
-                                    <h4 class="font-medium text-red-800 dark:text-red-400 mb-3">{{ count($identityErrors) }} row(s) skipped</h4>
-                                    <div class="max-h-40 overflow-y-auto">
+                                    <h4 class="font-medium text-red-800 dark:text-red-400 mb-3">
+                                        {{ $emailErrorCount }} row(s) rejected
+                                        @if ($emailErrorCount > count($emailErrors)) <span class="text-xs font-normal">(showing first {{ count($emailErrors) }})</span> @endif
+                                    </h4>
+                                    <div class="max-h-60 overflow-y-auto">
                                         <table class="min-w-full"><tbody class="divide-y divide-red-200">
-                                            @foreach ($identityErrors as $error)
+                                            @foreach ($emailErrors as $error)
                                                 <tr>
                                                     <td class="px-3 py-2 text-sm text-red-700 dark:text-red-400 align-top whitespace-nowrap">Row {{ $error['row'] }}</td>
-                                                    <td class="px-3 py-2 text-xs text-red-700 dark:text-red-400 align-top">{{ $error['data']['type'] ?: '?' }} / {{ $error['data']['identifier'] ?: '?' }}</td>
+                                                    <td class="px-3 py-2 text-xs text-red-700 dark:text-red-400 align-top">{{ $error['data']['type'] ?: '?' }} / {{ $error['data']['identifier'] ?: '?' }} / {{ $error['data']['email'] ?: '?' }}</td>
                                                     <td class="px-3 py-2 text-xs text-red-700 dark:text-red-400"><ul class="list-disc list-inside">@foreach ($error['errors'] as $err)<li>{{ $err }}</li>@endforeach</ul></td>
                                                 </tr>
                                             @endforeach
@@ -889,34 +918,41 @@
                                 </div>
                             @endif
 
-                            @if ($identityShowPreview && !empty($identityRows))
+                            @if ($emailShowPreview)
                                 <div class="space-y-6">
-                                    <div class="p-4 bg-green-50 border border-green-200 rounded-lg dark:bg-green-900/20">
-                                        <h4 class="font-medium text-green-800 dark:text-green-400 mb-3">{{ count($identityRows) }} row(s) ready to import</h4>
+                                    @if (! empty($emailPreview))
                                         <div class="max-h-60 overflow-y-auto border rounded" style="border-color: var(--skydash-row-border);">
                                             <table class="skydash-table">
-                                                <thead class="skydash-thead"><tr><th class="text-start">Row</th><th class="text-start">Type</th><th class="text-start">Identifier</th><th class="text-start">Date of Birth</th></tr></thead>
+                                                <thead class="skydash-thead"><tr><th class="text-start">Row</th><th class="text-start">Type</th><th class="text-start">Identifier</th><th class="text-start">Current</th><th class="text-start">New email</th></tr></thead>
                                                 <tbody class="skydash-tbody">
-                                                    @foreach (array_slice($identityRows, 0, 10) as $row)
+                                                    @foreach ($emailPreview as $row)
                                                         <tr>
-                                                            <td class="text-sm">{{ $row['row_number'] }}</td>
+                                                            <td class="text-sm">{{ $row['row'] }}</td>
                                                             <td class="text-sm">{{ ucfirst($row['type']) }}</td>
                                                             <td class="text-sm font-semibold">{{ $row['identifier'] }}</td>
-                                                            <td class="text-sm">{{ $row['date_of_birth'] }}</td>
+                                                            <td class="text-sm text-gray-500">{{ $row['current'] ?? '—' }}</td>
+                                                            <td class="text-sm">{{ $row['email'] }}</td>
                                                         </tr>
                                                     @endforeach
-                                                    @if (count($identityRows) > 10)<tr><td colspan="4" class="text-center text-sm text-gray-500">... and {{ count($identityRows) - 10 }} more rows</td></tr>@endif
+                                                    @if ($emailUpdateCount > count($emailPreview))
+                                                        <tr><td colspan="5" class="text-center text-sm text-gray-500">... and {{ $emailUpdateCount - count($emailPreview) }} more</td></tr>
+                                                    @endif
                                                 </tbody>
                                             </table>
                                         </div>
-                                    </div>
+                                    @endif
+
                                     <div class="flex gap-4">
-                                        <button wire:click="importIdentity" wire:loading.attr="disabled" wire:target="importIdentity" class="skydash-btn skydash-btn-primary">
-                                            <div wire:loading wire:target="importIdentity" class="inline-block size-4 animate-spin rounded-full border-2 border-current border-t-transparent"></div>
-                                            <span wire:loading.remove wire:target="importIdentity">Import {{ count($identityRows) }} Record(s)</span>
-                                            <span wire:loading wire:target="importIdentity">Importing...</span>
+                                        @if ($emailUpdateCount > 0)
+                                            <button wire:click="importEmail" wire:loading.attr="disabled" wire:target="importEmail" class="skydash-btn skydash-btn-primary">
+                                                <div wire:loading wire:target="importEmail" class="inline-block size-4 animate-spin rounded-full border-2 border-current border-t-transparent"></div>
+                                                <span wire:loading.remove wire:target="importEmail">Update {{ number_format($emailUpdateCount) }} Email(s)</span>
+                                                <span wire:loading wire:target="importEmail">Importing...</span>
+                                            </button>
+                                        @endif
+                                        <button wire:click="cancelEmail" class="skydash-btn skydash-btn-secondary">
+                                            {{ $emailUpdateCount > 0 ? 'Cancel' : 'Close' }}
                                         </button>
-                                        <button wire:click="$set('identityShowPreview', false)" class="skydash-btn skydash-btn-secondary">Cancel</button>
                                     </div>
                                 </div>
                             @endif

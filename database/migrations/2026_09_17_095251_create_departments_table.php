@@ -16,6 +16,7 @@ return new class extends Migration
             $table->integer('faculty_id');
             $table->string('code', 20)->unique();
             $table->string('name');
+            $table->integer('head_lecturer_id')->nullable()->unique('uniq_departments_head_lecturer');
             $table->timestamps();
 
             $table->unique(['faculty_id', 'name']);

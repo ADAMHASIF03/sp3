@@ -97,6 +97,19 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         opcache \
     && rm -rf /var/lib/apt/lists/*
 
+# phpredis. Not bundled with PHP, so it has to be compiled — without it,
+# SESSION_DRIVER/CACHE_STORE/QUEUE_CONNECTION=redis fail at the first request
+# with "Please make sure the PHP Redis extension is installed and enabled".
+# $PHPIZE_DEPS is the toolchain the official PHP image ships for exactly this;
+# it is purged again so the compiler does not ride along into production.
+RUN set -eux; \
+    apt-get update; \
+    apt-get install -y --no-install-recommends $PHPIZE_DEPS; \
+    pecl install redis; \
+    docker-php-ext-enable redis; \
+    apt-get purge -y --auto-remove $PHPIZE_DEPS; \
+    rm -rf /var/lib/apt/lists/* /tmp/pear
+
 # Node + npm, lifted from the official image (same Debian base, so the
 # glibc/libstdc++ they link against is already here).
 COPY --from=noderuntime /usr/local/bin/node /usr/local/bin/node

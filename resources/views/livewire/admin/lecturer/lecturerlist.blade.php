@@ -22,9 +22,15 @@
                 </p>
                 @if ($orphanCount > 0)
                     <p class="mt-1 text-xs text-amber-600 dark:text-amber-400">
-                        {{ $orphanCount }} lecturer(s) have no department — they won't appear in any department report.
+                        {{ $orphanCount }} lecturer(s) have no faculty — they won't appear in any faculty report.
                     </p>
                     @endif
+                @if ($untaggedTeachingCount > 0)
+                    <p class="mt-1 text-xs text-amber-600 dark:text-amber-400">
+                        {{ $untaggedTeachingCount }} lecturer(s) teaching this session have no department — they won't appear in any HOD report.
+                        <button type="button" wire:click="$set('taggingFilter', 'untagged_teaching')" class="font-semibold underline">Show them</button>
+                    </p>
+                @endif
                 </div>
             </div>
             <!-- End Header -->
@@ -78,11 +84,21 @@
                     @endforeach
                 </select>
                 </div>
+
+                <div class="w-full md:w-56">
+                {{-- live: filter applies immediately, like the other toolbar selects --}}
+                <select wire:model.live="taggingFilter" class="skydash-select text-sm">
+                    <option value="">All tagging status</option>
+                    <option value="tagged">Has department</option>
+                    <option value="untagged">No department</option>
+                    <option value="untagged_teaching">No department · teaching this session</option>
+                </select>
+                </div>
               </div>
 
               <!-- Right Side: Clear Filters (if any active) -->
               <div class="flex justify-end">
-                @if ($search || $sortBy || $facultyFilter || $departmentFilter)
+                @if ($search || $sortBy || $facultyFilter || $departmentFilter || $taggingFilter)
                   <button wire:click="clearFilters"
                     class="inline-flex items-center gap-x-2 rounded-lg bg-[var(--skydash-primary-600)] px-3 py-2 text-sm font-medium text-white hover:opacity-90">
                     <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -110,8 +126,12 @@
                   </th>
 
                   <th scope="col" class="px-6 py-3 text-start">
-                    Department
+                    Faculty
                 </th>
+
+                  <th scope="col" class="px-6 py-3 text-start">
+                    Department
+                  </th>
 
                   <th scope="col" class="px-6 py-3 text-start">
                     Action
@@ -144,11 +164,25 @@
             </span>
           </td>
 
-          <!-- Department -->
+          <!-- Faculty -->
         <td class="h-px w-auto whitespace-nowrap">
         <span class="text-sm text-gray-800 dark:text-neutral-200">
-            {{ $lecturer->department->name ?? '—' }}
+            {{ $lecturer->faculty->faculty_name ?? '—' }}
         </span>
+        </td>
+
+          <!-- Department -->
+        <td class="skydash-td--wrap h-px max-w-[16rem]">
+        @if ($lecturer->department)
+            <span class="text-sm text-gray-800 dark:text-neutral-200">{{ $lecturer->department->name }}</span>
+            <span class="block text-xs text-gray-500 dark:text-neutral-400">
+                {{ $lecturer->department_tagged_by === 'admin' ? 'by admin' : 'self-tagged' }}@if ($lecturer->headedDepartment) · HOD @endif
+            </span>
+        @else
+            <span class="inline-flex rounded-full bg-amber-100 px-2 py-1 text-xs font-medium text-amber-800 dark:bg-amber-800/30 dark:text-amber-400">
+                No department
+            </span>
+        @endif
         </td>
 
           <td class="size-px whitespace-nowrap">
@@ -173,36 +207,53 @@
                             Access
                         </span>
 
-                       {{-- <button type="button"
+                        @php
+                            $hasDeptAccess = (bool) $lecturer->headedDepartment;
+                            $otherHead     = ! $hasDeptAccess && $lecturer->department?->head
+                                ? $lecturer->department->head
+                                : null;
+                        @endphp
+                        <button type="button"
+                                wire:click="toggleDepartmentReports({{ $lecturer->lecturer_id }})"
+                                @if ($otherHead)
+                                    wire:confirm="{{ $lecturer->department->name }} already has an HOD ({{ $otherHead->user?->name }}). Replace them with {{ $lecturer->user?->name }}?"
+                                @endif
+                                @disabled(! $lecturer->department && ! $hasDeptAccess)
+                                role="menuitemcheckbox"
+                                aria-checked="{{ $hasDeptAccess ? 'true' : 'false' }}"
+                                class="w-full flex items-center justify-between gap-x-3 py-2 px-3 rounded-lg text-sm text-gray-800 hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-50 dark:text-neutral-300 dark:hover:bg-neutral-700 focus:outline-none">
+                            <span class="flex flex-col text-left">
+                                <span>Department Report Access</span>
+                                <span class="text-xs {{ $hasDeptAccess ? 'text-[var(--skydash-primary-600)]' : 'text-gray-400 dark:text-neutral-500' }}">
+                                    @if ($hasDeptAccess)
+                                        Enabled · HOD of {{ $lecturer->headedDepartment->name }}
+                                    @elseif (! $lecturer->department)
+                                        Set a department first
+                                    @else
+                                        Disabled
+                                    @endif
+                                </span>
+                            </span>
+                            <svg class="shrink-0 size-4 text-[var(--skydash-primary-600)] {{ $hasDeptAccess ? '' : 'invisible' }}"
+                                wire:loading.class="invisible" wire:target="toggleDepartmentReports({{ $lecturer->lecturer_id }})"
+                                fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/>
+                            </svg>
+                        </button>
+
+                        <button type="button"
                                 wire:click="toggleFacultyReports({{ $lecturer->lecturer_id }})"
                                 role="menuitemcheckbox"
                                 aria-checked="{{ $lecturer->can_view_faculty_reports ? 'true' : 'false' }}"
                                 class="w-full flex items-center justify-between gap-x-3 py-2 px-3 rounded-lg text-sm text-gray-800 hover:bg-gray-100 dark:text-neutral-300 dark:hover:bg-neutral-700 focus:outline-none">
                             <span class="flex flex-col text-left">
-                                <span class="flex items-center gap-x-2">Faculty Report Access</span>
+                                <span>Faculty Report Access</span>
                                 <span class="text-xs {{ $lecturer->can_view_faculty_reports ? 'text-[var(--skydash-primary-600)]' : 'text-gray-400 dark:text-neutral-500' }}">
                                     {{ $lecturer->can_view_faculty_reports ? 'Enabled' : 'Disabled' }}
                                 </span>
                             </span>
                             <svg class="shrink-0 size-4 text-[var(--skydash-primary-600)] {{ $lecturer->can_view_faculty_reports ? '' : 'invisible' }}"
                                 wire:loading.class="invisible" wire:target="toggleFacultyReports({{ $lecturer->lecturer_id }})"
-                                fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/>
-                            </svg>
-                        </button> --}}
-
-                        <button type="button"
-                                wire:click="toggleDepartmentReports({{ $lecturer->lecturer_id }})"
-                                role="menuitemcheckbox"
-                                aria-checked="{{ $lecturer->can_view_department_reports ? 'true' : 'false' }}"
-                                class="w-full flex items-center justify-between gap-x-3 py-2 px-3 rounded-lg text-sm text-gray-800 hover:bg-gray-100 dark:text-neutral-300 dark:hover:bg-neutral-700 focus:outline-none">
-                            <span class="flex flex-col text-left">
-                                <span>Department Report Access</span>
-                                <span class="text-xs {{ $lecturer->can_view_department_reports ? 'text-[var(--skydash-primary-600)]' : 'text-gray-400 dark:text-neutral-500' }}">
-                                    {{ $lecturer->can_view_department_reports ? 'Enabled' : 'Disabled' }}
-                                </span>
-                            </span>
-                            <svg class="shrink-0 size-4 text-[var(--skydash-primary-600)] {{ $lecturer->can_view_department_reports ? '' : 'invisible' }}"
                                 fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/>
                             </svg>
@@ -214,6 +265,14 @@
                         <span class="block py-2 px-3 text-xs font-medium uppercase text-gray-400 dark:text-neutral-500">
                             Actions
                         </span>
+
+                        <button type="button" wire:click="openSetDepartment({{ $lecturer->lecturer_id }})"
+                            class="flex w-full items-center gap-x-3 rounded-lg py-2 px-3 text-sm text-gray-800 hover:bg-gray-100 dark:text-neutral-300 dark:hover:bg-neutral-700">
+                            <svg class="shrink-0 size-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-4h6v4"/>
+                            </svg>
+                            Set department
+                        </button>
 
                         {{-- Trigger stays in the menu --}}
                         <label for="reset-lecturer-{{ $lecturer->lecturer_id }}"
@@ -260,7 +319,7 @@
           </tr>
         @empty
           <tr>
-            <td colspan="5" class="h-px w-auto whitespace-nowrap py-8 text-center">
+            <td colspan="6" class="h-px w-auto whitespace-nowrap py-8 text-center">
               <div class="text-gray-500 dark:text-neutral-400">
                 <svg class="mx-auto mb-4 h-12 w-12 text-gray-400" fill="none" stroke="currentColor"
                   viewBox="0 0 24 24">
@@ -314,4 +373,61 @@
   <!-- End Card -->
 </div>
 <!-- End Table Section -->
+  {{-- ============ SET DEPARTMENT MODAL ============ --}}
+  @if ($editing)
+    <div class="fixed inset-0 z-[80] flex items-center justify-center bg-black/50 p-4"
+      wire:key="set-dept-modal-{{ $editing->lecturer_id }}"
+      x-data x-on:keydown.escape.window="$wire.closeSetDepartment()">
+      <div class="skydash-card w-full max-w-md p-6" role="dialog" aria-modal="true" aria-labelledby="set-dept-title">
+        <h3 id="set-dept-title" class="mb-1 text-lg font-semibold text-[var(--skydash-primary-600)]">Set Department</h3>
+        <p class="mb-4 text-sm text-gray-600 dark:text-neutral-400">
+          <strong class="text-gray-800 dark:text-neutral-200">{{ $editing->user?->name ?? 'No name' }}</strong>
+          ({{ $editing->staff_number }}) · {{ $editing->faculty?->faculty_name ?? 'No faculty' }}
+        </p>
+
+        @if (blank($editing->faculty_id))
+          <p class="mb-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-900/20 dark:text-amber-300">
+            This lecturer has no faculty, so no department can be chosen.
+          </p>
+          <div class="flex justify-end">
+            <button type="button" wire:click="closeSetDepartment" class="skydash-btn skydash-btn-secondary">Close</button>
+          </div>
+        @else
+          <form wire:submit="saveDepartment" class="space-y-4">
+            <div>
+              <label for="editDepartmentId" class="mb-1 block text-sm font-medium text-gray-700 dark:text-neutral-300">Department</label>
+              {{-- Deferred binding: value is only needed on submit. --}}
+              <select id="editDepartmentId" wire:model="editDepartmentId" class="skydash-select text-sm">
+                <option value="">— No department —</option>
+                @foreach ($editDepartments as $d)
+                  <option value="{{ $d->department_id }}">{{ $d->name }} ({{ $d->code }})</option>
+                @endforeach
+              </select>
+              @error('editDepartmentId')
+                <p class="mt-1 text-xs text-red-600">{{ $message }}</p>
+              @enderror
+            </div>
+
+            @if ($editing->headedDepartment)
+              <p class="text-xs text-amber-600 dark:text-amber-400">
+                HOD of {{ $editing->headedDepartment->name }} — the department cannot be changed while appointed.
+              </p>
+            @endif
+
+            <p class="text-xs text-gray-500 dark:text-neutral-400">
+              Affects the current session's HOD reports. Closed sessions keep the department saved when they ended.
+            </p>
+
+            <div class="flex justify-end gap-3">
+              <button type="button" wire:click="closeSetDepartment" class="skydash-btn skydash-btn-secondary">Cancel</button>
+              <button type="submit" wire:loading.attr="disabled" wire:target="saveDepartment"
+                class="skydash-btn bg-[var(--skydash-primary-600)] text-white hover:opacity-90 disabled:opacity-50">
+                Save
+              </button>
+            </div>
+          </form>
+        @endif
+      </div>
+    </div>
+  @endif
 </div>

@@ -77,14 +77,21 @@
         $department = $department ?? null;
         $summary    = $summary ?? null;
 
-        $byDepartment = $rows->groupBy(fn ($r) => $r->lecturer?->department?->name ?? 'Tiada Jabatan');
+        // Department report (HOD, or admin with a department filter): one group, headed
+        // by that department. Rows are already scoped per session by the caller.
+        // Otherwise group by each lecturer's saved (closed session) or current department.
+        $byDepartment = $department
+            ? collect([$department->name => $rows])
+            : $rows->groupBy(fn ($r) => $r->department?->name ?? $r->lecturer?->department?->name ?? '');
         $bil = 0;
     @endphp
 
    <div class="jabatan">{{ $faculty->faculty_name ?? 'Fakulti' }}</div>
 
     @forelse ($byDepartment as $deptName => $deptRows)
-        <div class="dept-heading">{{ $deptName }}</div>
+        @if (filled($deptName))
+            <div class="dept-heading">{{ $deptName }}</div>
+        @endif
 
         <table>
             <thead>

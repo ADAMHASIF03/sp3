@@ -8,6 +8,7 @@ use Livewire\Attributes\Title;
 use Livewire\Component;
 use Livewire\WithPagination;
 use Illuminate\Support\Facades\DB;
+use App\Support\DepartmentTagging;
 use Masmerise\Toaster\Toaster;
 
 #[Title('Admin | Academic Session')]
@@ -57,6 +58,8 @@ class AcademicSessionList extends Component
 
     public function toggleStatus($sessionId)
     {
+        abort_unless(auth()->user()?->isAdmin(), 403);
+
         $session = AcademicSession::with('programmeType')->findOrFail($sessionId);
 
         if ($session->status === 'Y') {
@@ -69,13 +72,24 @@ class AcademicSessionList extends Component
             return;
         }
 
+        $snapshotted = 0;
+
         try {
-            DB::transaction(function () use ($session) {
-                // Deactivate the current active session for the SAME programme type,
-                // and close its evaluation window so no stale 'Y' is left behind.
-                AcademicSession::where('status', 'Y')
+            DB::transaction(function () use ($session, &$snapshotted) {
+                $closingIds = AcademicSession::where('status', 'Y')
                     ->where('programme_type_id', $session->programme_type_id)
                     ->where('academic_sessions_id', '!=', $session->academic_sessions_id)
+                    ->lockForUpdate()
+                    ->pluck('academic_sessions_id');
+
+                // Save each lecturer's department onto the sessions being replaced,
+                // BEFORE they close — from here on HOD reports for those sessions
+                // no longer move when a lecturer changes department.
+                $snapshotted = DepartmentTagging::snapshotSessions($closingIds);
+
+                // Deactivate the current active session for the SAME programme type,
+                // and close its evaluation window so no stale 'Y' is left behind.
+                AcademicSession::whereIn('academic_sessions_id', $closingIds)
                     ->update(['status' => 'N', 'evaluation_open' => 'N']);
 
                 $session->update(['status' => 'Y']);
@@ -85,6 +99,12 @@ class AcademicSessionList extends Component
             });
 
             Toaster::success('Academic session activated.');
+
+            logger()->info('Departments saved for replaced session(s)', [
+                'activated_session_id' => $session->academic_sessions_id,
+                'rows_saved'           => $snapshotted,
+                'by_user_id'           => auth()->id(),
+            ]);
             Toaster::info(
                 ($session->programmeType->name ?? 'Unknown') . ': ' .
                 $session->academic_year . ' — Semester ' . $session->term
@@ -102,6 +122,8 @@ class AcademicSessionList extends Component
 
     public function toggleEvaluation($sessionId)
     {
+        abort_unless(auth()->user()?->isAdmin(), 403);
+
         $session = AcademicSession::with('programmeType')->findOrFail($sessionId);
         $this->recentlyChangedId = $session->academic_sessions_id;
 
@@ -122,6 +144,11 @@ class AcademicSessionList extends Component
             } else {
                 Toaster::success('Evaluation closed for ' . $typeName . '.');
                 Toaster::info('Students can no longer submit. Existing submissions and reports are unaffected.');
+
+                $untagged = DepartmentTagging::untaggedTeachingCount([$session->academic_sessions_id]);
+                if ($untagged > 0) {
+                    Toaster::warning("{$untagged} lecturer(s) teaching this session still have no department. Tag them before activating the next session.");
+                }
             }
 
             logger()->info('Evaluation window changed', [
@@ -177,9 +204,20 @@ class AcademicSessionList extends Component
 
             ->paginate(10);
 
+        // Untagged lecturers per ACTIVE session — shown in the close-evaluation and
+        // activate modals (activating a new session closes the active one of that type).
+        $activeSessions   = AcademicSession::where('status', 'Y')->get(['academic_sessions_id', 'programme_type_id']);
+        $untaggedBySession = DepartmentTagging::untaggedTeachingCountBySession($activeSessions->pluck('academic_sessions_id'));
+
+        $untaggedByProgrammeType = $activeSessions
+            ->groupBy('programme_type_id')
+            ->map(fn ($group) => $group->sum(fn ($s) => $untaggedBySession[$s->academic_sessions_id] ?? 0));
+
         return view('livewire.admin.academic-session.academic-session-list', [
-            'programmeTypes' => ProgrammeType::orderBy('name')->get(),
-            'sessions'       => $sessions,
+            'programmeTypes'          => ProgrammeType::orderBy('name')->get(),
+            'sessions'                => $sessions,
+            'untaggedBySession'       => $untaggedBySession,
+            'untaggedByProgrammeType' => $untaggedByProgrammeType,
         ]);
     }
 }

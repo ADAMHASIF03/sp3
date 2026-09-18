@@ -13,6 +13,7 @@ return new class extends Migration
     {
         Schema::table('departments', function (Blueprint $table) {
             $table->foreign(['faculty_id'])->references(['faculty_id'])->on('faculty')->onUpdate('cascade')->onDelete('restrict');
+            $table->foreign(['head_lecturer_id'], 'fk_departments_head_lecturer')->references(['lecturer_id'])->on('lecturers')->onUpdate('cascade')->onDelete('set null');
         });
     }
 
@@ -23,6 +24,7 @@ return new class extends Migration
     {
         Schema::table('departments', function (Blueprint $table) {
             $table->dropForeign('departments_faculty_id_foreign');
+            $table->dropForeign('fk_departments_head_lecturer');
         });
     }
 };

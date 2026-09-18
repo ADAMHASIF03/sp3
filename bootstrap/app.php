@@ -30,6 +30,7 @@ return Application::configure(basePath: dirname(__DIR__))
         'admin'    => \App\Http\Middleware\AdminMiddleware::class,
         'lecturer' => \App\Http\Middleware\LectureMiddleware::class,
         'student'  => \App\Http\Middleware\StudentMiddleware::class,
+        'lecturer.department' => \App\Http\Middleware\EnsureLecturerHasDepartment::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {

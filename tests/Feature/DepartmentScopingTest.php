@@ -1,106 +1,85 @@
 <?php
 
-use App\Models\Faculty;
+use App\Models\AcademicSession;
 use App\Models\Department;
-use App\Models\User;
+use App\Models\Faculty;
 use App\Models\Lecturer;
+use App\Models\Teaching_Assigment;
+use App\Models\User;
+use Illuminate\Support\Facades\DB;
 
-it('shows a KJ only lecturers in their own department', function () {
-    $faculty = Faculty::create([
-        'faculty_code' => 'FEPP',
-        'faculty_name' => 'Fakulti Ekonomi',
+/*
+ * Teaching_Assigment::scopeInDepartment()
+ *   active session → lecturer's CURRENT department
+ *   closed session → department SAVED on the teaching_assignments row
+ */
+
+function scopingLecturer(int $facultyId, ?int $departmentId): Lecturer
+{
+    $user = User::create(['name' => 'L ' . uniqid(), 'email' => uniqid() . '@t.local', 'password' => 'x']);
+    $user->forceFill(['role' => 'Lecturer'])->save();
+
+    return Lecturer::create([
+        'staff_number'  => uniqid('S'),
+        'users_id'      => $user->id,
+        'faculty_id'    => $facultyId,
+        'department_id' => $departmentId,
     ]);
+}
 
-    $jpa = Department::create([
-        'faculty_id' => $faculty->faculty_id,
-        'code'       => 'JPA',
-        'name'       => 'Jabatan Perakaunan',
+function scopingSession(string $code, string $status): AcademicSession
+{
+    return AcademicSession::create([
+        'academic_year'   => '2026/2027',
+        'term'            => 1,
+        'session_code'    => $code,
+        'status'          => $status,
+        'evaluation_open' => 'N',
     ]);
+}
 
-    $jek = Department::create([
-        'faculty_id' => $faculty->faculty_id,
-        'code'       => 'JEK',
-        'name'       => 'Jabatan Ekonomi',
-    ]);
-
-    $makeLecturer = function (string $staffNo, Department $dept, bool $isHead = false) {
-        $user = User::create([
-            'name'     => "Lecturer {$staffNo}",
-            'email'    => null,
-            'role'     => 'Lecturer',
-            'password' => null,
-        ]);
-
-        return Lecturer::create([
-            'staff_number'                => $staffNo,
-            'users_id'                    => $user->id,
-            'department_id'               => $dept->department_id,
-            'can_view_department_reports' => $isHead,
-        ]);
-    };
-
-    $head    = $makeLecturer('JPA001', $jpa, isHead: true);
-    $peer    = $makeLecturer('JPA002', $jpa);
-    $outsider = $makeLecturer('JEK001', $jek);
-
-    $visible = Lecturer::visibleTo($head)->pluck('lecturer_id');
-
-    expect($visible)->toContain($head->lecturer_id)
-        ->and($visible)->toContain($peer->lecturer_id)
-        ->and($visible)->not->toContain($outsider->lecturer_id);
+beforeEach(function () {
+    $this->faculty = Faculty::create(['faculty_code' => 'FEPP', 'faculty_name' => 'Fakulti Ekonomi']);
+    $this->jpa = Department::create(['faculty_id' => $this->faculty->faculty_id, 'code' => 'JPA', 'name' => 'Jabatan Perakaunan']);
+    $this->jek = Department::create(['faculty_id' => $this->faculty->faculty_id, 'code' => 'JEK', 'name' => 'Jabatan Ekonomi']);
 });
 
+it('uses the lecturer\'s current department for the active session', function () {
+    $active = scopingSession('ACT', 'Y');
 
-it('shows nothing to a KJ with no department assigned', function () {
-    $faculty = Faculty::create([
-        'faculty_code' => 'FEPP',
-        'faculty_name' => 'Fakulti Ekonomi',
-    ]);
+    $inJpa = scopingLecturer($this->faculty->faculty_id, $this->jpa->department_id);
+    $inJek = scopingLecturer($this->faculty->faculty_id, $this->jek->department_id);
 
-    $jpa = Department::create([
-        'faculty_id' => $faculty->faculty_id,
-        'code'       => 'JPA',
-        'name'       => 'Jabatan Perakaunan',
-    ]);
+    $a = Teaching_Assigment::create(['lecturer_id' => $inJpa->lecturer_id, 'academic_sessions_id' => $active->academic_sessions_id]);
+    $b = Teaching_Assigment::create(['lecturer_id' => $inJek->lecturer_id, 'academic_sessions_id' => $active->academic_sessions_id]);
 
-    $makeLecturer = function (string $staffNo, ?Department $dept, bool $isHead = false) {
-        $user = User::create([
-            'name'     => "Lecturer {$staffNo}",
-            'email'    => null,
-            'role'     => 'Lecturer',
-            'password' => null,
-        ]);
+    $ids = Teaching_Assigment::inDepartment($this->jpa->department_id)->pluck('id');
 
-        return Lecturer::create([
-            'staff_number'                => $staffNo,
-            'users_id'                    => $user->id,
-            'department_id'               => $dept?->department_id,
-            'can_view_department_reports' => $isHead,
-        ]);
-    };
-
-    // A head who was never assigned a department
-    $orphanHead = $makeLecturer('ORPH01', null, isHead: true);
-
-    // Other lecturers, some also without a department
-    $makeLecturer('JPA002', $jpa);
-    $makeLecturer('ORPH02', null);
-
-    expect(Lecturer::visibleTo($orphanHead)->count())->toBe(0);
+    expect($ids)->toContain($a->id)->not->toContain($b->id);
 });
 
-it('shows nothing to a lecturer without report access', function () {
-    $faculty = Faculty::create(['faculty_code' => 'FEPP', 'faculty_name' => 'Fakulti Ekonomi']);
-    $jpa = Department::create(['faculty_id' => $faculty->faculty_id, 'code' => 'JPA', 'name' => 'Jabatan Perakaunan']);
+it('uses the saved department for a closed session, even after the lecturer moves', function () {
+    $closed = scopingSession('OLD', 'N');
 
-    $user = User::create(['name' => 'Plain Lecturer', 'email' => null, 'role' => 'Lecturer', 'password' => null]);
+    // Lecturer was in JPA when the session closed, has since moved to JEK.
+    $mover = scopingLecturer($this->faculty->faculty_id, $this->jek->department_id);
 
-    $plain = Lecturer::create([
-        'staff_number'                => 'PLN001',
-        'users_id'                    => $user->id,
-        'department_id'               => $jpa->department_id,
-        'can_view_department_reports' => false,
-    ]);
+    $row = Teaching_Assigment::create(['lecturer_id' => $mover->lecturer_id, 'academic_sessions_id' => $closed->academic_sessions_id]);
+    DB::table('teaching_assignments')->where('id', $row->id)->update(['department_id' => $this->jpa->department_id]);
 
-    expect(Lecturer::visibleTo($plain)->count())->toBe(0);
+    expect(Teaching_Assigment::inDepartment($this->jpa->department_id)->pluck('id'))->toContain($row->id)
+        ->and(Teaching_Assigment::inDepartment($this->jek->department_id)->pluck('id'))->not->toContain($row->id);
+});
+
+it('does not show untagged rows in any department', function () {
+    $active = scopingSession('ACT', 'Y');
+    $closed = scopingSession('OLD', 'N');
+
+    $untagged = scopingLecturer($this->faculty->faculty_id, null);
+
+    Teaching_Assigment::create(['lecturer_id' => $untagged->lecturer_id, 'academic_sessions_id' => $active->academic_sessions_id]);
+    Teaching_Assigment::create(['lecturer_id' => $untagged->lecturer_id, 'academic_sessions_id' => $closed->academic_sessions_id]);
+
+    expect(Teaching_Assigment::inDepartment($this->jpa->department_id)->count())->toBe(0)
+        ->and(Teaching_Assigment::inDepartment($this->jek->department_id)->count())->toBe(0);
 });

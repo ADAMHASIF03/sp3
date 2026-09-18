@@ -324,18 +324,37 @@
             </flux:navlist.group>
 
 
-            <!-- Department Reports -->
-            @if (auth()->user()->isFacultyReportViewer())
+            <!-- Department Reports (appointed HOD only — granted by admin) -->
+            @if (auth()->user()->isDepartmentHead())
 
                 <flux:navlist.group class="grid">
 
                     <flux:navlist.item
                         icon="clipboard-document-list"
                         :href="route('lecturer.department-reports')"
-                        :current="request()->routeIs('lecturer.department-reports*')"
+                        :current="request()->routeIs('lecturer.department-report*')"
                         wire:navigate
                     >
                         {{ 'Department Reports' }}
+                    </flux:navlist.item>
+
+                </flux:navlist.group>
+
+            @endif
+
+
+            <!-- Faculty Reports -->
+            @if (auth()->user()->isFacultyReportViewer())
+
+                <flux:navlist.group class="grid">
+
+                    <flux:navlist.item
+                        icon="clipboard-document-list"
+                        :href="route('lecturer.faculty-reports')"
+                        :current="request()->routeIs('lecturer.faculty-reports*')"
+                        wire:navigate
+                    >
+                        {{ 'Faculty Reports' }}
                     </flux:navlist.item>
 
                 </flux:navlist.group>

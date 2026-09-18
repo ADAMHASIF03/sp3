@@ -71,15 +71,17 @@ class ReportList extends Component
             ->whereColumn('evaluation.academic_sessions_id', 'teaching_assignments.academic_sessions_id');
 
         return Teaching_Assigment::query()
-            ->with(['lecturer.user', 'lecturer.department.faculty', 'course', 'academicSession'])
+            ->with(['lecturer.user', 'lecturer.faculty', 'lecturer.department', 'department', 'course', 'academicSession'])
             ->when($this->search, fn ($q) => $q->whereHas('lecturer.user',
                 fn ($sub) => $sub->where('name', 'like', "%{$this->search}%")))
-            ->when($this->facultyFilter, fn ($q) => $q->whereHas('lecturer.department',
-                fn ($sub) => $sub->where('faculty_id', $this->facultyFilter)))
-            ->when($this->departmentFilter, fn ($q) => $q->whereHas('lecturer',
-                fn ($sub) => $sub->where('department_id', $this->departmentFilter)))
+            ->when($this->facultyFilter, fn ($q) => $q->whereHas('lecturer',
+                fn ($sub) => $sub->where('faculty_id', (int) $this->facultyFilter)))
+            // Same rule as the HOD report: current department for the active session,
+            // saved department for closed sessions.
+            ->when(filter_var($this->departmentFilter, FILTER_VALIDATE_INT), fn ($q) =>
+                $q->inDepartment((int) $this->departmentFilter))
             ->when($this->academicSessionFilter, fn ($q) =>
-                $q->where('academic_sessions_id', $this->academicSessionFilter))
+                $q->where('teaching_assignments.academic_sessions_id', (int) $this->academicSessionFilter))
             ->leftJoin('lecturers', 'teaching_assignments.lecturer_id', '=', 'lecturers.lecturer_id')
             ->leftJoin('users', 'lecturers.users_id', '=', 'users.id')
             ->orderBy('users.name')

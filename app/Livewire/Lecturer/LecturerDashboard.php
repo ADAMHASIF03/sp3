@@ -2,7 +2,10 @@
 
 namespace App\Livewire\Lecturer;
 
+use App\Models\Lecturer;
 use App\Support\EvaluationScoring;
+use Illuminate\Validation\Rule;
+use Masmerise\Toaster\Toaster;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
@@ -23,6 +26,9 @@ class LecturerDashboard extends Component
     /** Below this many respondents, scores are withheld. */
     public int $minRespondents = 5;
 
+    /** "My department" card. Client-writable — validated against the lecturer's own faculty on save. */
+    public $departmentId = '';
+
     public function mount(): void
     {
         $lecturer = DB::table('lecturers')
@@ -38,6 +44,61 @@ class LecturerDashboard extends Component
         $this->lecturerId   = $lecturer->lecturer_id;
         $this->lecturerName = $lecturer->name;
         $this->sessions     = $this->activeSessions();
+        $this->departmentId = $this->lecturerModel()->department_id ?? '';
+    }
+
+    /* ---------- My department ---------- */
+
+    /** Always re-read from the logged-in user — never trust $lecturerId from the client. */
+    private function lecturerModel(): Lecturer
+    {
+        $lecturer = Auth::user()?->lecturer;
+
+        abort_unless($lecturer, 403, 'Lecturer profile not found.');
+
+        return $lecturer;
+    }
+
+    public function saveDepartment()
+    {
+        $lecturer = $this->lecturerModel();
+
+        if ($reason = $lecturer->departmentChangeBlockedReason()) {
+            Toaster::error($reason);
+            return;
+        }
+
+        $this->validate([
+            'departmentId' => [
+                'required',
+                'integer',
+                // Only departments inside the lecturer's own faculty.
+                Rule::exists('departments', 'department_id')->where('faculty_id', $lecturer->faculty_id),
+            ],
+        ], [
+            'departmentId.required' => 'Sila pilih jabatan anda.',
+            'departmentId.exists'   => 'Jabatan yang dipilih tidak sah untuk fakulti anda.',
+        ]);
+
+        if ((int) $lecturer->department_id === (int) $this->departmentId) {
+            Toaster::info('Tiada perubahan.');
+            return;
+        }
+
+        $isFirstTime = blank($lecturer->department_id);
+
+        $lecturer->department_id        = (int) $this->departmentId;
+        $lecturer->department_tagged_by = 'self';
+        $lecturer->department_tagged_at = now();
+        $lecturer->save();
+
+        logger()->info('Lecturer department tagged', [
+            'lecturer_id'   => $lecturer->lecturer_id,
+            'department_id' => $lecturer->department_id,
+            'first_time'    => $isFirstTime,
+        ]);
+
+        Toaster::success($isFirstTime ? 'Jabatan disimpan. Terima kasih!' : 'Jabatan dikemas kini.');
     }
 
     private function activeSessions(): Collection
@@ -152,6 +213,15 @@ class LecturerDashboard extends Component
 
     public function render()
     {
-        return view('livewire.lecturer.lecturer-dashboard');
+        $lecturer = $this->lecturerModel()->loadMissing(['faculty', 'department']);
+
+        return view('livewire.lecturer.lecturer-dashboard', [
+            'me'                  => $lecturer,
+            'departments'         => filled($lecturer->faculty_id)
+                ? $lecturer->selectableDepartments()->get(['department_id', 'code', 'name'])
+                : collect(),
+            'departmentBlocked'   => $lecturer->departmentChangeBlockedReason(),
+            'needsDepartment'     => filled($lecturer->faculty_id) && blank($lecturer->department_id),
+        ]);
     }
 }

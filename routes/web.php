@@ -33,6 +33,8 @@ use App\Livewire\Lecturer\FacultyReportList;
 use App\Livewire\Lecturer\LecturerHelpContact;
 use App\Livewire\Lecturer\LecturerHelpQuestion;
 use App\Livewire\Lecturer\LecturerHelpVideo;
+use App\Livewire\Lecturer\DepartmentReportList;
+use App\Livewire\Lecturer\DepartmentViewReport;
 
 //roles student
 use App\Livewire\Student\StudentDashboard;
@@ -140,14 +142,21 @@ Route::middleware(['auth','admin'])->group(function(){
     })->name('admin.help.video.stream');
 });
 
-Route::middleware(['auth','lecturer'])->group(function(){
+// lecturer.department: a lecturer with no department is sent to the dashboard to
+// choose one first (the middleware itself lets the dashboard through).
+Route::middleware(['auth','lecturer','lecturer.department'])->group(function(){
 
     Route::get('/lecturer/dashboard',LecturerDashboard::class)->name('lecturer.dashboard');
     Route::get('/lecturer/teaching-assignment',TeachingAssignment::class)->name('lecturer.teaching-assignment');
     Route::get('/lecturer/subjectscore/{course_id}/{academic_sessions_id}',SubjectScore::class)->name('lecturer.subjectscore');
-    Route::get('/lecturer/department-reports', FacultyReportList::class)
+    Route::get('/lecturer/faculty-reports', FacultyReportList::class)
+        ->name('lecturer.faculty-reports');
+    Route::get('/lecturer/faculty-report/{lecturer_id}/{course_id}/{academic_sessions_id}', FacultyViewReport::class)
+        ->name('lecturer.faculty-report.view');
+    Route::get('/lecturer/department-reports', DepartmentReportList::class)
         ->name('lecturer.department-reports');
-    Route::get('/lecturer/department-report/{lecturer_id}/{course_id}/{academic_sessions_id}', FacultyViewReport::class)
+    Route::get('/lecturer/department-report/{lecturer_id}/{course_id}/{academic_sessions_id}', DepartmentViewReport::class)
+        ->whereNumber(['lecturer_id', 'course_id', 'academic_sessions_id'])
         ->name('lecturer.department-report.view');
 
     // Help Desk

@@ -1,105 +1,161 @@
 # Docker deployment — E-Soal Selidik
 
 Production stack: nginx → PHP-FPM 8.3 (+ Chromium for Browsershot) → MariaDB 11.4 + Redis 7,
-with separate queue and scheduler containers from the same image.
+with separate queue and scheduler containers built from the same image.
+
+**What the host machine needs: Docker Engine and the Compose plugin. Nothing else.**
+No PHP, no nginx, no MariaDB, no Node, no Composer. Every one of those lives inside
+the images. A bare Ubuntu 24.04 server is a perfectly good — in fact preferable —
+target, because nothing is already holding port 80.
 
 ---
 
-## 1. What to change in your code first
+## 1. Code prerequisites — already done
 
-Two changes are required before this works. Neither affects your Herd setup.
+Two application changes were needed before this stack could work. Both are in the
+repo now; this section is kept as a record of *why*, not as a to-do.
 
-### a. `config/services.php`
+- **`config/services.php`** carries a `browsershot` block reading
+  `BROWSERSHOT_CHROME_PATH`, `BROWSERSHOT_NODE_PATH`, `BROWSERSHOT_NO_SANDBOX`
+  and `BROWSERSHOT_TIMEOUT`.
+- **`app/Support/ReportPdf.php`** centralises the Browsershot configuration, and
+  the three `exportToPdf()` methods (`SubjectScore.php`,
+  `Admin/Report/ViewReport.php`, `Lecturer/FacultyViewReport.php`) call
+  `ReportPdf::fromHtml($html)` rather than building a `Browsershot` instance.
 
-Add:
-
-```php
-'browsershot' => [
-    'chrome_path' => env('BROWSERSHOT_CHROME_PATH'),
-    'node_path'   => env('BROWSERSHOT_NODE_PATH'),
-    'no_sandbox'  => (bool) env('BROWSERSHOT_NO_SANDBOX', false),
-    'timeout'     => (int) env('BROWSERSHOT_TIMEOUT', 120),
-],
-```
-
-### b. The three `exportToPdf()` methods
-
-`app/Support/ReportPdf.php` (included) centralises the Browsershot config. In
-`SubjectScore.php`, `Admin/Report/ViewReport.php` and
-`Lecturer/FacultyViewReport.php`, replace:
-
-```php
-$pdf = Browsershot::html($html)
-    ->format('A4')
-    ->margins(10, 10, 10, 10)
-    ->portrait()
-    ->showBackground()
-    ->pdf();
-```
-
-with:
-
-```php
-$pdf = ReportPdf::fromHtml($html);
-```
-
-and swap the `use Spatie\Browsershot\Browsershot;` import for
-`use App\Support\ReportPdf;`.
-
-**Why this is not optional:** Chrome's setuid sandbox needs `CAP_SYS_ADMIN`,
-which Docker's default seccomp profile denies. Without `->noSandbox()` every
-export fails with a `Target closed` / `Failed to launch the browser process`
-error that looks nothing like a permissions problem. Browsershot also won't
-find `/usr/bin/chromium` on its own.
+Chrome's setuid sandbox needs `CAP_SYS_ADMIN`, which Docker's default seccomp
+profile denies. Without `->noSandbox()` every export fails with a `Target closed` /
+`Failed to launch the browser process` error that looks nothing like a permissions
+problem. Browsershot also will not find `/usr/bin/chromium` on its own.
 
 ---
 
-## 2. Set up the environment file
+## 2. The environment file
+
+**The `.env` is not in the image and not in git** (`.gitignore` excludes `.env`,
+`.env.docker` and `.env.production`). Compose mounts it read-only at runtime so
+secrets never get baked into a layer. This means a fresh clone on a new server has
+no `.env` at all — you create it there, by hand, once.
+
+Start from `.env.production.example` and fill in every `CHANGEME`:
 
 ```bash
-cp .env .env.backup
-# then merge the values from .env.docker.example into .env
+cp .env.production.example .env
+php artisan key:generate        # or: docker compose run --rm app php artisan key:generate
 ```
 
-The three that break things if you miss them:
+The values that break things if you miss them:
 
 | Variable | Value | Why |
 |---|---|---|
 | `DB_HOST` | `mariadb` | Compose service name, not `127.0.0.1` |
 | `REDIS_HOST` | `redis` | Same |
-| `DB_ROOT_PASSWORD` | *(new)* | Read by compose to initialise the DB volume |
+| `DB_ROOT_PASSWORD` | *(set one)* | Read by compose to initialise the DB volume. Empty → MariaDB refuses to start and the whole stack never comes up. |
+| `APP_ENV` / `APP_DEBUG` | `production` / `false` | `APP_DEBUG=true` in production leaks your env vars on any 500 |
+| `BROWSERSHOT_CHROME_PATH` | `/usr/bin/chromium` | Container path, not your Herd path |
+
+Redis is the default for sessions, cache and queue. The `redis` PHP extension is
+compiled into the image (`pecl install redis` in `docker/Dockerfile`) — it is not
+bundled with PHP, and without it every request dies with *"Please make sure the PHP
+Redis extension is installed and enabled"*. If you ever strip that build step, you
+must either add `predis/predis` via Composer and set `REDIS_CLIENT=predis`, or move
+the three drivers back to `database`.
 
 ---
 
-## 3. Build and start
+## 3. Testing locally on Docker Desktop (Windows)
+
+`.env.docker` is the local test env — `APP_ENV=local`, throwaway passwords, service
+hostnames already correct. It keeps your Herd `.env` untouched.
+
+```powershell
+docker compose --env-file .env.docker build      # 5-15 min first time
+docker compose --env-file .env.docker up -d
+docker compose --env-file .env.docker logs -f app
+```
+
+`--env-file` is a **compose-level flag — it goes before the subcommand**. Omit it and
+compose reads `.env` (your Herd config: `DB_HOST=127.0.0.1`, no `DB_ROOT_PASSWORD`)
+and MariaDB will refuse to initialise.
+
+Verify in this order — each step catches a different class of failure:
+
+```powershell
+docker compose --env-file .env.docker ps                      # all services healthy
+docker compose --env-file .env.docker exec app php -m | Select-String redis
+curl.exe -I http://127.0.0.1:8080/up                          # expect 200
+
+# Redis actually reachable, not merely present as an extension
+docker compose --env-file .env.docker exec app php artisan tinker --execute `
+  "Cache::put('t','ok',60); echo Cache::get('t');"
+
+# The real test — Browsershot/Chromium
+docker compose --env-file .env.docker exec app php artisan tinker --execute `
+  "echo strlen(App\Support\ReportPdf::fromHtml('<h1>ok</h1>'));"
+```
+
+A byte count from the last one means PDF export works. Then open
+`http://localhost:8080` and log in — session handling through Redis is the thing
+curl will not exercise.
+
+Teardown: `docker compose --env-file .env.docker down -v`. The `-v` wipes the DB
+volume, which is what you want between clean local runs and never what you want on
+the server.
+
+**Two Windows-only artifacts.** MariaDB logs a warning that it is ignoring
+`my.cnf` as world-writable — a Docker Desktop bind-mount quirk, so your local run
+uses MariaDB defaults rather than the tuning in `docker/mariadb/my.cnf`. This does
+not happen on Linux. Line endings are already handled by `* text=auto eol=lf` in
+`.gitattributes`, so `entrypoint.sh` will not hit the CRLF `exec format error`.
+
+### What a green local run does and does not prove
+
+It proves the image is correct and the application boots, connects, renders PDFs
+and serves requests. That is most of the deployment risk.
+
+It does not prove: your production `.env` is right (it is a different file, never
+executed locally); capacity under a 200–300 user burst; that migrations survive
+contact with populated tables; or anything outside the containers — TLS, firewall,
+DNS, backups. Architecture matters too: an x86-64 image will not run on an ARM
+server.
+
+---
+
+## 4. Deploying to a bare server
+
+On a fresh Ubuntu 24.04 box with nothing installed:
 
 ```bash
-docker compose build
+# Docker Engine + Compose plugin (official convenience script)
+curl -fsSL https://get.docker.com | sudo sh
+sudo usermod -aG docker $USER && newgrp docker
+
+sudo apt-get install -y git
+git clone <repo> /srv/lecturer-evaluation-app
+cd /srv/lecturer-evaluation-app
+
+cp .env.production.example .env
+nano .env                       # fill in every CHANGEME
+mkdir -p backups
+
+docker compose build            # pulls base images, runs composer + npm
 docker compose up -d
 docker compose logs -f app
 ```
 
-First boot runs migrations (`RUN_MIGRATIONS=true`). The app listens on
-`127.0.0.1:8080` — deliberately not public. See TLS below.
+Then run the same verification checklist from section 3, dropping `--env-file`
+(production reads `.env`) and swapping PowerShell syntax for bash.
 
-Verify:
+**`docker compose build` needs outbound internet** — it pulls base images from
+Docker Hub and downloads Composer and npm packages. If BTM's on-prem server has no
+egress or sits behind a proxy, building there will fail. The fix is to build in CI
+(GitHub Actions), push tagged images to a registry, and have the server only
+`docker compose pull && docker compose up -d`. That is the better pattern regardless,
+because it makes rollback a re-tag rather than a rebuild.
 
-```bash
-curl -I http://127.0.0.1:8080/up          # Laravel health route → 200
-docker compose exec app php -v            # 8.3, opcache enabled
-docker compose exec app chromium --version
-docker compose exec app php artisan tinker --execute \
-  "file_put_contents('/tmp/t.pdf', App\Support\ReportPdf::fromHtml('<h1>ok</h1>')); echo filesize('/tmp/t.pdf');"
-```
-
-That last one is the real test. If it prints a byte count, Browsershot works.
-
----
-
-## 4. TLS
-
-The `web` container speaks plain HTTP on loopback only. Put a terminator in
-front — Caddy is the least work:
+**Port 80 and TLS.** The `web` container binds `127.0.0.1:8080` deliberately — it is
+not reachable from outside the box. Put a terminator in front. Caddy is the least
+work:
 
 ```
 your-domain.edu.my {
@@ -108,8 +164,8 @@ your-domain.edu.my {
 ```
 
 Then in `bootstrap/app.php`, tell Laravel to trust it — otherwise
-`URL::forceScheme('https')` in your `AppServiceProvider` fights with a
-request Laravel still thinks is HTTP, and you get redirect loops:
+`URL::forceScheme('https')` in your `AppServiceProvider` fights a request Laravel
+still believes is HTTP, and you get redirect loops:
 
 ```php
 ->withMiddleware(function (Middleware $middleware) {
@@ -117,8 +173,8 @@ request Laravel still thinks is HTTP, and you get redirect loops:
 })
 ```
 
-`at: '*'` is safe **only** because nothing but your terminator can reach port
-8080. If you ever expose `web` directly, narrow it to the proxy's IP.
+`at: '*'` is safe **only** because nothing but your terminator can reach port 8080.
+If you ever expose `web` directly, narrow it to the proxy's IP.
 
 ---
 
@@ -130,12 +186,9 @@ docker compose build
 docker compose up -d          # recreates changed containers, keeps volumes
 ```
 
-Rollback is re-tagging the previous image and running `up -d` again — the
-reason to build images in CI and tag them by commit SHA rather than `latest`.
-
 Note `opcache.validate_timestamps=0`: compiled bytecode is cached until the
-container restarts. Editing a file inside a running container does nothing.
-That's intentional for immutable deploys, and confusing exactly once.
+container restarts. Editing a file inside a running container does nothing. That is
+intentional for immutable deploys, and confusing exactly once.
 
 ---
 
@@ -143,7 +196,7 @@ That's intentional for immutable deploys, and confusing exactly once.
 
 Volumes are not backups. Two layers:
 
-**Droplet snapshots** — DigitalOcean control panel, weekly. ~$1.20/month.
+**Snapshots** — weekly, from the hosting control panel.
 
 **Nightly dump** — the `mariadb` service mounts `./backups`:
 
@@ -156,9 +209,8 @@ Volumes are not backups. Two layers:
   find backups -name 'db-*.sql.gz' -mtime +14 -delete
 ```
 
-Then push `backups/` to Spaces or S3 with `s3cmd`/`rclone`. A backup on the
-same droplet as the database protects you from a bad migration, not from
-losing the droplet.
+Then push `backups/` to object storage with `rclone`. A backup on the same box as
+the database protects you from a bad migration, not from losing the box.
 
 **Restore drill — do this once, before go-live, not during an incident:**
 
@@ -169,9 +221,9 @@ gunzip < backups/db-2026-08-27.sql.gz | \
 
 ---
 
-## 7. Sizing notes
+## 7. Sizing
 
-Tuned for **2 vCPU / 4 GB** ($18/mo). Memory budget:
+The committed configs are tuned for **2 vCPU / 4 GB**:
 
 | | |
 |---|---|
@@ -180,24 +232,28 @@ Tuned for **2 vCPU / 4 GB** ($18/mo). Memory budget:
 | Redis + nginx + OS | ~0.6 GB |
 | **Total** | **~3.2 GB of 4 GB** |
 
-**For 4 vCPU / 8 GB:** `pm.max_children = 40` in `docker/php/www.conf`,
-`innodb_buffer_pool_size = 2G` and `max_connections = 150` in
-`docker/mariadb/my.cnf`. Rebuild.
+**For the 4 vCPU / 8 GB target, three edits then rebuild:**
 
-Since DigitalOcean moved to per-second billing in January 2026 and CPU/RAM
-resizes are reversible (disk resizes are not), you can run 2/4 year-round and
-resize to 4/8 for evaluation windows. About a minute of downtime each way.
+| File | Setting | From | To |
+|---|---|---|---|
+| `docker/php/www.conf` | `pm.max_children` | 20 | 40 |
+| `docker/mariadb/my.cnf` | `innodb_buffer_pool_size` | 1G | 2G |
+| `docker/mariadb/my.cnf` | `max_connections` | 100 | 150 |
 
-**The one thing that will bite you** is not web traffic — it's Browsershot.
+`max_connections` must stay comfortably above `pm.max_children` plus the queue and
+scheduler containers plus your own sessions.
+
+**The thing that will actually bite you** is not web traffic — it is Browsershot.
 Each PDF spawns a Chromium at 150–300 MB. The `queue` service runs exactly one
-worker for that reason; scaling it to 4 on a 4 GB box invites the OOM killer,
-which usually takes MariaDB with it because it's the largest process. If
-exports back up, add RAM before adding workers.
+worker for that reason; scaling it to 4 on a small box invites the OOM killer, which
+usually takes MariaDB with it because it is the largest process. If exports back up,
+add RAM before adding workers.
 
 ---
 
-## 8. Once this works
+## 8. Housekeeping
 
-Delete the old root `Dockerfile`. It has no `.dockerignore` (so it bakes your
-`.env` into a layer), no OPcache, no Chromium — the PDF export cannot work in
-it — and uses mod_php rather than PHP-FPM.
+Delete the old root `Dockerfile` (`php:8.2-apache`). It predates this setup, is
+excluded by `.dockerignore` and referenced by nothing — but it has no OPcache, no
+Chromium (so PDF export cannot work in it), and uses mod_php rather than PHP-FPM.
+Leaving it there is an invitation to build the wrong image.

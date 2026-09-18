@@ -47,6 +47,43 @@
         </div>
     </div>
 
+    {{-- ============ DEPARTMENT TAGGING ============ --}}
+    @if ($tagging['untagged_teaching'] > 0 || $tagging['departments_no_hod'] > 0)
+        <div class="mb-8 flex flex-wrap items-center gap-4 rounded-xl border border-warning/30 bg-warning-tint px-[18px] py-4">
+            <span class="flex size-9 shrink-0 items-center justify-center rounded-full bg-warning text-white">
+                <svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-4h6v4"/>
+                </svg>
+            </span>
+            <div class="flex-1">
+                <p class="text-[15px] font-semibold text-ink">Department reports are incomplete</p>
+                <p class="text-[13.5px] text-muted">
+                    @if ($tagging['untagged_teaching'] > 0)
+                        {{ $tagging['untagged_teaching'] }} lecturer(s) teaching this session have no department.
+                    @endif
+                    @if ($tagging['departments_no_hod'] > 0)
+                        {{ $tagging['departments_no_hod'] }} department(s) have no HOD.
+                    @endif
+                    Tag lecturers before activating the next session — departments are saved at that point.
+                </p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+                @if ($tagging['untagged_teaching'] > 0)
+                    <a href="{{ route('admin.lecturer.list', ['tagging' => 'untagged_teaching']) }}" wire:navigate
+                       class="rounded-lg bg-brand-800 px-4 py-2 text-[13.5px] font-semibold text-white transition hover:bg-brand-900">
+                        Review lecturers
+                    </a>
+                @endif
+                @if ($tagging['departments_no_hod'] > 0)
+                    <a href="{{ route('admin.department.list') }}" wire:navigate
+                       class="rounded-lg border border-line bg-white px-4 py-2 text-[13.5px] font-semibold text-ink transition hover:bg-canvas">
+                        Appoint HODs
+                    </a>
+                @endif
+            </div>
+        </div>
+    @endif
+
     {{-- ============ SESSIONS ============ --}}
     @if ($sessions->isEmpty())
         <div class="mb-8 flex flex-wrap items-center gap-4 rounded-xl border border-warning/30 bg-warning-tint px-[18px] py-4">

@@ -14,6 +14,9 @@ use Illuminate\Database\QueryException;
 use Livewire\Attributes\Title;
 use App\Models\Faculty;
 use App\Models\Department;
+use App\Support\DepartmentTagging;
+use Illuminate\Validation\Rule;
+use Livewire\Attributes\Url;
 #[Title('Admin | Lecturer ')]
 
 class LecturerList extends Component
@@ -27,6 +30,14 @@ class LecturerList extends Component
     public $deletionWarnings = [];
     public $facultyFilter = '';
     public $departmentFilter = '';
+
+    /** '' | tagged | untagged | untagged_teaching — whitelisted in render(). In the URL so the dashboard can link here. */
+    #[Url(as: 'tagging')]
+    public $taggingFilter = '';
+
+    /** Set-department modal. Both client-writable — re-validated in saveDepartment(). */
+    public $editingLecturerId = null;
+    public $editDepartmentId = '';
 
 
     // reset filter for choosing sort
@@ -56,9 +67,86 @@ class LecturerList extends Component
         $this->resetPage();
     }
 
+    public function updatingTaggingFilter()
+    {
+        $this->resetPage();
+    }
+
+    /* ---------- Department tagging (admin) ---------- */
+
+    public function openSetDepartment($lecturerId)
+    {
+        abort_unless(auth()->user()->isAdmin(), 403);
+
+        $lecturer = Lecturer::findOrFail((int) $lecturerId);
+
+        $this->resetValidation();
+        $this->editingLecturerId = $lecturer->lecturer_id;
+        $this->editDepartmentId  = $lecturer->department_id ?? '';
+    }
+
+    public function closeSetDepartment()
+    {
+        $this->reset(['editingLecturerId', 'editDepartmentId']);
+        $this->resetValidation();
+    }
+
+    public function saveDepartment()
+    {
+        abort_unless(auth()->user()->isAdmin(), 403);
+
+        $lecturer = Lecturer::with(['user', 'headedDepartment'])->findOrFail((int) $this->editingLecturerId);
+
+        if (blank($lecturer->faculty_id)) {
+            $this->addError('editDepartmentId', 'This lecturer has no faculty. Set the faculty first.');
+            return;
+        }
+
+        $this->validate([
+            'editDepartmentId' => [
+                'nullable',
+                'integer',
+                // Only departments in the lecturer's own faculty.
+                Rule::exists('departments', 'department_id')->where('faculty_id', $lecturer->faculty_id),
+            ],
+        ], [
+            'editDepartmentId.exists' => 'That department is not in this lecturer\'s faculty.',
+        ]);
+
+        $newDepartmentId = filled($this->editDepartmentId) ? (int) $this->editDepartmentId : null;
+
+        // An HOD must stay in the department they head.
+        if ($lecturer->headedDepartment && $newDepartmentId !== (int) $lecturer->headedDepartment->department_id) {
+            $this->addError('editDepartmentId', "This lecturer is HOD of {$lecturer->headedDepartment->name}. Remove the HOD appointment first (Department page).");
+            return;
+        }
+
+        if ($newDepartmentId === $lecturer->department_id) {
+            $this->closeSetDepartment();
+            return;
+        }
+
+        $lecturer->department_id        = $newDepartmentId;
+        $lecturer->department_tagged_by = $newDepartmentId ? 'admin' : null;
+        $lecturer->department_tagged_at = $newDepartmentId ? now() : null;
+        $lecturer->save();
+
+        logger()->info('Lecturer department set by admin', [
+            'lecturer_id'   => $lecturer->lecturer_id,
+            'department_id' => $newDepartmentId,
+            'by_user_id'    => auth()->id(),
+        ]);
+
+        Toaster::success($newDepartmentId
+            ? "Department updated for {$lecturer->user?->name}."
+            : "Department cleared for {$lecturer->user?->name}. They will be asked to choose one at next login.");
+
+        $this->closeSetDepartment();
+    }
+
     public function clearFilters()
     {
-        $this->reset(['search', 'sortBy', 'facultyFilter', 'departmentFilter']);
+        $this->reset(['search', 'sortBy', 'facultyFilter', 'departmentFilter', 'taggingFilter']);
         $this->resetPage();
     }
 
@@ -203,24 +291,80 @@ class LecturerList extends Component
         Toaster::success("Password reset for {$user->name}. They'll set a new one on their next login.");
     }
 
-        public function toggleDepartmentReports($lecturerId)
+    /**
+     * Department report access = being the appointed HOD of the lecturer's own department
+     * (departments.head_lecturer_id). Same record the Department page edits, so the two
+     * screens can never disagree.
+     *
+     * ON  → lecturer becomes HOD of their department (replaces any existing HOD).
+     * OFF → department's HOD is cleared.
+     */
+    public function toggleDepartmentReports($lecturerId)
     {
         abort_unless(auth()->user()->isAdmin(), 403);
 
-        $lecturer = Lecturer::with('user', 'department')->findOrFail($lecturerId);
+        $lecturer = Lecturer::with(['user', 'department.head.user', 'headedDepartment'])->findOrFail((int) $lecturerId);
+        $name     = $lecturer->user?->name ?? 'Lecturer';
 
-        if (blank($lecturer->department_id)) {
-            Toaster::error("{$lecturer->user?->name} has no department assigned.");
+        // OFF — they currently head a department.
+        if ($lecturer->headedDepartment) {
+            $department = $lecturer->headedDepartment;
+            $department->head_lecturer_id = null;
+            $department->save();
+
+            logger()->info('Department report access removed', [
+                'lecturer_id' => $lecturer->lecturer_id, 'department_id' => $department->department_id, 'by_user_id' => auth()->id(),
+            ]);
+
+            Toaster::success("Department report access removed for {$name}.");
             return;
         }
 
-        $lecturer->can_view_department_reports = ! $lecturer->can_view_department_reports;
+        // ON — needs a department to report on.
+        $department = $lecturer->department;
+
+        if (! $department) {
+            Toaster::error("{$name} has no department. Set their department first.");
+            return;
+        }
+
+        $previous = $department->head;
+
+        $department->head_lecturer_id = $lecturer->lecturer_id; // not fillable — set explicitly
+        $department->save();
+
+        logger()->info('Department report access granted', [
+            'lecturer_id'          => $lecturer->lecturer_id,
+            'department_id'        => $department->department_id,
+            'replaced_lecturer_id' => $previous?->lecturer_id,
+            'by_user_id'           => auth()->id(),
+        ]);
+
+        Toaster::success("{$name} can now view reports for {$department->name}.");
+
+        if ($previous) {
+            Toaster::info("{$previous->user?->name} no longer has access (one HOD per department).");
+        }
+    }
+
+    public function toggleFacultyReports($lecturerId)
+    {
+        abort_unless(auth()->user()->isAdmin(), 403);
+
+        $lecturer = Lecturer::with('user', 'faculty')->findOrFail($lecturerId);
+
+        if (blank($lecturer->faculty_id)) {
+            Toaster::error("{$lecturer->user?->name} has no faculty assigned.");
+            return;
+        }
+
+        $lecturer->can_view_faculty_reports = ! $lecturer->can_view_faculty_reports;
         $lecturer->save();
 
         Toaster::success(
-            $lecturer->can_view_department_reports
-                ? "{$lecturer->user?->name} can now view reports for {$lecturer->department->name}."
-                : "Department report access removed for {$lecturer->user?->name}."
+            $lecturer->can_view_faculty_reports
+                ? "{$lecturer->user?->name} can now view reports for {$lecturer->faculty->faculty_name}."
+                : "Faculty report access removed for {$lecturer->user?->name}."
         );
     }
 
@@ -229,8 +373,12 @@ class LecturerList extends Component
         $activeSessions = AcademicSession::current()->get();
         $activeSessionIds = $activeSessions->pluck('academic_sessions_id');
 
+        $tagging = in_array($this->taggingFilter, ['tagged', 'untagged', 'untagged_teaching'], true)
+            ? $this->taggingFilter
+            : '';
+
         $lecturers = Lecturer::query()
-            ->with(["user", "department.faculty"])
+            ->with(["user", "faculty", "department.head.user", "headedDepartment"])
 
             ->when($this->search, function ($query) {
                 $query->where(function ($q) {
@@ -252,11 +400,17 @@ class LecturerList extends Component
                     ->orderBy('users.name', 'desc')
                     ->select('lecturers.*');
             })
-            ->when($this->facultyFilter, fn ($q) => $q->whereHas('department',
-                fn ($sub) => $sub->where('faculty_id', $this->facultyFilter)))
+            ->when($this->facultyFilter, fn ($q) =>
+                $q->where('faculty_id', $this->facultyFilter))
 
             ->when($this->departmentFilter, fn ($q) =>
                 $q->where('department_id', $this->departmentFilter))
+
+            ->when($tagging === 'tagged',   fn ($q) => $q->whereNotNull('lecturers.department_id'))
+            ->when($tagging === 'untagged', fn ($q) => $q->whereNull('lecturers.department_id'))
+            ->when($tagging === 'untagged_teaching', fn ($q) => $q
+                ->whereNull('lecturers.department_id')
+                ->whereHas('teachingAssignments', fn ($t) => $t->whereIn('academic_sessions_id', $activeSessionIds)))
 
             ->when($this->sortBy === 'staff_asc', fn ($q) => $q->orderBy('staff_number', 'asc'))
             ->when($this->sortBy === 'staff_desc', fn ($q) => $q->orderBy('staff_number', 'desc'))
@@ -276,7 +430,14 @@ class LecturerList extends Component
             "departments"    => $this->facultyFilter
                 ? Department::where('faculty_id', $this->facultyFilter)->orderBy('name')->get()
                 : collect(),
-            "orphanCount" => Lecturer::whereNull('department_id')->count(),
+            "orphanCount" => Lecturer::whereNull('faculty_id')->count(),
+            "untaggedTeachingCount" => DepartmentTagging::untaggedTeachingCount($activeSessionIds),
+            "editing" => $this->editingLecturerId
+                ? Lecturer::with(['user', 'faculty', 'department', 'headedDepartment'])->find((int) $this->editingLecturerId)
+                : null,
+            "editDepartments" => $this->editingLecturerId
+                ? Department::where('faculty_id', Lecturer::whereKey((int) $this->editingLecturerId)->value('faculty_id'))->orderBy('name')->get()
+                : collect(),
         ]);
     }
 }

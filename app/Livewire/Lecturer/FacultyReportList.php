@@ -27,15 +27,17 @@ class FacultyReportList extends Component
     public $perPage = 10;
 
 
-    // The dean's faculty — set once in mount(), never from user input.
+    // The viewer's faculty — set once in mount(), never from user input.
     public $facultyId;
 
     public function mount()
     {
         $viewer = auth()->user()->lecturer;
 
-        abort_unless($viewer?->can_view_department_reports, 403);
-        abort_if(blank($viewer->department_id), 403, 'No department assigned.');
+        abort_unless($viewer?->can_view_faculty_reports, 403);
+        abort_if(blank($viewer->faculty_id), 403, 'No faculty assigned.');
+
+        $this->facultyId = (int) $viewer->faculty_id;
 
         $this->academicSessionFilter = '';
     }
@@ -64,7 +66,7 @@ class FacultyReportList extends Component
     $viewer = auth()->user()->lecturer;
 
     return Teaching_Assigment::query()
-        ->with(['lecturer.user', 'lecturer.department.faculty', 'course', 'academicSession'])
+        ->with(['lecturer.user', 'lecturer.faculty', 'course', 'academicSession'])
         ->whereHas('lecturer', fn ($sub) => $sub->visibleTo($viewer))
         ->when($this->search, fn ($q) => $q->whereHas('lecturer.user',
             fn ($sub) => $sub->where('name', 'like', "%{$this->search}%")))
@@ -129,22 +131,16 @@ class FacultyReportList extends Component
             return;
         }
 
-        $faculty = DB::table('faculty')->where('faculty_id', $viewer->department?->faculty_id)->first();
-
+        $faculty = DB::table('faculty')->where('faculty_id', $viewer->faculty_id)->first();
 
         $session = DB::table('academic_sessions')
             ->where('academic_sessions_id', $this->academicSessionFilter)
             ->first();
 
-        $department = DB::table('departments')
-        ->where('department_id', $viewer->department_id)
-        ->first();
-
         $html = view('pdf.faculty-report-list', [
             'rows'        => $rows,
             'summary'     => $this->summaryFrom($rows),
             'faculty'     => $faculty,
-            'department'  => $department,
             'session'     => $session,
             'generatedAt' => now(),
         ])->render();
@@ -153,16 +149,16 @@ class FacultyReportList extends Component
             $pdf = ReportPdf::listFromHtml($html);
         } catch (\Throwable $e) {
             Log::error('Faculty report PDF failed', [
-                'error' => $e->getMessage(),
-                'class' => get_class($e),
-                'department' => $viewer->department_id,
+                'error'   => $e->getMessage(),
+                'class'   => get_class($e),
+                'faculty' => $viewer->faculty_id,
             ]);
             Toaster::error('Could not generate the report. Please try again.');
             return;
         }
 
-        $filename = 'LaporanJabatan_'
-            . str($department->code ?? 'jabatan')->slug('_') . '_'
+        $filename = 'LaporanFakulti_'
+            . str($faculty->faculty_code ?? 'fakulti')->slug('_') . '_'
             . str($session->session_code ?? '')->slug('_') . '_'
             . now()->format('d-m-Y') . '.pdf';
 
@@ -171,7 +167,7 @@ class FacultyReportList extends Component
         ]);
     }
 
-    protected function departmentSummary(): array
+    protected function facultySummary(): array
     {
         $rows = $this->buildReportQuery()->get();   // all rows, not paginated
 

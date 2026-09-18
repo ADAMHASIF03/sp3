@@ -16,6 +16,7 @@ return new class extends Migration
             $table->integer('lecturer_id')->nullable()->index('fk__lecturers_teaching_assignment');
             $table->integer('course_id')->nullable()->index('fk__subject_teaching_assignment');
             $table->integer('academic_sessions_id')->nullable()->index('fk__semester_teaching_assignment');
+            $table->unsignedBigInteger('department_id')->nullable()->index('idx_teaching_assignments_department');
             $table->timestamp('assigned_at')->nullable();
 
             $table->unique(['lecturer_id', 'course_id', 'academic_sessions_id'], 'unique_key_teaching_assigment');

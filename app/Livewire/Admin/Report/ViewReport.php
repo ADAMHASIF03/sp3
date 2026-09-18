@@ -48,8 +48,9 @@ class ViewReport extends Component
 
         $lecturer = DB::table('lecturers')
             ->join('users', 'lecturers.users_id', '=', 'users.id')
-            ->leftJoin('departments', 'lecturers.department_id', '=', 'departments.department_id')
-            ->leftJoin('faculty', 'departments.faculty_id', '=', 'faculty.faculty_id')
+            // Faculty comes from the lecturer directly — joining through departments
+            // lost the faculty name for every untagged lecturer.
+            ->leftJoin('faculty', 'lecturers.faculty_id', '=', 'faculty.faculty_id')
             ->where('lecturers.lecturer_id', $this->lecturer_id)
             ->select('users.name as lecturer_name', 'lecturers.staff_number', 'faculty.faculty_name')
             ->first();

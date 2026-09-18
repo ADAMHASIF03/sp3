@@ -35,29 +35,29 @@ class FacultyViewReport extends Component
         $this->loadData();
     }
 
-    private function ensureAuthorized(): void
+    protected function ensureAuthorized(): void
     {
         $viewer = auth()->user()?->lecturer;
 
-        // GATE 1: must be a flagged report viewer with a department of their own.
+        // GATE 1: must be a flagged report viewer with a faculty of their own.
         abort_unless(
             auth()->user()?->isFacultyReportViewer(),
             403,
             'You do not have access to these reports. Please contact your administrator.'
         );
-        abort_if(blank($viewer->department_id), 403, 'Your lecturer profile has no department assigned.');
+        abort_if(blank($viewer->faculty_id), 403, 'Your lecturer profile has no faculty assigned.');
 
-        // GATE 2: the TARGET lecturer must be in the viewer's own department.
-        // Scoped to department to match FacultyReportList::scopeVisibleTo — a viewer
-        // must never be able to open a report their own listing would not show them.
-        $targetDepartmentId = DB::table('lecturers')
+        // GATE 2: the TARGET lecturer must be in the viewer's own faculty.
+        // Scoped to faculty to match Lecturer::scopeVisibleTo — a viewer must never
+        // be able to open a report their own listing would not show them.
+        $targetFacultyId = DB::table('lecturers')
             ->where('lecturer_id', $this->lecturer_id)
-            ->value('department_id');
+            ->value('faculty_id');
 
         abort_if(
-            blank($targetDepartmentId) || (int) $targetDepartmentId !== (int) $viewer->department_id,
+            blank($targetFacultyId) || (int) $targetFacultyId !== (int) $viewer->faculty_id,
             403,
-            'This lecturer is not in your department.'
+            'This lecturer is not in your faculty.'
         );
 
         // GATE 3: the report must actually exist for this lecturer/course/session.
@@ -160,7 +160,7 @@ class FacultyViewReport extends Component
     }
 
 
-    private function buildReportData(): array
+    protected function buildReportData(): array
     {
         $sectionRows = [];
         $chartBars   = [];

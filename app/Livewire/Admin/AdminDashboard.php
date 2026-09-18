@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Title;
 use Livewire\Component;
+use App\Support\DepartmentTagging;
 
 #[Title('Admin | Dashboard')]
 class AdminDashboard extends Component
@@ -21,6 +22,7 @@ class AdminDashboard extends Component
     public Collection $sessions;
     public array $activation = [];
     public array $inventory = [];
+    public array $tagging = [];
 
     public function mount(): void
     {
@@ -29,6 +31,18 @@ class AdminDashboard extends Component
         $this->sessions   = $this->activeSessions();
         $this->activation = $this->activationStats();
         $this->inventory  = $this->inventoryCounts();
+        $this->tagging    = $this->taggingStats();
+    }
+
+    /** Department tagging health — drives the "untagged lecturers" card. */
+    private function taggingStats(): array
+    {
+        $activeIds = $this->sessions->pluck('academic_sessions_id');
+
+        return [
+            'untagged_teaching' => DepartmentTagging::untaggedTeachingCount($activeIds),
+            'departments_no_hod' => DB::table('departments')->whereNull('head_lecturer_id')->count(),
+        ];
     }
 
     private function activeSessions(): Collection
@@ -117,7 +131,9 @@ class AdminDashboard extends Component
 
     private function facultyResponseRates(array $ids): Collection
     {
-        $key = 'dashboard.faculty_rates.' . implode('-', $ids);
+        // v2: faculty now resolved via lecturers.faculty_id (was via departments,
+        // which silently dropped every lecturer without a department).
+        $key = 'dashboard.faculty_rates.v2.' . implode('-', $ids);
 
         $rows = Cache::remember($key, now()->addMinutes(10), function () use ($ids) {
             $in = implode(',', array_fill(0, count($ids), '?'));
@@ -132,8 +148,7 @@ class AdminDashboard extends Component
             FROM student_lecturer_assignments sla
             JOIN courses     c ON c.course_id     = sla.course_id
             JOIN lecturers   l ON l.lecturer_id   = sla.lecturer_id
-            JOIN departments d ON d.department_id = l.department_id
-            JOIN faculty     f ON f.faculty_id    = d.faculty_id
+            JOIN faculty     f ON f.faculty_id    = l.faculty_id
             LEFT JOIN (
                 SELECT DISTINCT student_id, course_id, lecturer_id, academic_sessions_id
                 FROM evaluation

@@ -107,6 +107,8 @@
                     @php
                     $typeName = $session->programmeType->name ?? null;
                     $key = strtolower($typeName ?? '');
+                    $untaggedHere    = $untaggedBySession[$session->academic_sessions_id] ?? 0;
+                    $untaggedClosing = $untaggedByProgrammeType[$session->programme_type_id] ?? 0;
                     $colour = match (true) {
                         str_contains($key, 'asasi')   => 'bg-teal-100 text-teal-800 dark:bg-teal-800/30 dark:text-teal-400',
                         str_contains($key, 'diploma') => 'bg-blue-100 text-blue-800 dark:bg-blue-800/30 dark:text-blue-400',
@@ -215,6 +217,7 @@
                                 &ndash;
                                 {{ $session->end_date ? \Carbon\Carbon::parse($session->end_date)->format('M d, Y') : '—' }}
                             </p>
+                            @include('livewire.admin.academic-session.partials.untagged-warning', ['count' => $untaggedClosing, 'closing' => true])
                             <div class="flex gap-3">
                                 <label for="activate-{{ $session->academic_sessions_id }}"
                                 class="skydash-btn skydash-btn-secondary flex-1 cursor-pointer text-center">
@@ -267,6 +270,7 @@
                                 Submissions already recorded are kept, and lecturer reports stay available.<br>
                                 You can reopen the window at any time.
                             </p>
+                            @include('livewire.admin.academic-session.partials.untagged-warning', ['count' => $untaggedHere, 'closing' => false])
                             <div class="flex gap-3">
                                 <label for="close-eval-{{ $session->academic_sessions_id }}"
                                 class="skydash-btn skydash-btn-secondary flex-1 cursor-pointer text-center">
@@ -319,6 +323,8 @@
                 @php
                 $typeName = $session->programmeType->name ?? null;
                 $key = strtolower($typeName ?? '');
+                $untaggedHere    = $untaggedBySession[$session->academic_sessions_id] ?? 0;
+                $untaggedClosing = $untaggedByProgrammeType[$session->programme_type_id] ?? 0;
                 $colour = match (true) {
                     str_contains($key, 'asasi')   => 'bg-teal-100 text-teal-800 dark:bg-teal-800/30 dark:text-teal-400',
                     str_contains($key, 'diploma') => 'bg-blue-100 text-blue-800 dark:bg-blue-800/30 dark:text-blue-400',
@@ -425,6 +431,7 @@
                             Submissions already recorded are kept, and lecturer reports stay available.
                             You can reopen the window at any time.
                             </p>
+                            @include('livewire.admin.academic-session.partials.untagged-warning', ['count' => $untaggedHere, 'closing' => false])
                             <div class="flex gap-3">
                             <label for="close-eval-m-{{ $session->academic_sessions_id }}"
                                 class="skydash-btn skydash-btn-secondary flex-1 cursor-pointer text-center">
@@ -489,6 +496,7 @@
                         <span>Evaluation stays closed until you open it.</span>
                         </div>
 
+                            @include('livewire.admin.academic-session.partials.untagged-warning', ['count' => $untaggedClosing, 'closing' => true])
                         <div class="skydash-modal-actions">
                         <label for="activate-m-{{ $session->academic_sessions_id }}"
                             class="skydash-btn skydash-btn-secondary flex-1 cursor-pointer text-center">

@@ -6,9 +6,9 @@
 			<div class="grid gap-3 border-b px-6 py-4 md:flex md:items-center md:justify-between"
 				style="border-color: var(--skydash-row-border);">
 				<div>
-					<h2 class="text-xl font-semibold text-gray-800 dark:text-neutral-200">Laporan Jabatan</h2>
+					<h2 class="text-xl font-semibold text-gray-800 dark:text-neutral-200">Laporan Fakulti</h2>
                     <p class="text-sm text-gray-600 dark:text-neutral-400">
-                        Keputusan penilaian bagi pensyarah di {{ auth()->user()->lecturer->department?->name ?? 'jabatan anda' }}.
+                        Keputusan penilaian bagi pensyarah di {{ auth()->user()->lecturer->faculty?->faculty_name ?? 'fakulti anda' }}.
                     </p>
 				</div>
 			</div>
@@ -116,7 +116,7 @@
 										</span>
 									</td>
                                     <td class="whitespace-nowrap">
-                                        <a href="{{ route('lecturer.department-report.view', [
+                                        <a href="{{ route('lecturer.faculty-report.view', [
                                                 'lecturer_id' => $assignment->lecturer_id,
                                                 'course_id' => $assignment->course_id,
                                                 'academic_sessions_id' => $assignment->academic_sessions_id,
@@ -136,7 +136,7 @@
                         <tfoot class="border-t-2" style="border-color: var(--skydash-row-border);">
                             <tr class="bg-gray-50 dark:bg-neutral-800/50">
                                 <td colspan="4" class="px-6 py-4 text-sm font-semibold text-gray-800 dark:text-neutral-200">
-                                    Purata Keseluruhan Jabatan
+                                    Purata Keseluruhan Fakulti
                                     <span class="ml-2 font-normal text-gray-500 dark:text-neutral-400">
                                         ({{ $summary['courses_scored'] }} daripada {{ $summary['courses_total'] }} kursus dinilai)
                                     </span>
@@ -196,7 +196,7 @@
 							</div>
 
 							<div class="mt-4">
-								<a href="{{ route('lecturer.department-report.view', [
+								<a href="{{ route('lecturer.faculty-report.view', [
 									'lecturer_id' => $assignment->lecturer_id,
 									'course_id' => $assignment->course_id,
 									'academic_sessions_id' => $assignment->academic_sessions_id,

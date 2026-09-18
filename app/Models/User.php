@@ -8,6 +8,7 @@ use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Str;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 
 class User extends Authenticatable
 {
@@ -52,6 +53,17 @@ class User extends Authenticatable
     }
 
     /**
+     * Email is a login key (unique index) and where verification codes are sent,
+     * so it is always stored trimmed and lowercase; blank becomes NULL.
+     */
+    protected function email(): Attribute
+    {
+        return Attribute::make(
+            set: fn (?string $value) => filled($value) ? strtolower(trim($value)) : null,
+        );
+    }
+
+    /**
      * Get the user's initials
      */
     public function initials(): string
@@ -92,6 +104,13 @@ class User extends Authenticatable
     public function isFacultyReportViewer(): bool
     {
         return $this->role === 'Lecturer'
-            && (bool) $this->lecturer?->can_view_department_reports;
+            && (bool) $this->lecturer?->can_view_faculty_reports;
+    }
+
+    /** Appointed Head of Department (KJ) — access is granted by admin only. */
+    public function isDepartmentHead(): bool
+    {
+        return $this->role === 'Lecturer'
+            && (bool) $this->lecturer?->isHeadOfDepartment();
     }
 }

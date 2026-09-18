@@ -89,11 +89,17 @@ class ImportCsv extends Component
     public $departmentErrors = [];
     public $departmentShowPreview = false;
 
-    // --- Date of birth (identity verification) section ---
-    public $identityFile;
-    public $identityRows = [];
-    public $identityErrors = [];
-    public $identityShowPreview = false;
+    // --- Email (login) section ---
+    // Parsed rows live in a storage file (emailCacheKey), not in public properties:
+    // ~3,000 rows would otherwise be serialised to the browser on every request.
+    public $emailFile;
+    #[Locked] public ?string $emailCacheKey = null;
+    public bool $emailShowPreview = false;
+    public array $emailPreview = [];      // first 10 rows to update
+    public array $emailErrors = [];       // first 100 rejected rows
+    public int $emailUpdateCount = 0;
+    public int $emailUnchangedCount = 0;
+    public int $emailErrorCount = 0;
 
 
     public function mount(): void
@@ -119,17 +125,27 @@ class ImportCsv extends Component
         }
 
         try {
-            $header = fgetcsv($handle);
+            $firstLine = fgets($handle);
 
-            if ($header === false) {
+            if ($firstLine === false) {
                 return;
             }
 
-            $idx = array_flip(array_map(fn ($h) => strtolower(trim($h)), $header));
+            // Excel / HeidiSQL exports often start with a UTF-8 BOM, which would
+            // otherwise glue itself to the first column name ("\u{FEFF}type").
+            $firstLine = preg_replace('/^\xEF\xBB\xBF/', '', $firstLine);
+
+            // Accept comma, semicolon or tab — whichever the header uses most.
+            $delimiter = collect([',', ';', "\t"])
+                ->sortByDesc(fn ($d) => substr_count($firstLine, $d))
+                ->first();
+
+            $header = str_getcsv(rtrim($firstLine, "\r\n"), $delimiter);
+            $idx    = array_flip(array_map(fn ($h) => strtolower(trim((string) $h, " \t\n\r\0\x0B\"'")), $header));
 
             $lineNumber = 1;
 
-            while (($row = fgetcsv($handle)) !== false) {
+            while (($row = fgetcsv($handle, 0, $delimiter)) !== false) {
                 $lineNumber++;
                 yield $lineNumber => ['row' => $row, 'idx' => $idx];
             }
@@ -323,7 +339,7 @@ class ImportCsv extends Component
             'academic_session' => "session_code,academic_year,term,programme_type_name,start_date,end_date,pdp_start_date,pdp_end_date\n1271,2026/2027,1,\"DIPLOMA DAN DEGREE (SEPENUH MASA)\",2026-09-01,2027-01-31,2026-09-10,2027-01-20\n",
             'enrollment' => "session_code,course_code,staff_number,lecturer_name,lecturer_faculty_code,matric_number,student_name,programme_code,lecturer_department_code\n1271,PBIM3073,1454,KAMARULNIZAM BIN SANI,S7,23BE02223,NURUL SYAFIQAH BINTI OTHMAN,BE02,JPA\n",
             'department' => "department_code,department_name,faculty_code\nJPA,JABATAN PERAKAUNAN,S7\n",
-            'identity' => "type,identifier,date_of_birth\nstudent,23BE02223,2003-05-14\nlecturer,1454,1985-11-02\n",
+            'email' => "type,identifier,email\nlecturer,1454,someone@uis.edu.my\nstudent,2552001,2552001@undergrad.uis.edu.my\n",
         ];
 
         $content = $templates[$type] ?? '';
@@ -812,112 +828,198 @@ public function importDepartment()
     $this->reset(['departmentFile', 'departmentRows', 'departmentErrors', 'departmentShowPreview']);
 }
 
-public function updatedIdentityFile()
+public function updatedEmailFile()
 {
-    $this->validate(['identityFile' => 'required|file|mimes:csv,txt|max:2048']);
-    $this->parseIdentity();
+    abort_unless(auth()->user()?->isAdmin(), 403);
+
+    $this->validate(['emailFile' => 'required|file|extensions:csv,txt|max:2048']);
+    $this->parseEmail();
 }
 
 /**
- * matric_number/staff_number are how Login already resolves a person
- * (see Login::identify), so DOB import matches the same way rather
- * than trusting a users_id from the file.
+ * Email import: type,identifier,email.
+ *
+ * Only UPDATES existing users — matched on matric/staff number, the same keys
+ * Login::identify uses. Never creates users. Each row lands in exactly one bucket:
+ * update · unchanged · error (invalid, not found, duplicate in file, taken by another user).
  */
-private function parseIdentity()
+private function parseEmail(): void
 {
-    $this->identityRows = [];
-    $this->identityErrors = [];
+    $this->cancelEmail(keepFile: true);
 
     $studentMap = Student::pluck('users_id', 'matric_number')
-        ->mapWithKeys(fn ($usersId, $matric) => [$this->normalizeKey($matric) => $usersId]);
+        ->mapWithKeys(fn ($usersId, $matric) => [$this->normalizeKey($matric) => (int) $usersId]);
     $lecturerMap = Lecturer::pluck('users_id', 'staff_number')
-        ->mapWithKeys(fn ($usersId, $staff) => [$this->normalizeKey($staff) => $usersId]);
+        ->mapWithKeys(fn ($usersId, $staff) => [$this->normalizeKey($staff) => (int) $usersId]);
 
-    $csv = array_map('str_getcsv', file($this->identityFile->getRealPath()));
-    array_shift($csv);
+    // Current emails, both directions, lowercased.
+    $currentEmail = [];   // users_id => email
+    $emailOwner   = [];   // email    => users_id
+    User::whereNotNull('email')->where('email', '<>', '')->select('id', 'email')
+        ->each(function ($u) use (&$currentEmail, &$emailOwner) {
+            $e = strtolower(trim($u->email));
+            $currentEmail[(int) $u->id] = $e;
+            $emailOwner[$e] = (int) $u->id;
+        });
 
-    foreach ($csv as $index => $row) {
-        $rowNumber = $index + 2;
-        if (empty(array_filter($row))) continue;
+    $updates     = [];   // users_id => ['users_id', 'email']
+    $seenEmail   = [];   // email    => row number
+    $seenUser    = [];   // users_id => row number
+    $headerOk    = null;
 
-        $data = [
-            'type'          => strtolower(trim($row[0] ?? '')),
-            'identifier'    => trim($row[1] ?? ''),
-            'date_of_birth' => trim($row[2] ?? ''),
-            'row_number'    => $rowNumber,
-        ];
+    foreach ($this->readCsv($this->emailFile->getRealPath()) as $rowNumber => $entry) {
+        $row = $entry['row'];
+        $idx = $entry['idx'];
 
-        $errors = [];
-
-        if (! in_array($data['type'], ['student', 'lecturer'], true)) {
-            $errors[] = "Type must be 'student' or 'lecturer', got '{$data['type']}'";
-        }
-
-        if ($data['identifier'] === '') {
-            $errors[] = 'Matric/staff number is required';
-        }
-
-        $usersId = null;
-        if ($data['identifier'] !== '' && in_array($data['type'], ['student', 'lecturer'], true)) {
-            $usersId = $data['type'] === 'student'
-                ? ($studentMap[$this->normalizeKey($data['identifier'])] ?? null)
-                : ($lecturerMap[$this->normalizeKey($data['identifier'])] ?? null);
-
-            if (! $usersId) {
-                $errors[] = ucfirst($data['type']) . " '{$data['identifier']}' not found — import {$data['type']}s first";
+        if ($headerOk === null) {
+            $headerOk = isset($idx['type'], $idx['identifier'], $idx['email']);
+            if (! $headerOk) {
+                Toaster::error('Header must contain: type, identifier, email. Found: ' . implode(', ', array_keys($idx)));
+                return;
             }
         }
 
-        if ($data['date_of_birth'] === '') {
-            $errors[] = 'Date of birth is required';
-        } else {
-            try {
-                $parsed = \Carbon\Carbon::parse($data['date_of_birth']);
-                if ($parsed->isFuture()) {
-                    $errors[] = 'Date of birth cannot be in the future';
-                }
-                $data['date_of_birth'] = $parsed->format('Y-m-d');
-            } catch (\Exception $e) {
-                $errors[] = "Invalid date of birth: '{$data['date_of_birth']}'";
+        if (empty(array_filter($row, fn ($v) => trim((string) $v) !== ''))) {
+            continue;
+        }
+
+        $data = [
+            'row'        => $rowNumber,
+            'type'       => strtolower(trim($row[$idx['type']] ?? '')),
+            'identifier' => trim($row[$idx['identifier']] ?? ''),
+            'email'      => strtolower(trim($row[$idx['email']] ?? '')),
+        ];
+
+        $errors  = [];
+        $usersId = null;
+
+        if (! in_array($data['type'], ['student', 'lecturer'], true)) {
+            $errors[] = "Type must be 'student' or 'lecturer'";
+        }
+
+        if ($data['identifier'] === '') {
+            $errors[] = 'Identifier (matric/staff number) is required';
+        }
+
+        if ($data['email'] === '') {
+            $errors[] = 'Email is required';
+        } elseif (strlen($data['email']) > 191 || ! filter_var($data['email'], FILTER_VALIDATE_EMAIL)) {
+            $errors[] = 'Invalid email format';
+        }
+
+        if (empty($errors)) {
+            $key     = $this->normalizeKey($data['identifier']);
+            $usersId = $data['type'] === 'student' ? ($studentMap[$key] ?? null) : ($lecturerMap[$key] ?? null);
+
+            if (! $usersId) {
+                $errors[] = ucfirst($data['type']) . ' not found — run the enrolment import first';
             }
         }
 
         if (empty($errors)) {
-            $data['users_id'] = $usersId;
-            $this->identityRows[] = $data;
-        } else {
-            $this->identityErrors[] = ['row' => $rowNumber, 'data' => $data, 'errors' => $errors];
+            if (isset($seenEmail[$data['email']])) {
+                $errors[] = "Same email as row {$seenEmail[$data['email']]}";
+            } elseif (isset($seenUser[$usersId])) {
+                $errors[] = "Same person as row {$seenUser[$usersId]}";
+            } elseif (isset($emailOwner[$data['email']]) && $emailOwner[$data['email']] !== $usersId) {
+                $errors[] = 'Email already belongs to another account';
+            }
+        }
+
+        if (! empty($errors)) {
+            $this->emailErrorCount++;
+            if (count($this->emailErrors) < 100) {
+                $this->emailErrors[] = ['row' => $rowNumber, 'data' => $data, 'errors' => $errors];
+            }
+            continue;
+        }
+
+        $seenEmail[$data['email']] = $rowNumber;
+        $seenUser[$usersId]        = $rowNumber;
+
+        if (($currentEmail[$usersId] ?? null) === $data['email']) {
+            $this->emailUnchangedCount++;
+            continue;
+        }
+
+        $updates[$usersId] = ['users_id' => $usersId, 'email' => $data['email']];
+
+        if (count($this->emailPreview) < 10) {
+            $this->emailPreview[] = $data + ['current' => $currentEmail[$usersId] ?? null];
         }
     }
 
-    if (count($this->identityRows) > 0) {
-        $this->identityShowPreview = true;
-        Toaster::success(count($this->identityRows) . ' valid date-of-birth rows found.');
+    $this->emailUpdateCount = count($updates);
+
+    if ($this->emailUpdateCount > 0) {
+        $this->emailCacheKey = 'imports/email-' . auth()->id() . '-' . str()->uuid() . '.json';
+        Storage::disk('local')->put($this->emailCacheKey, json_encode(array_values($updates)));
     }
-    if (count($this->identityErrors) > 0) {
-        Toaster::warning(count($this->identityErrors) . ' rows have errors.');
-    }
+
+    $this->emailShowPreview = true;
+
+    Toaster::info("{$this->emailUpdateCount} to update · {$this->emailUnchangedCount} unchanged · {$this->emailErrorCount} rejected.");
 }
 
-public function importIdentity()
+public function importEmail()
 {
-    if (empty($this->identityRows)) {
-        Toaster::error('No valid rows to import.');
+    abort_unless(auth()->user()?->isAdmin(), 403);
+    $this->assertSafeEmailKey($this->emailCacheKey);
+
+    if (! Storage::disk('local')->exists($this->emailCacheKey)) {
+        Toaster::error('Preview expired. Please re-upload the file.');
         return;
     }
 
+    $rows    = json_decode(Storage::disk('local')->get($this->emailCacheKey), true) ?: [];
     $updated = 0;
 
-    DB::transaction(function () use (&$updated) {
-        foreach ($this->identityRows as $row) {
-            User::where('id', $row['users_id'])->update(['date_of_birth' => $row['date_of_birth']]);
-            $updated++;
-        }
-    });
+    try {
+        DB::transaction(function () use ($rows, &$updated) {
+            foreach (array_chunk($rows, 500) as $chunk) {
+                foreach ($chunk as $r) {
+                    $updated += User::whereKey((int) $r['users_id'])->update(['email' => $r['email']]);
+                }
+            }
+        });
+    } catch (\Illuminate\Database\QueryException $e) {
+        // Unique index on users.email — data changed between preview and import.
+        logger()->warning('Email import rolled back', ['error' => $e->getMessage()]);
+        Toaster::error('Import cancelled: an email is already used by another account. Re-upload the file to see which rows.');
+        return;
+    }
 
-    Toaster::success("Date of birth import done: {$updated} account(s) updated.");
-    $this->reset(['identityFile', 'identityRows', 'identityErrors', 'identityShowPreview']);
+    logger()->info('Email import done', ['updated' => $updated, 'by_user_id' => auth()->id()]);
+
+    Toaster::success("Email import done: {$updated} account(s) updated.");
+    $this->cancelEmail();
 }
+
+public function cancelEmail(bool $keepFile = false): void
+{
+    if ($this->emailCacheKey && preg_match('#^imports/email-\d+-[0-9a-f-]{36}\.json$#', $this->emailCacheKey) === 1) {
+        Storage::disk('local')->delete($this->emailCacheKey);
+    }
+
+    $this->reset([
+        'emailCacheKey', 'emailShowPreview', 'emailPreview', 'emailErrors',
+        'emailUpdateCount', 'emailUnchangedCount', 'emailErrorCount',
+    ]);
+
+    if (! $keepFile) {
+        $this->reset('emailFile');
+    }
+}
+
+private function assertSafeEmailKey(?string $key): void
+{
+    abort_unless(
+        is_string($key) && preg_match('#^imports/email-\d+-[0-9a-f-]{36}\.json$#', $key) === 1,
+        403,
+        'Invalid import reference.'
+    );
+}
+
 public function importEnroll()
 {
     abort_unless(auth()->user()?->isAdmin(), 403);
@@ -954,6 +1056,7 @@ public function importEnroll()
         foreach ($rows as $r) {
             $lecturerRows[$r['staff_number']] = [
                 'name' => $r['lecturer_name'],
+                'faculty_id' => $r['faculty_id'],
                 'department_id' => $r['department_id'],
             ];
         }
@@ -962,7 +1065,13 @@ public function importEnroll()
             ->pluck('lecturer_id', 'staff_number');
 
         foreach ($lecturerRows as $staff => $info) {
-            if ($existingLecturers->has($staff)) continue;
+            if ($existingLecturers->has($staff)) {
+                // Backfill faculty on lecturers created before faculty_id existed.
+                Lecturer::where('lecturer_id', $existingLecturers[$staff])
+                    ->whereNull('faculty_id')
+                    ->update(['faculty_id' => $info['faculty_id']]);
+                continue;
+            }
 
             $user = new User();
             $user->name  = $info['name'];
@@ -973,6 +1082,7 @@ public function importEnroll()
             $lecturer = Lecturer::create([
                 'staff_number' => $staff,
                 'users_id' => $user->id,
+                'faculty_id' => $info['faculty_id'],
                 'department_id' => $info['department_id'],
             ]);
             $existingLecturers[$staff] = $lecturer->lecturer_id;
@@ -1181,9 +1291,10 @@ public function updatedEnrollFile()
 
             $errors = [];
 
+            // lecturer_department_name is optional: CLIC does not record departments.
             foreach (['session_code', 'course_code', 'staff_number', 'lecturer_name',
-                    'matric_number', 'student_name', 'programme_code',
-                    'lecturer_department_name'] as $field) {
+                    'lecturer_faculty_code', 'matric_number', 'student_name',
+                    'programme_code'] as $field) {
                 if ($data[$field] === '') {
                     $errors[] = str_replace('_', ' ', ucfirst($field)) . ' is required';
                 }
@@ -1234,7 +1345,8 @@ public function updatedEnrollFile()
             $data['course_id']     = $courseId;
             $data['programme_id']  = $prog['id'];
             $data['session_id']    = $sessionId;
-            $data['faculty_id']    = $dept['faculty_id'] ?? null;
+            // Faculty comes straight from the CSV, not via department.
+            $data['faculty_id']    = $csvFacultyId;
             $data['department_id'] = $dept['id'] ?? null;
 
             $students[$this->normalizeKey($data['matric_number'])] = true;
@@ -1288,6 +1400,10 @@ public function updatedEnrollFile()
 
     public function render()
     {
-        return view('livewire.admin.import.import-csv');
+        return view('livewire.admin.import.import-csv', [
+            // Shown in the email section so admin can see who still cannot receive a login code.
+            'lecturersWithoutEmail' => Lecturer::whereHas('user', fn ($q) => $q->where(fn ($w) => $w->whereNull('email')->orWhere('email', '')))->count(),
+            'studentsWithoutEmail'  => Student::whereHas('user', fn ($q) => $q->where(fn ($w) => $w->whereNull('email')->orWhere('email', '')))->count(),
+        ]);
     }
 }

@@ -1,0 +1,634 @@
+diff -ruN a/app/Livewire/Admin/Import/ImportCsv.php b/app/Livewire/Admin/Import/ImportCsv.php
+--- a/app/Livewire/Admin/Import/ImportCsv.php	2026-09-14 04:08:00.677160520 +0000
++++ b/app/Livewire/Admin/Import/ImportCsv.php	2026-09-14 04:09:02.186482929 +0000
+@@ -954,6 +954,7 @@
+         foreach ($rows as $r) {
+             $lecturerRows[$r['staff_number']] = [
+                 'name' => $r['lecturer_name'],
++                'faculty_id' => $r['faculty_id'],
+                 'department_id' => $r['department_id'],
+             ];
+         }
+@@ -962,7 +963,13 @@
+             ->pluck('lecturer_id', 'staff_number');
+ 
+         foreach ($lecturerRows as $staff => $info) {
+-            if ($existingLecturers->has($staff)) continue;
++            if ($existingLecturers->has($staff)) {
++                // Backfill faculty on lecturers created before faculty_id existed.
++                Lecturer::where('lecturer_id', $existingLecturers[$staff])
++                    ->whereNull('faculty_id')
++                    ->update(['faculty_id' => $info['faculty_id']]);
++                continue;
++            }
+ 
+             $user = new User();
+             $user->name  = $info['name'];
+@@ -973,6 +980,7 @@
+             $lecturer = Lecturer::create([
+                 'staff_number' => $staff,
+                 'users_id' => $user->id,
++                'faculty_id' => $info['faculty_id'],
+                 'department_id' => $info['department_id'],
+             ]);
+             $existingLecturers[$staff] = $lecturer->lecturer_id;
+@@ -1181,9 +1189,10 @@
+ 
+             $errors = [];
+ 
++            // lecturer_department_name is optional: CLIC does not record departments.
+             foreach (['session_code', 'course_code', 'staff_number', 'lecturer_name',
+-                    'matric_number', 'student_name', 'programme_code',
+-                    'lecturer_department_name'] as $field) {
++                    'lecturer_faculty_code', 'matric_number', 'student_name',
++                    'programme_code'] as $field) {
+                 if ($data[$field] === '') {
+                     $errors[] = str_replace('_', ' ', ucfirst($field)) . ' is required';
+                 }
+@@ -1234,7 +1243,8 @@
+             $data['course_id']     = $courseId;
+             $data['programme_id']  = $prog['id'];
+             $data['session_id']    = $sessionId;
+-            $data['faculty_id']    = $dept['faculty_id'] ?? null;
++            // Faculty comes straight from the CSV, not via department.
++            $data['faculty_id']    = $csvFacultyId;
+             $data['department_id'] = $dept['id'] ?? null;
+ 
+             $students[$this->normalizeKey($data['matric_number'])] = true;
+diff -ruN a/app/Livewire/Admin/Lecturer/LecturerList.php b/app/Livewire/Admin/Lecturer/LecturerList.php
+--- a/app/Livewire/Admin/Lecturer/LecturerList.php	2026-09-14 04:08:00.666622824 +0000
++++ b/app/Livewire/Admin/Lecturer/LecturerList.php	2026-09-14 04:09:02.185069715 +0000
+@@ -203,24 +203,24 @@
+         Toaster::success("Password reset for {$user->name}. They'll set a new one on their next login.");
+     }
+ 
+-        public function toggleDepartmentReports($lecturerId)
++    public function toggleFacultyReports($lecturerId)
+     {
+         abort_unless(auth()->user()->isAdmin(), 403);
+ 
+-        $lecturer = Lecturer::with('user', 'department')->findOrFail($lecturerId);
++        $lecturer = Lecturer::with('user', 'faculty')->findOrFail($lecturerId);
+ 
+-        if (blank($lecturer->department_id)) {
+-            Toaster::error("{$lecturer->user?->name} has no department assigned.");
++        if (blank($lecturer->faculty_id)) {
++            Toaster::error("{$lecturer->user?->name} has no faculty assigned.");
+             return;
+         }
+ 
+-        $lecturer->can_view_department_reports = ! $lecturer->can_view_department_reports;
++        $lecturer->can_view_faculty_reports = ! $lecturer->can_view_faculty_reports;
+         $lecturer->save();
+ 
+         Toaster::success(
+-            $lecturer->can_view_department_reports
+-                ? "{$lecturer->user?->name} can now view reports for {$lecturer->department->name}."
+-                : "Department report access removed for {$lecturer->user?->name}."
++            $lecturer->can_view_faculty_reports
++                ? "{$lecturer->user?->name} can now view reports for {$lecturer->faculty->faculty_name}."
++                : "Faculty report access removed for {$lecturer->user?->name}."
+         );
+     }
+ 
+@@ -230,7 +230,7 @@
+         $activeSessionIds = $activeSessions->pluck('academic_sessions_id');
+ 
+         $lecturers = Lecturer::query()
+-            ->with(["user", "department.faculty"])
++            ->with(["user", "faculty", "department"])
+ 
+             ->when($this->search, function ($query) {
+                 $query->where(function ($q) {
+@@ -252,8 +252,8 @@
+                     ->orderBy('users.name', 'desc')
+                     ->select('lecturers.*');
+             })
+-            ->when($this->facultyFilter, fn ($q) => $q->whereHas('department',
+-                fn ($sub) => $sub->where('faculty_id', $this->facultyFilter)))
++            ->when($this->facultyFilter, fn ($q) =>
++                $q->where('faculty_id', $this->facultyFilter))
+ 
+             ->when($this->departmentFilter, fn ($q) =>
+                 $q->where('department_id', $this->departmentFilter))
+@@ -276,7 +276,7 @@
+             "departments"    => $this->facultyFilter
+                 ? Department::where('faculty_id', $this->facultyFilter)->orderBy('name')->get()
+                 : collect(),
+-            "orphanCount" => Lecturer::whereNull('department_id')->count(),
++            "orphanCount" => Lecturer::whereNull('faculty_id')->count(),
+         ]);
+     }
+ }
+diff -ruN a/app/Livewire/Admin/Report/ReportList.php b/app/Livewire/Admin/Report/ReportList.php
+--- a/app/Livewire/Admin/Report/ReportList.php	2026-09-14 04:10:35.633483905 +0000
++++ b/app/Livewire/Admin/Report/ReportList.php	2026-09-14 04:10:35.658823373 +0000
+@@ -71,10 +71,10 @@
+             ->whereColumn('evaluation.academic_sessions_id', 'teaching_assignments.academic_sessions_id');
+ 
+         return Teaching_Assigment::query()
+-            ->with(['lecturer.user', 'lecturer.department.faculty', 'course', 'academicSession'])
++            ->with(['lecturer.user', 'lecturer.faculty', 'lecturer.department', 'course', 'academicSession'])
+             ->when($this->search, fn ($q) => $q->whereHas('lecturer.user',
+                 fn ($sub) => $sub->where('name', 'like', "%{$this->search}%")))
+-            ->when($this->facultyFilter, fn ($q) => $q->whereHas('lecturer.department',
++            ->when($this->facultyFilter, fn ($q) => $q->whereHas('lecturer',
+                 fn ($sub) => $sub->where('faculty_id', $this->facultyFilter)))
+             ->when($this->departmentFilter, fn ($q) => $q->whereHas('lecturer',
+                 fn ($sub) => $sub->where('department_id', $this->departmentFilter)))
+diff -ruN a/app/Livewire/Lecturer/FacultyReportList.php b/app/Livewire/Lecturer/FacultyReportList.php
+--- a/app/Livewire/Lecturer/FacultyReportList.php	2026-09-14 04:08:00.643035806 +0000
++++ b/app/Livewire/Lecturer/FacultyReportList.php	2026-09-14 04:08:39.683526990 +0000
+@@ -27,15 +27,17 @@
+     public $perPage = 10;
+ 
+ 
+-    // The dean's faculty — set once in mount(), never from user input.
++    // The viewer's faculty — set once in mount(), never from user input.
+     public $facultyId;
+ 
+     public function mount()
+     {
+         $viewer = auth()->user()->lecturer;
+ 
+-        abort_unless($viewer?->can_view_department_reports, 403);
+-        abort_if(blank($viewer->department_id), 403, 'No department assigned.');
++        abort_unless($viewer?->can_view_faculty_reports, 403);
++        abort_if(blank($viewer->faculty_id), 403, 'No faculty assigned.');
++
++        $this->facultyId = (int) $viewer->faculty_id;
+ 
+         $this->academicSessionFilter = '';
+     }
+@@ -64,7 +66,7 @@
+     $viewer = auth()->user()->lecturer;
+ 
+     return Teaching_Assigment::query()
+-        ->with(['lecturer.user', 'lecturer.department.faculty', 'course', 'academicSession'])
++        ->with(['lecturer.user', 'lecturer.faculty', 'course', 'academicSession'])
+         ->whereHas('lecturer', fn ($sub) => $sub->visibleTo($viewer))
+         ->when($this->search, fn ($q) => $q->whereHas('lecturer.user',
+             fn ($sub) => $sub->where('name', 'like', "%{$this->search}%")))
+@@ -129,22 +131,16 @@
+             return;
+         }
+ 
+-        $faculty = DB::table('faculty')->where('faculty_id', $viewer->department?->faculty_id)->first();
+-
++        $faculty = DB::table('faculty')->where('faculty_id', $viewer->faculty_id)->first();
+ 
+         $session = DB::table('academic_sessions')
+             ->where('academic_sessions_id', $this->academicSessionFilter)
+             ->first();
+ 
+-        $department = DB::table('departments')
+-        ->where('department_id', $viewer->department_id)
+-        ->first();
+-
+         $html = view('pdf.faculty-report-list', [
+             'rows'        => $rows,
+             'summary'     => $this->summaryFrom($rows),
+             'faculty'     => $faculty,
+-            'department'  => $department,
+             'session'     => $session,
+             'generatedAt' => now(),
+         ])->render();
+@@ -153,16 +149,16 @@
+             $pdf = ReportPdf::listFromHtml($html);
+         } catch (\Throwable $e) {
+             Log::error('Faculty report PDF failed', [
+-                'error' => $e->getMessage(),
+-                'class' => get_class($e),
+-                'department' => $viewer->department_id,
++                'error'   => $e->getMessage(),
++                'class'   => get_class($e),
++                'faculty' => $viewer->faculty_id,
+             ]);
+             Toaster::error('Could not generate the report. Please try again.');
+             return;
+         }
+ 
+-        $filename = 'LaporanJabatan_'
+-            . str($department->code ?? 'jabatan')->slug('_') . '_'
++        $filename = 'LaporanFakulti_'
++            . str($faculty->faculty_code ?? 'fakulti')->slug('_') . '_'
+             . str($session->session_code ?? '')->slug('_') . '_'
+             . now()->format('d-m-Y') . '.pdf';
+ 
+@@ -171,7 +167,7 @@
+         ]);
+     }
+ 
+-    protected function departmentSummary(): array
++    protected function facultySummary(): array
+     {
+         $rows = $this->buildReportQuery()->get();   // all rows, not paginated
+ 
+diff -ruN a/app/Livewire/Lecturer/FacultyViewReport.php b/app/Livewire/Lecturer/FacultyViewReport.php
+--- a/app/Livewire/Lecturer/FacultyViewReport.php	2026-09-14 04:08:00.654973611 +0000
++++ b/app/Livewire/Lecturer/FacultyViewReport.php	2026-09-14 04:08:39.683701030 +0000
+@@ -39,25 +39,25 @@
+     {
+         $viewer = auth()->user()?->lecturer;
+ 
+-        // GATE 1: must be a flagged report viewer with a department of their own.
++        // GATE 1: must be a flagged report viewer with a faculty of their own.
+         abort_unless(
+             auth()->user()?->isFacultyReportViewer(),
+             403,
+             'You do not have access to these reports. Please contact your administrator.'
+         );
+-        abort_if(blank($viewer->department_id), 403, 'Your lecturer profile has no department assigned.');
++        abort_if(blank($viewer->faculty_id), 403, 'Your lecturer profile has no faculty assigned.');
+ 
+-        // GATE 2: the TARGET lecturer must be in the viewer's own department.
+-        // Scoped to department to match FacultyReportList::scopeVisibleTo — a viewer
+-        // must never be able to open a report their own listing would not show them.
+-        $targetDepartmentId = DB::table('lecturers')
++        // GATE 2: the TARGET lecturer must be in the viewer's own faculty.
++        // Scoped to faculty to match Lecturer::scopeVisibleTo — a viewer must never
++        // be able to open a report their own listing would not show them.
++        $targetFacultyId = DB::table('lecturers')
+             ->where('lecturer_id', $this->lecturer_id)
+-            ->value('department_id');
++            ->value('faculty_id');
+ 
+         abort_if(
+-            blank($targetDepartmentId) || (int) $targetDepartmentId !== (int) $viewer->department_id,
++            blank($targetFacultyId) || (int) $targetFacultyId !== (int) $viewer->faculty_id,
+             403,
+-            'This lecturer is not in your department.'
++            'This lecturer is not in your faculty.'
+         );
+ 
+         // GATE 3: the report must actually exist for this lecturer/course/session.
+diff -ruN a/app/Models/Department.php b/app/Models/Department.php
+--- a/app/Models/Department.php	2026-09-14 04:08:00.632058985 +0000
++++ b/app/Models/Department.php	2026-09-14 04:08:19.806035733 +0000
+@@ -23,9 +23,6 @@
+         return $this->hasMany(Lecturer::class, 'department_id', 'department_id');
+     }
+ 
+-    /** Lecturers designated as head of this department. */
+-    public function heads(): HasMany
+-    {
+-        return $this->lecturers()->where('can_view_department_reports', true);
+-    }
++    // heads() removed: report access is a faculty-level flag on the lecturer
++    // (can_view_faculty_reports) until CLIC provides department data.
+ }
+diff -ruN a/app/Models/Lecturer.php b/app/Models/Lecturer.php
+--- a/app/Models/Lecturer.php	2026-09-14 04:08:00.611536013 +0000
++++ b/app/Models/Lecturer.php	2026-09-14 04:08:19.805768430 +0000
+@@ -13,15 +13,19 @@
+     public $timestamps = true;
+     protected $table = 'lecturers';
+     protected $primaryKey = 'lecturer_id';
+-    protected $fillable = ['staff_number','faculty_id','users_id','can_view_faculty_reports','can_view_department_reports','department_id'];
+-    protected $casts = [ 'can_view_faculty_reports' => 'boolean', 'can_view_department_reports' => 'boolean', 'department_id' => 'integer'];
++    protected $fillable = ['staff_number','faculty_id','users_id','can_view_faculty_reports','department_id'];
++    protected $casts = [
++        'can_view_faculty_reports' => 'boolean',
++        'faculty_id'               => 'integer',
++        'department_id'            => 'integer',
++    ];
+ 
+     public function user(): BelongsTo{
+         return $this->belongsTo(User::class, 'users_id', 'id');}
+ 
+-   public function getFacultyAttribute()
++    public function faculty(): BelongsTo
+     {
+-        return $this->department?->faculty;
++        return $this->belongsTo(Faculty::class, 'faculty_id', 'faculty_id');
+     }
+ 
+     public function teachingAssignments(): HasMany{
+@@ -38,27 +42,28 @@
+         return $this->belongsTo(Department::class, 'department_id', 'department_id');
+     }
+ 
+-   /* ---------- Report visibility ---------- */
++    /* ---------- Report visibility ---------- */
+ 
+-    /* Single source of truth for precedence. Faculty outranks department.
++    /**
++     * Single source of truth for report scope.
++     *
++     * Faculty-wide for now: CLIC holds no department data, so faculty is the
++     * only org unit we can resolve a lecturer to. When departments exist,
++     * add a 'department' branch here and narrow scopeVisibleTo() to match.
++     */
+     public function reportScope(): string
+     {
+-        if ($this->can_view_faculty_reports)    return 'faculty';
+-        if ($this->can_view_department_reports) return 'department';
+-        return 'none';
++        return $this->can_view_faculty_reports && $this->faculty_id ? 'faculty' : 'none';
+     }
+-    */
+ 
+-    /* Label for the report heading.
++    /** Label for the report heading. */
+     public function reportScopeLabel(): string
+     {
+-        return match ($this->reportScope()) {
+-            'faculty'    => 'Laporan Fakulti — ' . ($this->faculty->faculty_name ?? '—'),
+-            'department' => 'Laporan Jabatan — ' . ($this->department->name ?? '—'),
+-            default      => 'Laporan',
+-        };
+-    }*/
+-        
++        return $this->reportScope() === 'faculty'
++            ? 'Laporan Fakulti — ' . ($this->faculty->faculty_name ?? '—')
++            : 'Laporan';
++    }
++
+     public function canViewReports(): bool
+     {
+         return $this->reportScope() !== 'none';
+@@ -67,9 +72,11 @@
+     /** Constrain a Lecturer query to what $viewer is permitted to see. */
+     public function scopeVisibleTo($query, Lecturer $viewer)
+     {
+-        return $viewer->can_view_department_reports && $viewer->department_id
+-            ? $query->where('department_id', $viewer->department_id)
+-            : $query->whereRaw('1 = 0');
++        if (! $viewer->can_view_faculty_reports || blank($viewer->faculty_id)) {
++            return $query->whereRaw('1 = 0');
++        }
++
++        return $query->where('faculty_id', $viewer->faculty_id);
+     }
+ 
+ 
+diff -ruN a/app/Models/User.php b/app/Models/User.php
+--- a/app/Models/User.php	2026-09-14 04:08:00.621920006 +0000
++++ b/app/Models/User.php	2026-09-14 04:08:19.805883380 +0000
+@@ -92,6 +92,6 @@
+     public function isFacultyReportViewer(): bool
+     {
+         return $this->role === 'Lecturer'
+-            && (bool) $this->lecturer?->can_view_department_reports;
++            && (bool) $this->lecturer?->can_view_faculty_reports;
+     }
+ }
+diff -ruN a/database/migrations/2026_09_14_000000_scope_lecturer_reports_to_faculty.php b/database/migrations/2026_09_14_000000_scope_lecturer_reports_to_faculty.php
+--- a/database/migrations/2026_09_14_000000_scope_lecturer_reports_to_faculty.php	1970-01-01 00:00:00.000000000 +0000
++++ b/database/migrations/2026_09_14_000000_scope_lecturer_reports_to_faculty.php	2026-09-14 04:09:45.585145495 +0000
+@@ -0,0 +1,72 @@
++<?php
++
++use Illuminate\Database\Migrations\Migration;
++use Illuminate\Database\Schema\Blueprint;
++use Illuminate\Support\Facades\DB;
++use Illuminate\Support\Facades\Schema;
++
++/**
++ * Re-scope lecturer report access from department to faculty.
++ *
++ * CLIC (the upstream E-Campus database) records no department entity, so a
++ * lecturer cannot be resolved to a jabatan from upstream data. Faculty is the
++ * only org unit upstream provides (lecturer_faculty_code in the enrollment
++ * feed), so faculty becomes the scoping axis for KJ report access.
++ *
++ * The departments table and its admin CRUD are deliberately left in place.
++ * When real department data arrives, lecturers.department_id is populated and
++ * Lecturer::scopeVisibleTo() gains a narrowing branch — no schema change.
++ */
++return new class extends Migration
++{
++    public function up(): void
++    {
++        Schema::table('lecturers', function (Blueprint $table) {
++            $table->integer('faculty_id')->nullable()->after('staff_number');
++            $table->index('faculty_id', 'lecturers_faculty_id_index');
++        });
++
++        // Carry over faculty for any lecturer that already has a department.
++        DB::statement('
++            UPDATE lecturers l
++            JOIN departments d ON d.department_id = l.department_id
++            SET l.faculty_id = d.faculty_id
++            WHERE l.faculty_id IS NULL
++        ');
++
++        // Collapse two access flags into one. can_view_faculty_reports was never
++        // read anywhere; can_view_department_reports held the real value.
++        DB::statement('UPDATE lecturers SET can_view_faculty_reports = can_view_department_reports');
++
++        Schema::table('lecturers', function (Blueprint $table) {
++            $table->foreign('faculty_id', 'FK_lecturers_faculty')
++                ->references('faculty_id')->on('faculty')
++                ->onUpdate('cascade')->onDelete('set null');
++
++            $table->dropColumn('can_view_department_reports');
++        });
++
++        Schema::table('lecturers', function (Blueprint $table) {
++            $table->boolean('can_view_faculty_reports')->default(false)->change();
++        });
++    }
++
++    public function down(): void
++    {
++        Schema::table('lecturers', function (Blueprint $table) {
++            $table->boolean('can_view_department_reports')->default(false);
++        });
++
++        DB::statement('UPDATE lecturers SET can_view_department_reports = can_view_faculty_reports');
++
++        Schema::table('lecturers', function (Blueprint $table) {
++            $table->dropForeign('FK_lecturers_faculty');
++            $table->dropIndex('lecturers_faculty_id_index');
++            $table->dropColumn('faculty_id');
++        });
++
++        Schema::table('lecturers', function (Blueprint $table) {
++            $table->tinyInteger('can_view_faculty_reports')->nullable()->change();
++        });
++    }
++};
+diff -ruN a/resources/views/components/layouts/app.blade.php b/resources/views/components/layouts/app.blade.php
+--- a/resources/views/components/layouts/app.blade.php	2026-09-14 04:08:00.719395440 +0000
++++ b/resources/views/components/layouts/app.blade.php	2026-09-14 04:09:32.565785337 +0000
+@@ -324,18 +324,18 @@
+             </flux:navlist.group>
+ 
+ 
+-            <!-- Department Reports -->
++            <!-- Faculty Reports -->
+             @if (auth()->user()->isFacultyReportViewer())
+ 
+                 <flux:navlist.group class="grid">
+ 
+                     <flux:navlist.item
+                         icon="clipboard-document-list"
+-                        :href="route('lecturer.department-reports')"
+-                        :current="request()->routeIs('lecturer.department-reports*')"
++                        :href="route('lecturer.faculty-reports')"
++                        :current="request()->routeIs('lecturer.faculty-reports*')"
+                         wire:navigate
+                     >
+-                        {{ 'Department Reports' }}
++                        {{ 'Faculty Reports' }}
+                     </flux:navlist.item>
+ 
+                 </flux:navlist.group>
+diff -ruN a/resources/views/livewire/admin/lecturer/lecturerlist.blade.php b/resources/views/livewire/admin/lecturer/lecturerlist.blade.php
+--- a/resources/views/livewire/admin/lecturer/lecturerlist.blade.php	2026-09-14 04:08:00.731193732 +0000
++++ b/resources/views/livewire/admin/lecturer/lecturerlist.blade.php	2026-09-14 04:09:32.566710317 +0000
+@@ -22,7 +22,7 @@
+                 </p>
+                 @if ($orphanCount > 0)
+                     <p class="mt-1 text-xs text-amber-600 dark:text-amber-400">
+-                        {{ $orphanCount }} lecturer(s) have no department — they won't appear in any department report.
++                        {{ $orphanCount }} lecturer(s) have no faculty — they won't appear in any faculty report.
+                     </p>
+                     @endif
+                 </div>
+@@ -110,7 +110,7 @@
+                   </th>
+ 
+                   <th scope="col" class="px-6 py-3 text-start">
+-                    Department
++                    Faculty
+                 </th>
+ 
+                   <th scope="col" class="px-6 py-3 text-start">
+@@ -144,10 +144,10 @@
+             </span>
+           </td>
+ 
+-          <!-- Department -->
++          <!-- Faculty -->
+         <td class="h-px w-auto whitespace-nowrap">
+         <span class="text-sm text-gray-800 dark:text-neutral-200">
+-            {{ $lecturer->department->name ?? '—' }}
++            {{ $lecturer->faculty->faculty_name ?? '—' }}
+         </span>
+         </td>
+ 
+@@ -173,13 +173,13 @@
+                             Access
+                         </span>
+ 
+-                       {{-- <button type="button"
++                        <button type="button"
+                                 wire:click="toggleFacultyReports({{ $lecturer->lecturer_id }})"
+                                 role="menuitemcheckbox"
+                                 aria-checked="{{ $lecturer->can_view_faculty_reports ? 'true' : 'false' }}"
+                                 class="w-full flex items-center justify-between gap-x-3 py-2 px-3 rounded-lg text-sm text-gray-800 hover:bg-gray-100 dark:text-neutral-300 dark:hover:bg-neutral-700 focus:outline-none">
+                             <span class="flex flex-col text-left">
+-                                <span class="flex items-center gap-x-2">Faculty Report Access</span>
++                                <span>Faculty Report Access</span>
+                                 <span class="text-xs {{ $lecturer->can_view_faculty_reports ? 'text-[var(--skydash-primary-600)]' : 'text-gray-400 dark:text-neutral-500' }}">
+                                     {{ $lecturer->can_view_faculty_reports ? 'Enabled' : 'Disabled' }}
+                                 </span>
+@@ -189,23 +189,6 @@
+                                 fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24">
+                                 <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/>
+                             </svg>
+-                        </button> --}}
+-
+-                        <button type="button"
+-                                wire:click="toggleDepartmentReports({{ $lecturer->lecturer_id }})"
+-                                role="menuitemcheckbox"
+-                                aria-checked="{{ $lecturer->can_view_department_reports ? 'true' : 'false' }}"
+-                                class="w-full flex items-center justify-between gap-x-3 py-2 px-3 rounded-lg text-sm text-gray-800 hover:bg-gray-100 dark:text-neutral-300 dark:hover:bg-neutral-700 focus:outline-none">
+-                            <span class="flex flex-col text-left">
+-                                <span>Department Report Access</span>
+-                                <span class="text-xs {{ $lecturer->can_view_department_reports ? 'text-[var(--skydash-primary-600)]' : 'text-gray-400 dark:text-neutral-500' }}">
+-                                    {{ $lecturer->can_view_department_reports ? 'Enabled' : 'Disabled' }}
+-                                </span>
+-                            </span>
+-                            <svg class="shrink-0 size-4 text-[var(--skydash-primary-600)] {{ $lecturer->can_view_department_reports ? '' : 'invisible' }}"
+-                                fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24">
+-                                <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/>
+-                            </svg>
+                         </button>
+                     </div>
+ 
+diff -ruN a/resources/views/livewire/lecturer/faculty-report-list.blade.php b/resources/views/livewire/lecturer/faculty-report-list.blade.php
+--- a/resources/views/livewire/lecturer/faculty-report-list.blade.php	2026-09-14 04:08:00.696948870 +0000
++++ b/resources/views/livewire/lecturer/faculty-report-list.blade.php	2026-09-14 04:09:32.564666041 +0000
+@@ -6,9 +6,9 @@
+ 			<div class="grid gap-3 border-b px-6 py-4 md:flex md:items-center md:justify-between"
+ 				style="border-color: var(--skydash-row-border);">
+ 				<div>
+-					<h2 class="text-xl font-semibold text-gray-800 dark:text-neutral-200">Laporan Jabatan</h2>
++					<h2 class="text-xl font-semibold text-gray-800 dark:text-neutral-200">Laporan Fakulti</h2>
+                     <p class="text-sm text-gray-600 dark:text-neutral-400">
+-                        Keputusan penilaian bagi pensyarah di {{ auth()->user()->lecturer->department?->name ?? 'jabatan anda' }}.
++                        Keputusan penilaian bagi pensyarah di {{ auth()->user()->lecturer->faculty?->faculty_name ?? 'fakulti anda' }}.
+                     </p>
+ 				</div>
+ 			</div>
+@@ -116,7 +116,7 @@
+ 										</span>
+ 									</td>
+                                     <td class="whitespace-nowrap">
+-                                        <a href="{{ route('lecturer.department-report.view', [
++                                        <a href="{{ route('lecturer.faculty-report.view', [
+                                                 'lecturer_id' => $assignment->lecturer_id,
+                                                 'course_id' => $assignment->course_id,
+                                                 'academic_sessions_id' => $assignment->academic_sessions_id,
+@@ -136,7 +136,7 @@
+                         <tfoot class="border-t-2" style="border-color: var(--skydash-row-border);">
+                             <tr class="bg-gray-50 dark:bg-neutral-800/50">
+                                 <td colspan="4" class="px-6 py-4 text-sm font-semibold text-gray-800 dark:text-neutral-200">
+-                                    Purata Keseluruhan Jabatan
++                                    Purata Keseluruhan Fakulti
+                                     <span class="ml-2 font-normal text-gray-500 dark:text-neutral-400">
+                                         ({{ $summary['courses_scored'] }} daripada {{ $summary['courses_total'] }} kursus dinilai)
+                                     </span>
+@@ -196,7 +196,7 @@
+ 							</div>
+ 
+ 							<div class="mt-4">
+-								<a href="{{ route('lecturer.department-report.view', [
++								<a href="{{ route('lecturer.faculty-report.view', [
+ 									'lecturer_id' => $assignment->lecturer_id,
+ 									'course_id' => $assignment->course_id,
+ 									'academic_sessions_id' => $assignment->academic_sessions_id,
+diff -ruN a/resources/views/pdf/faculty-report-list.blade.php b/resources/views/pdf/faculty-report-list.blade.php
+--- a/resources/views/pdf/faculty-report-list.blade.php	2026-09-14 04:08:00.707528769 +0000
++++ b/resources/views/pdf/faculty-report-list.blade.php	2026-09-14 04:09:32.565146421 +0000
+@@ -77,14 +77,17 @@
+         $department = $department ?? null;
+         $summary    = $summary ?? null;
+ 
+-        $byDepartment = $rows->groupBy(fn ($r) => $r->lecturer?->department?->name ?? 'Tiada Jabatan');
++        // No department data upstream: rows fall into a single unlabelled group.
++        $byDepartment = $rows->groupBy(fn ($r) => $r->lecturer?->department?->name ?? '');
+         $bil = 0;
+     @endphp
+ 
+    <div class="jabatan">{{ $faculty->faculty_name ?? 'Fakulti' }}</div>
+ 
+     @forelse ($byDepartment as $deptName => $deptRows)
+-        <div class="dept-heading">{{ $deptName }}</div>
++        @if (filled($deptName))
++            <div class="dept-heading">{{ $deptName }}</div>
++        @endif
+ 
+         <table>
+             <thead>
+diff -ruN a/routes/web.php b/routes/web.php
+--- a/routes/web.php	2026-09-14 04:08:00.686508322 +0000
++++ b/routes/web.php	2026-09-14 04:09:02.185207581 +0000
+@@ -145,10 +145,10 @@
+     Route::get('/lecturer/dashboard',LecturerDashboard::class)->name('lecturer.dashboard');
+     Route::get('/lecturer/teaching-assignment',TeachingAssignment::class)->name('lecturer.teaching-assignment');
+     Route::get('/lecturer/subjectscore/{course_id}/{academic_sessions_id}',SubjectScore::class)->name('lecturer.subjectscore');
+-    Route::get('/lecturer/department-reports', FacultyReportList::class)
+-        ->name('lecturer.department-reports');
+-    Route::get('/lecturer/department-report/{lecturer_id}/{course_id}/{academic_sessions_id}', FacultyViewReport::class)
+-        ->name('lecturer.department-report.view');
++    Route::get('/lecturer/faculty-reports', FacultyReportList::class)
++        ->name('lecturer.faculty-reports');
++    Route::get('/lecturer/faculty-report/{lecturer_id}/{course_id}/{academic_sessions_id}', FacultyViewReport::class)
++        ->name('lecturer.faculty-report.view');
+ 
+     // Help Desk
+     Route::get('/lecturer/help/contact', LecturerHelpContact::class)->name('lecturer.help.contact');

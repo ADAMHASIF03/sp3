@@ -15,7 +15,7 @@ return new class extends Migration
             $table->integer('academic_sessions_id', true);
             $table->string('academic_year', 50)->nullable();
             $table->integer('term')->nullable();
-            $table->string('session_code', 20)->nullable()->unique('session_code');
+            $table->string('session_code', 20)->nullable();
             $table->date('start_date')->nullable();
             $table->date('end_date')->nullable();
             $table->date('pdp_start_date')->nullable();
@@ -24,6 +24,8 @@ return new class extends Migration
             $table->char('evaluation_open', 1)->default('N');
             $table->timestamps();
             $table->integer('programme_type_id')->nullable()->index('fk_semester_programme_type');
+
+            $table->unique(['session_code', 'programme_type_id'], 'academic_sessions_code_type_unique');
         });
     }
 
