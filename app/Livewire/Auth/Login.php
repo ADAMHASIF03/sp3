@@ -2,172 +2,337 @@
 
 namespace App\Livewire\Auth;
 
-use App\Models\Student;
 use App\Models\Lecturer;
+use App\Models\Student;
 use App\Models\User;
+use App\Support\LoginCodeService;
+use App\Support\LoginCodeStatus;
 use Illuminate\Auth\Events\Lockout;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Session;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rules\Password as PasswordRule;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Layout;
-use Livewire\Component;
 use Livewire\Attributes\Locked;
+use Livewire\Component;
 
+/**
+ * Sign in with matric number, staff number or university email.
+ *
+ * Four steps:
+ *   identify      → find the account
+ *   password      → it already has a password; sign in
+ *   verify        → 6-digit code from email (first login, or forgotten password)
+ *   set-password  → choose a password, then straight in
+ *
+ * Date of birth is gone. It never worked for lecturers (upstream has no DOB
+ * for them) and it broke for passport holders, whose IC-derived DOB is wrong.
+ * The emailed code proves control of the mailbox instead, which is a stronger
+ * check and one we can actually apply to everybody.
+ *
+ * Every field that decides what the component is ALLOWED to do is #[Locked],
+ * so a crafted /livewire/update cannot move itself to 'set-password' or point
+ * at another user's id.
+ */
 #[Layout('components.layouts.auth')]
 class Login extends Component
 {
-     #[Locked] public string $step = 'identify';    // identify | password | activate
+    /** Per-account failures allowed before lockout, and for how long. */
+    private const ACCOUNT_MAX   = 5;
+    private const ACCOUNT_DECAY = 900;      // 15 minutes
+
+    /**
+     * Per-IP cap. Deliberately high: the whole campus can sit behind one NAT
+     * address, so a tight per-IP limit locks out real students during
+     * evaluation week. This is a blunt stop on scripted abuse, not the real
+     * defence — ACCOUNT_MAX is. Only FAILURES are counted, never successes.
+     */
+    private const IP_MAX   = 300;
+    private const IP_DECAY = 900;
+
+    #[Locked] public string $step = 'identify';    // identify | password | verify | set-password
+
+    #[Locked] public ?int $resolvedUserId = null;
+
+    /** Shown on the code screen so the user knows which mailbox to open. */
+    #[Locked] public ?string $maskedEmail = null;
+
+    /** Why a code was sent: activate (first login) or reset (forgot password). */
+    #[Locked] public string $intent = LoginCodeService::PURPOSE_ACTIVATE;
+
+    /** Set only by verifyCode(). setPassword() refuses to run without it. */
+    #[Locked] public bool $codeVerified = false;
+
+    /** Seconds until the resend button unlocks — display only. */
+    #[Locked] public int $resendIn = 0;
+
+    /** Non-error feedback, e.g. "we sent a code". */
+    #[Locked] public string $notice = '';
 
     public string $identifier = '';
     public string $password = '';
     public string $password_confirmation = '';
-    public string $date_of_birth = '';
+    public string $code = '';
     public bool $remember = false;
 
-    #[Locked] public ?string $resolvedName = null;   // shown on step 2/3 so they know it found them
-    #[Locked] public ?int $resolvedUserId = null;
+    /* ------------------------------------------------------------ step 1 */
 
-    /** Step 1 — find the user, decide which form comes next. */
     public function identify(): void
     {
-        $this->validate(['identifier' => 'required|string']);
+        $this->validate(
+            ['identifier' => 'required|string|max:100'],
+            [],
+            ['identifier' => __('identifier')],
+        );
+
         $this->ensureIsNotRateLimited();
-        RateLimiter::hit($this->ipThrottleKey(), 900);
 
         $id = trim($this->identifier);
 
         $user = Student::where('matric_number', $id)->first()?->user
              ?? Lecturer::where('staff_number', $id)->first()?->user
-             ?? User::where('email', $id)->first();
+             ?? User::where('email', Str::lower($id))->first();
 
         if (! $user) {
-            RateLimiter::hit($this->throttleKey());
+            $this->hitRateLimiter();
+
             throw ValidationException::withMessages([
                 'identifier' => __('We could not find an account with that number.'),
             ]);
         }
 
         $this->resolvedUserId = $user->id;
-        $this->resolvedName = $user->name;
-        $this->step = ($user->password === null || $user->password === '') ? 'activate' : 'password';
+        $this->maskedEmail    = LoginCodeService::maskEmail($user->email);
+        $this->notice         = '';
+
+        if (filled($user->password)) {
+            $this->step = 'password';
+
+            return;
+        }
+
+        // No password yet — this is a first login, so go straight to a code.
+        $this->sendCode($user, LoginCodeService::PURPOSE_ACTIVATE);
     }
 
-    /** Step 2a — existing account, log in. */
+    /* ----------------------------------------------------------- step 2a */
+
     public function login(): void
     {
+        abort_unless($this->step === 'password' && $this->resolvedUserId !== null, 403);
+
         $this->validate(['password' => 'required|string']);
         $this->ensureIsNotRateLimited();
 
         if (! Auth::attempt(['id' => $this->resolvedUserId, 'password' => $this->password], $this->remember)) {
-            RateLimiter::hit($this->throttleKey());
+            $this->hitRateLimiter();
+
             throw ValidationException::withMessages([
                 'password' => __('auth.failed'),
             ]);
         }
 
-        RateLimiter::clear($this->throttleKey());
+        RateLimiter::clear($this->accountKey());
         Session::regenerate();
+
         $this->redirectToDashboard();
     }
 
-    /** Step 2b — no password yet, set one and log in. */
-       /** Step 2b — no password yet, set one and log in. */
-    public function activate(): void
+    /** "Forgot your password?" — same code screen, different intent. */
+    public function forgotPassword(): void
     {
-        // Only reachable if identify() actually put us on the activate step.
-        // A crafted /livewire/update that calls activate() cold hits this.
-        abort_unless($this->step === 'activate' && $this->resolvedUserId !== null, 403);
+        abort_unless($this->step === 'password' && $this->resolvedUserId !== null, 403);
+
+        $user = $this->resolvedUser();
+
+        $this->reset('password', 'password_confirmation');
+
+        $this->sendCode($user, LoginCodeService::PURPOSE_RESET);
+    }
+
+    /* ----------------------------------------------------------- step 2b */
+
+    public function resendCode(): void
+    {
+        abort_unless($this->step === 'verify' && $this->resolvedUserId !== null, 403);
+
+        $this->sendCode($this->resolvedUser(), $this->intent);
+    }
+
+    public function verifyCode(): void
+    {
+        abort_unless($this->step === 'verify' && $this->resolvedUserId !== null, 403);
+
+        $this->validate(
+            ['code' => 'required|string|max:20'],
+            ['code.required' => __('Enter the 6-digit code from your email.')],
+        );
 
         $this->ensureIsNotRateLimited();
 
+        $status = app(LoginCodeService::class)->verify(
+            $this->resolvedUser(),
+            $this->intent,
+            $this->code,
+        );
+
+        if (! $status->ok()) {
+            $this->hitRateLimiter();
+            $this->reset('code');
+
+            throw ValidationException::withMessages(['code' => $status->message()]);
+        }
+
+        RateLimiter::clear($this->accountKey());
+
+        $this->codeVerified = true;
+        $this->step         = 'set-password';
+        $this->notice       = '';
+    }
+
+    /* ------------------------------------------------------------ step 3 */
+
+    public function setPassword(): void
+    {
+        // codeVerified is the whole authorization for this step. It is #[Locked]
+        // and set nowhere but verifyCode().
+        abort_unless(
+            $this->step === 'set-password' && $this->codeVerified && $this->resolvedUserId !== null,
+            403
+        );
+
         $this->validate([
-            'password' => 'required|string|min:8|confirmed',
-            'date_of_birth' => 'required|date',
+            'password' => ['required', 'string', 'confirmed', PasswordRule::defaults()],
         ]);
 
-        $user = User::find($this->resolvedUserId);
+        $user = $this->resolvedUser();
 
-        if (! $user) {
-            RateLimiter::hit($this->throttleKey());
-            throw ValidationException::withMessages([
-                'identifier' => __('We could not find an account with that number.'),
-            ]);
-        }
-
-        if ($user->password !== null && $user->password !== '') {
-            // Someone already activated between step 1 and now.
-            RateLimiter::hit($this->throttleKey());
-            $this->step = 'password';
-            $this->reset('password', 'password_confirmation');
-            return;
-        }
-
-        if ($user->date_of_birth === null) {
-            // No DOB on file to check against — admin needs to import it
-            // before this account can be self-activated.
-            RateLimiter::hit($this->throttleKey());
-            throw ValidationException::withMessages([
-                'date_of_birth' => __('We could not verify your identity. Please contact your administrator.'),
-            ]);
-        }
-
-        if (! $user->date_of_birth->isSameDay($this->date_of_birth)) {
-            RateLimiter::hit($this->throttleKey());
-            throw ValidationException::withMessages([
-                'date_of_birth' => __('That date of birth does not match our records.'),
-            ]);
-        }
-
-        $user->password = $this->password;   // 'hashed' cast bcrypts it
+        $user->password = $this->password;      // the 'hashed' cast bcrypts it
         $user->save();
 
-        RateLimiter::clear($this->throttleKey());
+        // Anything still sitting in their inbox is now dead.
+        app(LoginCodeService::class)->revokeAll($user);
+
+        RateLimiter::clear($this->accountKey());
 
         Auth::login($user, $this->remember);
         Session::regenerate();
+
         $this->redirectToDashboard();
     }
 
+    /* ------------------------------------------------------------- misc */
+
     public function back(): void
     {
-        $this->reset('password', 'password_confirmation', 'date_of_birth', 'resolvedUserId', 'resolvedName');
-        $this->step = 'identify';
+        $this->reset([
+            'password', 'password_confirmation', 'code',
+            'resolvedUserId', 'maskedEmail', 'codeVerified', 'notice', 'resendIn',
+        ]);
+
+        $this->intent = LoginCodeService::PURPOSE_ACTIVATE;
+        $this->step   = 'identify';
+
+        $this->resetValidation();
     }
 
-    private function redirectToDashboard(): void
+    public function render()
     {
-        $user = Auth::user();
+        return view('livewire.auth.login');
+    }
 
-        if ($user->role === 'Admin') {
-            $this->redirect(route('admin.dashboard'), navigate: true);
-        } elseif ($user->role === 'Lecturer') {
-            $this->redirect(route('lecturer.dashboard'), navigate: true);
-        } elseif ($user->role === 'Student') {
-            $this->redirect(route('student.dashboard'), navigate: true);
-        } else {
-            $this->redirect(route('home'), navigate: true);
+    /* ---------------------------------------------------------- internals */
+
+    /**
+     * Issue and email a code, then move to the verify step.
+     *
+     * A throttled request still lands on the verify step — the user almost
+     * certainly has a working code already, and bouncing them back to step 1
+     * would lose it.
+     */
+    protected function sendCode(User $user, string $purpose): void
+    {
+        $issue = app(LoginCodeService::class)->issueAndSend($user, $purpose, request()->ip());
+
+        if ($issue->status === LoginCodeStatus::NoEmail) {
+            throw ValidationException::withMessages([
+                'identifier' => __('There is no email address on your account, so we cannot send a verification code. Please contact the system administrator.'),
+            ]);
         }
+
+        $this->intent       = $purpose;
+        $this->codeVerified = false;
+        $this->step         = 'verify';
+        $this->reset('code');
+
+        $this->resendIn = $issue->throttled()
+            ? $issue->retryAfter
+            : LoginCodeService::RESEND_COOLDOWN_SECONDS;
+
+        $this->notice = $issue->ok()
+            ? __('We sent a 6-digit code to :email. It expires in :minutes minutes.', [
+                'email'   => $this->maskedEmail,
+                'minutes' => LoginCodeService::TTL_MINUTES,
+            ])
+            : $issue->message();
     }
 
-     protected function ipThrottleKey(): string
+    /** The account this component is working on. 403 if it vanished mid-flow. */
+    protected function resolvedUser(): User
     {
-        return 'login-ip|'.request()->ip();
+        $user = User::find($this->resolvedUserId);
+
+        abort_unless($user, 403);
+
+        return $user;
     }
 
-    /** Charge a failed attempt to both buckets. */
+    protected function redirectToDashboard(): void
+    {
+        $route = match (Auth::user()?->role) {
+            'Admin'    => 'admin.dashboard',
+            'Lecturer' => 'lecturer.dashboard',
+            'Student'  => 'student.dashboard',
+            default    => 'home',
+        };
+
+        $this->redirect(route($route), navigate: true);
+    }
+
+    /* -------------------------------------------------------- throttling */
+
+    /**
+     * Per-account, WITHOUT the IP. The old key mixed in request()->ip(), which
+     * meant an attacker rotating addresses got a fresh budget of 5 guesses per
+     * address against the same account. Now the account itself is the bucket.
+     */
+    protected function accountKey(): string
+    {
+        $bucket = $this->resolvedUserId !== null
+            ? 'uid:' . $this->resolvedUserId
+            : 'id:' . Str::transliterate(Str::lower(trim($this->identifier)));
+
+        return 'login|' . $bucket;
+    }
+
+    protected function ipKey(): string
+    {
+        return 'login-ip|' . request()->ip();
+    }
+
+    /** Charge a failure to both buckets. Successes cost nothing. */
     protected function hitRateLimiter(): void
     {
-        RateLimiter::hit($this->throttleKey(), 60);    // per-account: 1 min decay
-        RateLimiter::hit($this->ipThrottleKey(), 900); // per-IP: 15 min decay
+        RateLimiter::hit($this->accountKey(), self::ACCOUNT_DECAY);
+        RateLimiter::hit($this->ipKey(), self::IP_DECAY);
     }
 
     protected function ensureIsNotRateLimited(): void
     {
-        $account = RateLimiter::tooManyAttempts($this->throttleKey(), 5);
-        $ip      = RateLimiter::tooManyAttempts($this->ipThrottleKey(), 40);
+        $account = RateLimiter::tooManyAttempts($this->accountKey(), self::ACCOUNT_MAX);
+        $ip      = RateLimiter::tooManyAttempts($this->ipKey(), self::IP_MAX);
 
         if (! $account && ! $ip) {
             return;
@@ -176,24 +341,23 @@ class Login extends Component
         event(new Lockout(request()));
 
         $seconds = max(
-            $account ? RateLimiter::availableIn($this->throttleKey()) : 0,
-            $ip      ? RateLimiter::availableIn($this->ipThrottleKey()) : 0,
+            $account ? RateLimiter::availableIn($this->accountKey()) : 0,
+            $ip      ? RateLimiter::availableIn($this->ipKey()) : 0,
         );
 
+        // Put the message on the field the current screen actually renders,
+        // otherwise the user gets a silent no-op.
+        $field = match ($this->step) {
+            'password' => 'password',
+            'verify'   => 'code',
+            default    => 'identifier',
+        };
+
         throw ValidationException::withMessages([
-            'identifier' => __('auth.throttle', [
+            $field => __('auth.throttle', [
                 'seconds' => $seconds,
                 'minutes' => ceil($seconds / 60),
             ]),
         ]);
-    }
-
-    protected function throttleKey(): string
-    {
-        $bucket = $this->resolvedUserId !== null
-            ? 'uid:'.$this->resolvedUserId
-            : 'id:'.Str::transliterate(Str::lower(trim($this->identifier)));
-
-        return 'login|'.$bucket.'|'.request()->ip();
     }
 }

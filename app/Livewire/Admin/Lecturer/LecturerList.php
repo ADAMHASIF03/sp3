@@ -15,6 +15,7 @@ use Livewire\Attributes\Title;
 use App\Models\Faculty;
 use App\Models\Department;
 use App\Support\DepartmentTagging;
+use App\Support\LoginCodeService;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Url;
 #[Title('Admin | Lecturer ')]
@@ -34,6 +35,16 @@ class LecturerList extends Component
     /** '' | tagged | untagged | untagged_teaching — whitelisted in render(). In the URL so the dashboard can link here. */
     #[Url(as: 'tagging')]
     public $taggingFilter = '';
+
+    /**
+     * '' | no_email | not_activated — whitelisted in render().
+     *
+     * Login needs a mailbox: no email means no verification code, which means
+     * the lecturer can never sign in. This filter is how that gets found before
+     * evaluation week rather than during it.
+     */
+    #[Url(as: 'account')]
+    public $accountFilter = '';
 
     /** Set-department modal. Both client-writable — re-validated in saveDepartment(). */
     public $editingLecturerId = null;
@@ -144,9 +155,14 @@ class LecturerList extends Component
         $this->closeSetDepartment();
     }
 
+    public function updatingAccountFilter()
+    {
+        $this->resetPage();
+    }
+
     public function clearFilters()
     {
-        $this->reset(['search', 'sortBy', 'facultyFilter', 'departmentFilter', 'taggingFilter']);
+        $this->reset(['search', 'sortBy', 'facultyFilter', 'departmentFilter', 'taggingFilter', 'accountFilter']);
         $this->resetPage();
     }
 
@@ -288,7 +304,17 @@ class LecturerList extends Component
 
         $user->update(['password' => null]);
 
-        Toaster::success("Password reset for {$user->name}. They'll set a new one on their next login.");
+        // Any code already sitting in their inbox is void — the next login
+        // issues a fresh one.
+        app(LoginCodeService::class)->revokeAll($user);
+
+        if (blank($user->email)) {
+            Toaster::warning("Password cleared for {$user->name}, but they have no email address — they cannot receive a verification code and will not be able to sign in until one is set.");
+
+            return;
+        }
+
+        Toaster::success("Password reset for {$user->name}. They'll verify by email and choose a new one at next login.");
     }
 
     /**
@@ -377,13 +403,18 @@ class LecturerList extends Component
             ? $this->taggingFilter
             : '';
 
+        $account = in_array($this->accountFilter, ['no_email', 'not_activated'], true)
+            ? $this->accountFilter
+            : '';
+
         $lecturers = Lecturer::query()
             ->with(["user", "faculty", "department.head.user", "headedDepartment"])
 
             ->when($this->search, function ($query) {
                 $query->where(function ($q) {
                     $q->whereHas('user', function ($userQuery) {
-                        $userQuery->where('name', 'like', '%' . $this->search . '%');
+                        $userQuery->where('name', 'like', '%' . $this->search . '%')
+                            ->orWhere('email', 'like', '%' . $this->search . '%');
                     })
                         ->orWhere('staff_number', 'like', '%' . $this->search . '%');
                 });
@@ -412,6 +443,11 @@ class LecturerList extends Component
                 ->whereNull('lecturers.department_id')
                 ->whereHas('teachingAssignments', fn ($t) => $t->whereIn('academic_sessions_id', $activeSessionIds)))
 
+            ->when($account === 'no_email', fn ($q) => $q
+                ->whereHas('user', fn ($u) => $u->whereNull('email')->orWhere('email', '')))
+            ->when($account === 'not_activated', fn ($q) => $q
+                ->whereHas('user', fn ($u) => $u->whereNull('password')->orWhere('password', '')))
+
             ->when($this->sortBy === 'staff_asc', fn ($q) => $q->orderBy('staff_number', 'asc'))
             ->when($this->sortBy === 'staff_desc', fn ($q) => $q->orderBy('staff_number', 'desc'))
 
@@ -431,6 +467,7 @@ class LecturerList extends Component
                 ? Department::where('faculty_id', $this->facultyFilter)->orderBy('name')->get()
                 : collect(),
             "orphanCount" => Lecturer::whereNull('faculty_id')->count(),
+            "noEmailCount" => Lecturer::whereHas('user', fn ($u) => $u->whereNull('email')->orWhere('email', ''))->count(),
             "untaggedTeachingCount" => DepartmentTagging::untaggedTeachingCount($activeSessionIds),
             "editing" => $this->editingLecturerId
                 ? Lecturer::with(['user', 'faculty', 'department', 'headedDepartment'])->find((int) $this->editingLecturerId)

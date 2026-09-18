@@ -72,11 +72,27 @@ class LecturerHelpQuestion extends Component
                 'items' => [
                     [
                         'question' => 'How do I log in to the system?',
-                        'answer' => 'Enter your registered email and password on the login page and click Log In.',
+                        'answer' => 'Enter your staff number or university email on the login page and click Continue, then enter your password. There is no separate username — your staff number is enough.',
+                    ],
+                    [
+                        'question' => 'This is my first time. How do I set up my account?',
+                        'answer' => 'Enter your staff number or university email and click Continue. The system emails a 6-digit verification code to your university mailbox. Enter the code, then choose your password. You will be signed in straight away.',
+                    ],
+                    [
+                        'question' => 'The verification code has not arrived. What should I do?',
+                        'answer' => 'Check your spam or junk folder first. The code is valid for 10 minutes. If it still has not come, use Resend code on the same screen. If nothing arrives at all, your university email may be missing from the system — contact the Help Desk.',
                     ],
                     [
                         'question' => 'What should I do if I forget my password?',
-                        'answer' => 'Use the available password reset option. If you still cannot access your account, contact the Help Desk.',
+                        'answer' => 'On the password screen, click Forgot your password? The system emails a 6-digit code to your university mailbox. Enter the code and you can choose a new password.',
+                    ],
+                    [
+                        'question' => 'My account is locked. How long until I can try again?',
+                        'answer' => 'After several wrong attempts the account is locked for 15 minutes. Wait, then try again — requesting a new verification code does not unlock it any sooner.',
+                    ],
+                    [
+                        'question' => 'Should I share my verification code with anyone?',
+                        'answer' => 'No. Nobody from the university will ever ask you for it, including the Help Desk. A code is all someone needs to take over your account.',
                     ],
                     [
                         'question' => 'How do I log out?',

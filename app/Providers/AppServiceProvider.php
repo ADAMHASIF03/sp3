@@ -1,18 +1,17 @@
 <?php
 
 namespace App\Providers;
-use Livewire\Livewire;
+
 use App\Http\Middleware\AdminMiddleware;
 use App\Http\Middleware\LectureMiddleware;
 use App\Http\Middleware\StudentMiddleware;
-
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\Validation\Rules\Password;
+use Livewire\Livewire;
 
 class AppServiceProvider extends ServiceProvider
 {
-
-
     /**
      * Register any application services.
      */
@@ -24,10 +23,8 @@ class AppServiceProvider extends ServiceProvider
     /**
      * Bootstrap any application services.
      */
-       public function boot(): void
+    public function boot(): void
     {
-        
-
         if (app()->environment('production')) {
             URL::forceScheme('https');
             $this->app['request']->server->set('HTTPS', true);
@@ -41,6 +38,14 @@ class AppServiceProvider extends ServiceProvider
             LectureMiddleware::class,
             StudentMiddleware::class,
         ]);
-    }
 
+        // One password rule for the whole system. Both the login screen and
+        // Settings > Password call Password::defaults(), so changing it here
+        // changes it everywhere.
+        //
+        // No uncompromised() check: it calls the Have I Been Pwned API on every
+        // password change, and a request that hangs would block activation for
+        // 2,800 students during evaluation week.
+        Password::defaults(fn () => Password::min(8)->mixedCase()->numbers());
+    }
 }

@@ -2,13 +2,12 @@
 
 namespace App\Models;
 
-// use Illuminate\Contracts\Auth\MustVerifyEmail;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Str;
-use Illuminate\Database\Eloquent\Relations\HasOne;
-use Illuminate\Database\Eloquent\Casts\Attribute;
 
 class User extends Authenticatable
 {
@@ -18,14 +17,15 @@ class User extends Authenticatable
     /**
      * The attributes that are mass assignable.
      *
+     * 'role' is deliberately absent — it decides what the account can see, so
+     * it is only ever set with forceFill() by the seeder or an import.
+     *
      * @var list<string>
      */
     protected $fillable = [
         'name',
         'email',
         'password',
-        'date_of_birth',
-
     ];
 
     /**
@@ -46,9 +46,7 @@ class User extends Authenticatable
     protected function casts(): array
     {
         return [
-            'email_verified_at' => 'datetime',
             'password' => 'hashed',
-            'date_of_birth' => 'date',
         ];
     }
 
@@ -63,6 +61,12 @@ class User extends Authenticatable
         );
     }
 
+    /** Never signed in — no password chosen yet. */
+    public function isActivated(): bool
+    {
+        return filled($this->password);
+    }
+
     /**
      * Get the user's initials
      */
@@ -71,7 +75,7 @@ class User extends Authenticatable
         return Str::of($this->name)
             ->explode(' ')
             ->take(2)
-            ->map(fn($word) => Str::substr($word, 0, 1))
+            ->map(fn ($word) => Str::substr($word, 0, 1))
             ->implode('');
     }
 
@@ -93,7 +97,6 @@ class User extends Authenticatable
     public function isLecturer()
     {
         return $this->role === 'Lecturer';
-
     }
 
     public function isStudent()

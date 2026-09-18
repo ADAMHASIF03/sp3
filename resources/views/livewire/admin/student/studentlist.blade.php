@@ -18,6 +18,12 @@
                     {{ $activeSessions->map(fn ($s) => "Sem {$s->term} {$s->academic_year}")->join(' | ') }}
                 @endif
                 </p>
+                @if ($noEmailCount > 0)
+                    <p class="mt-1 text-xs text-red-600 dark:text-red-400">
+                        {{ $noEmailCount }} student(s) have no email address — they cannot receive a verification code, so they cannot sign in or submit an evaluation.
+                        <button type="button" wire:click="$set('accountFilter', 'no_email')" class="font-semibold underline">Show them</button>
+                    </p>
+                @endif
               </div>
             </div>
             <!-- End Header -->
@@ -71,11 +77,19 @@
                         @endforeach
                     </select>
                 </div>
+
+                <div class="w-full md:w-52">
+                    <select wire:model.live="accountFilter" class="skydash-select text-sm">
+                        <option value="">All account status</option>
+                        <option value="no_email">No email · cannot sign in</option>
+                        <option value="not_activated">Never signed in</option>
+                    </select>
+                </div>
               </div>
 
               <!-- Right Side: Clear Filters (if any active) -->
               <div class="flex justify-end">
-                @if ($search || $programmeFilter || $facultyFilter)
+                @if ($search || $programmeFilter || $facultyFilter || $accountFilter)
                   <button wire:click="clearFilters"
                     class="inline-flex items-center gap-x-2 rounded-lg bg-[var(--skydash-primary-600)] px-3 py-2 text-sm font-medium text-white hover:opacity-90">
                     <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -160,6 +174,17 @@
                         class="text-sm font-semibold text-gray-800 hover:text-[var(--skydash-primary-600)] hover:underline cursor-pointer dark:text-neutral-200">
                         {{ $student->user->name ?? 'No Name' }}
                         </a>
+
+                        {{-- Email is a login key now, so it belongs on the list. --}}
+                        @if (filled($student->user?->email))
+                            <div class="mt-0.5 text-xs text-gray-500 dark:text-neutral-400">
+                                {{ $student->user->email }}
+                            </div>
+                        @else
+                            <div class="mt-0.5 inline-flex items-center gap-1 rounded bg-red-50 px-1.5 py-0.5 text-xs font-medium text-red-700 dark:bg-red-900/30 dark:text-red-300">
+                                No email · cannot sign in
+                            </div>
+                        @endif
                     </td>
 
                     <!-- Matric Number -->

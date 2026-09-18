@@ -14,6 +14,9 @@ use Livewire\Attributes\Title;
 use App\Models\User;
 use App\Models\Faculty;
 use App\Models\Programme;
+use App\Support\LoginCodeService;
+use Illuminate\Support\Facades\DB;
+use Livewire\Attributes\Url;
 
 #[Title('Admin | Student ')]
 
@@ -25,6 +28,15 @@ class StudentList extends Component
     public $sortBy = null;
     public $facultyFilter = null;
     public $programmeFilter = '';
+
+    /**
+     * '' | no_email | not_activated — whitelisted in render().
+     *
+     * A student with no email cannot receive a verification code, so they
+     * cannot sign in and cannot evaluate anyone. Findable from here.
+     */
+    #[Url(as: 'account')]
+    public $accountFilter = '';
 
     public $studentToDelete = null;
     public $showDeleteConfirm = false;
@@ -158,7 +170,12 @@ class StudentList extends Component
 
     public function clearFilters()
     {
-        $this->reset(['search', 'sortBy', 'facultyFilter', 'programmeFilter']);
+        $this->reset(['search', 'sortBy', 'facultyFilter', 'programmeFilter', 'accountFilter']);
+        $this->resetPage();
+    }
+
+    public function updatingAccountFilter()
+    {
         $this->resetPage();
     }
 
@@ -205,7 +222,17 @@ class StudentList extends Component
 
         $user->update(['password' => null]);
 
-        Toaster::success("Password reset for {$user->name}. They'll set a new one on their next login.");
+        // Any code already sitting in their inbox is void — the next login
+        // issues a fresh one.
+        app(LoginCodeService::class)->revokeAll($user);
+
+        if (blank($user->email)) {
+            Toaster::warning("Password cleared for {$user->name}, but they have no email address — they cannot receive a verification code and will not be able to sign in until one is set.");
+
+            return;
+        }
+
+        Toaster::success("Password reset for {$user->name}. They'll verify by email and choose a new one at next login.");
     }
 
     public function resetAllStudentPasswords(): void
@@ -216,7 +243,16 @@ class StudentList extends Component
         // scoped to students ONLY. Lecturers and admins are never touched.
         $count = User::where('role', 'Student')->update(['password' => null]);
 
-        Toaster::success("{$count} student account(s) reset. Students will set a new password on next login.");
+        // Every outstanding student code is dead too, or an old email could
+        // still be used to claim a freshly-reset account.
+        DB::table('login_codes')
+            ->join('users', 'users.id', '=', 'login_codes.user_id')
+            ->where('users.role', 'Student')
+            ->whereNull('login_codes.consumed_at')
+            ->whereNull('login_codes.voided_at')
+            ->update(['login_codes.voided_at' => now(), 'login_codes.updated_at' => now()]);
+
+        Toaster::success("{$count} student account(s) reset. Each student will verify by email and choose a new password at next login.");
     }
 
 
@@ -224,6 +260,10 @@ class StudentList extends Component
     {
     $activeSessions = AcademicSession::current()->get();
     $activeSessionIds = $activeSessions->pluck('academic_sessions_id');
+
+    $account = in_array($this->accountFilter, ['no_email', 'not_activated'], true)
+        ? $this->accountFilter
+        : '';
 
     $students = Student::query()
         ->with(['user', 'programme.faculty'])
@@ -233,11 +273,17 @@ class StudentList extends Component
             ->when($this->search, function ($query) {
                 $query->where(function ($q) {
                     $q->whereHas('user', function ($userQuery) {
-                        $userQuery->where('name', 'like', '%' . $this->search . '%');
+                        $userQuery->where('name', 'like', '%' . $this->search . '%')
+                            ->orWhere('email', 'like', '%' . $this->search . '%');
                     })
                         ->orWhere('matric_number', 'like', '%' . $this->search . '%');
                 });
             })
+
+            ->when($account === 'no_email', fn ($q) => $q
+                ->whereHas('user', fn ($u) => $u->whereNull('email')->orWhere('email', '')))
+            ->when($account === 'not_activated', fn ($q) => $q
+                ->whereHas('user', fn ($u) => $u->whereNull('password')->orWhere('password', '')))
 
             ->when($this->facultyFilter, fn ($q) => $q->whereHas('programme',
                 fn ($sub) => $sub->where('faculty_id', $this->facultyFilter)))
@@ -280,6 +326,7 @@ class StudentList extends Component
         'programmes'     => $this->facultyFilter
             ? Programme::where('faculty_id', $this->facultyFilter)->orderBy('programme_name')->get()
             : collect(),
+        'noEmailCount'   => Student::whereHas('user', fn ($u) => $u->whereNull('email')->orWhere('email', ''))->count(),
         ]);
     }
 }
