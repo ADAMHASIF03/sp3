@@ -8,7 +8,11 @@
 #   Build:    docker compose build
 # ---------------------------------------------------------------------------
 
-ARG PHP_VERSION=8.3
+# Must match the PHP that composer.lock was resolved on. Herd and CI both run
+# 8.4, and the lock requires >= 8.4.1 — on 8.3 the app refuses to boot with
+# "Composer detected issues in your platform". 8.3 is also security-fixes-only
+# from 2026, so a new production system belongs on 8.4 regardless.
+ARG PHP_VERSION=8.4
 ARG NODE_VERSION=22
 
 
@@ -53,6 +57,26 @@ RUN npm ci --no-audit --no-fund
 # getScoreColor()/getScoreBar() helpers return class strings from app/.
 # Without app/ present those classes get tree-shaken out of the CSS.
 COPY . .
+
+# vendor/ is excluded by .dockerignore (it is rebuilt in the vendor stage), but
+# resources/css/app.css reaches into it:
+#
+#   @import "../../vendor/livewire/flux/dist/flux.css";
+#   @source "../../vendor/livewire/livewire/src";
+#   @source "../../vendor/masmerise/livewire-toaster/resources/views/*.blade.php";
+#
+# The @source lines fail quietly — a glob that matches nothing just means those
+# classes get tree-shaken out, so the build passes and the UI is subtly wrong.
+# The @import is a hard error:
+#
+#   [@tailwindcss/vite:generate:build] Can't resolve
+#   '../../vendor/livewire/flux/dist/flux.css' in '/app/resources/css'
+#
+# It only shows up in Docker, because a Herd checkout always has vendor/ sitting
+# there. Pull it from the vendor stage so the CSS builds against the same
+# dependency set the app will run on.
+COPY --from=vendor /app/vendor ./vendor
+
 RUN npm run build
 
 
