@@ -5,9 +5,7 @@ namespace App\Livewire\Admin\Report;
 use Livewire\Component;
 use Livewire\Attributes\Title;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
-use App\Support\ReportPdf;
-use Masmerise\Toaster\Toaster;
+use App\Livewire\Concerns\ExportsReportPdf;
 use App\Support\EvaluationScoring;
 use App\Support\EvaluationStats;
 
@@ -15,6 +13,11 @@ use App\Support\EvaluationStats;
 #[Title('Admin | View Report')]
 class ViewReport extends Component
 {
+    // Queues the PDF render on the `reports` queue rather than holding a
+    // PHP-FPM worker for the length of a Chromium launch.
+    // CLAUDE.md: "Browsershot NEVER runs in a web request."
+    use ExportsReportPdf;
+
     public $lecturer_id;
     public $course_id;
     public $academic_sessions_id;
@@ -142,7 +145,8 @@ class ViewReport extends Component
         return $out;
     }
 
-    private function buildReportData(): array
+    /** protected, not private: the ExportsReportPdf trait calls this. */
+    protected function buildReportData(): array
     {
         $sectionRows = [];
         $chartBars   = [];
@@ -190,36 +194,10 @@ class ViewReport extends Component
         ];
     }
 
-    public function exportToPdf()
-    {
-        if (($this->overallStats['total_students'] ?? 0) === 0) {
-            Toaster::error('Cannot export — no students have responded to this evaluation yet.');
-            return;
-        }
-
-        $html = view('pdf.evaluation-report', $this->buildReportData())->render();
-
-        try {
-            $pdf = ReportPdf::fromHtml($html);
-        } catch (\Throwable $e) {
-            Log::error('Evaluation report PDF failed', [
-                'error'    => $e->getMessage(),
-                'class'    => get_class($e),
-                'lecturer' => $this->lecturer_id,
-                'course'   => $this->course_id,
-            ]);
-            Toaster::error('Could not generate the report. Please try again.');
-            return;
-        }
-
-        $filename = 'LaporanSoalSelidik_'
-            . str($this->subjectInfo->course_code ?? 'kursus')->slug('_') . '_'
-            . now()->format('d-m-Y') . '.pdf';
-
-        return response()->streamDownload(fn () => print($pdf), $filename, [
-            'Content-Type' => 'application/pdf',
-        ]);
-    }
+    // exportToPdf(), checkExport() and dismissExport() now live in the
+    // ExportsReportPdf trait — the same three methods were copy-pasted across
+    // this component, FacultyViewReport and (by inheritance) DepartmentViewReport,
+    // which is how the un-queued Browsershot call ended up in three places.
 
     public function render()
     {

@@ -5,7 +5,22 @@
 #   docker compose up -d
 #   docker compose logs -f app
 #
-# One image, three roles (app / queue / scheduler) + nginx, Redis, MariaDB.
+# One image, three roles (app / queue / scheduler) + nginx, Redis, MariaDB,
+# and a certbot sidecar that owns TLS for sp3.uis.edu.my.
+#
+# FIRST BOOT ON A NEW SERVER — in order:
+#   1.  mkdir -p /srv/esoalselidik/backups
+#   2.  cp .env.example /srv/esoalselidik/.env   && edit it
+#   3.  cp /srv/esoalselidik/.env .env           (compose reads ./.env)
+#   4.  ./docker/certbot/init-cert.sh            (self-signed placeholder,
+#                                                 then the real certificate)
+#   5.  docker compose build
+#   6.  docker compose run --rm app php artisan migrate --force
+#   7.  docker compose up -d
+#
+# Step 3 matters: compose variable interpolation (${DB_DATABASE} below) reads
+# ./.env, NOT the env_file: key. Without it MariaDB initialises with empty
+# credentials.
 # ---------------------------------------------------------------------------
 
 x-app-image: &app-image
@@ -27,6 +42,10 @@ x-app-image: &app-image
     - ${APP_ENV_FILE:-.env}
   volumes:
     # The env file stays outside the image — secrets never get baked into a layer.
+    #
+    # NOTE: if this file does not exist, Docker silently creates a DIRECTORY
+    # here and the app fails with a confusing "APP_KEY missing". Always create
+    # .env before the first `up`.
     - ./${APP_ENV_FILE:-.env}:/var/www/html/.env:ro
     # Uploaded manuals and generated files survive redeploys.
     - storage-app:/var/www/html/storage/app
@@ -46,21 +65,24 @@ services:
     <<: *app-image
     environment:
       CONTAINER_ROLE: app
-      # Flip to "false" once you'd rather run migrations as a deliberate step:
-      #   docker compose exec app php artisan migrate --force
-      RUN_MIGRATIONS: "true"
+      # Migrations are a deliberate deploy step, not a side effect of booting:
+      #   docker compose run --rm app php artisan migrate --force
+      # Leaving this "true" turns a failed migration into a restart loop that
+      # retries against a half-migrated schema.
+      RUN_MIGRATIONS: "false"
     # Chromium writes to /dev/shm and Docker's 64 MB default makes it crash
     # with an opaque "Target closed" error. This is the fix for that.
     shm_size: 512mb
     healthcheck:
-      test: ["CMD-SHELL", "php -r 'exit(0);'"]
+      # Actually exercises the FPM socket rather than just proving PHP runs.
+      test: ["CMD-SHELL", "SCRIPT_NAME=/fpm-ping SCRIPT_FILENAME=/fpm-ping REQUEST_METHOD=GET cgi-fcgi -bind -connect 127.0.0.1:9000 | grep -q pong"]
       interval: 30s
       timeout: 5s
       retries: 3
       start_period: 60s
 
   # -------------------------------------------------------------------------
-  # nginx
+  # nginx — public edge, terminates TLS
   # -------------------------------------------------------------------------
   web:
     build:
@@ -70,12 +92,22 @@ services:
     image: esoalselidik/web:latest
     restart: unless-stopped
     ports:
-      # Host-only bind: put Caddy/nginx/a DO load balancer in front for TLS.
-      # Change to "80:80" only if this container is your public edge.
-      - "127.0.0.1:8080:80"
+      # This container IS the public edge. BTM forwards 80 and 443 here.
+      # Port 80 is required — ACME HTTP-01 validation and the HTTPS redirect
+      # both live there.
+      - "80:80"
+      - "443:443"
     volumes:
       # So the public/storage symlink resolves to real files.
       - storage-app:/var/www/html/storage/app:ro
+      # Certificates, written by certbot, read by nginx.
+      - certbot-conf:/etc/letsencrypt:ro
+      # ACME challenge webroot.
+      - certbot-www:/var/www/certbot:ro
+    # Reload every 6h so a renewed certificate is picked up without a restart.
+    command: >
+      sh -c "while :; do sleep 6h & wait $${!}; nginx -s reload; done &
+             nginx -g 'daemon off;'"
     depends_on:
       app:
         condition: service_started
@@ -88,6 +120,22 @@ services:
       start_period: 40s
 
   # -------------------------------------------------------------------------
+  # certbot — obtains and renews the TLS certificate
+  #
+  # Tries renewal every 12h. Let's Encrypt renews at 30 days remaining, so
+  # most wake-ups are no-ops. nginx picks the new cert up on its 6h reload.
+  # -------------------------------------------------------------------------
+  certbot:
+    image: certbot/certbot:latest
+    restart: unless-stopped
+    volumes:
+      - certbot-conf:/etc/letsencrypt
+      - certbot-www:/var/www/certbot
+    entrypoint: >
+      sh -c "trap exit TERM; while :; do certbot renew --webroot -w /var/www/certbot --quiet; sleep 12h & wait $${!}; done"
+    networks: [internal]
+
+  # -------------------------------------------------------------------------
   # Queue worker — this is where Browsershot runs
   # -------------------------------------------------------------------------
   queue:
@@ -95,9 +143,14 @@ services:
     environment:
       CONTAINER_ROLE: queue
       QUEUE_TIMEOUT: "180"
+      # WITHOUT THIS the worker listens on "default" only and every PDF export
+      # queued to "reports" sits there forever with no error. CLAUDE.md
+      # requires Browsershot to run on the reports queue.
+      # Order matters: reports is drained first.
+      QUEUE_NAMES: "reports,default"
     # ONE worker, deliberately. Each PDF spawns a Chromium at 150-300 MB;
-    # scaling this to 4 is how you OOM a 4 GB droplet and take MariaDB with it.
-    # If exports back up, raise this only after raising droplet RAM.
+    # scaling this to 4 is how you OOM the box and take MariaDB with it.
+    # If exports back up, raise this only after raising RAM.
     shm_size: 512mb
     stop_grace_period: 60s
 
@@ -116,10 +169,14 @@ services:
   redis:
     image: redis:7-alpine
     restart: unless-stopped
+    # noeviction is right for queue durability — jobs must not be dropped —
+    # but it means a FULL Redis rejects writes, and since sessions live here
+    # that presents as "nobody can log in". 1gb on an 8 GB box buys headroom
+    # that 256mb did not.
     command: >
       redis-server
       --appendonly yes
-      --maxmemory 256mb
+      --maxmemory 1gb
       --maxmemory-policy noeviction
     volumes:
       - redis-data:/data
@@ -144,8 +201,9 @@ services:
     volumes:
       - db-data:/var/lib/mysql
       - ./docker/mariadb/my.cnf:/etc/mysql/conf.d/zz-app.cnf:ro
-      # Nightly mysqldump target — see docker/README.md
-      - ./backups:/backups
+      # Absolute path: the CI runner's workspace gets git-cleaned between
+      # deploys, so a relative ./backups would be wiped along with its dumps.
+      - /srv/esoalselidik/backups:/backups
     networks: [internal]
     healthcheck:
       test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
@@ -159,8 +217,10 @@ networks:
     driver: bridge
 
 volumes:
-  # Losing any of these three loses real data. Snapshot the droplet, and run
-  # the mysqldump job in docker/README.md — volumes are not a backup.
+  # Losing any of these loses real data. Run the mysqldump job in
+  # docker/README.md — volumes are not a backup.
   db-data:
   redis-data:
   storage-app:
+  certbot-conf:
+  certbot-www:

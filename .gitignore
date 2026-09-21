@@ -17,3 +17,15 @@ Homestead.yaml
 npm-debug.log
 yarn-error.log
 
+# Composer credentials for private repositories — never commit.
+/auth.json
+
+# Scratch folder where downloaded files land. Not part of the application.
+/Claude outputs/
+
+# Editors
+/.fleet
+/.idea
+/.nova
+/.vscode
+/.zed

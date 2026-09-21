@@ -1,6 +1,7 @@
 <?php
 
 //the rest
+use App\Http\Controllers\ReportDownloadController;
 use App\Livewire\Settings\Appearance;
 use App\Livewire\Settings\Password;
 use App\Livewire\Settings\Profile;
@@ -96,6 +97,19 @@ Route::middleware(['auth'])->group(function () {
     Route::get('settings/profile', Profile::class)->name('settings.profile');
     Route::get('settings/password', Password::class)->name('settings.password');
     Route::get('settings/appearance', Appearance::class)->name('settings.appearance');
+
+    /*
+     | Download a finished report PDF.
+     |
+     | Deliberately not under 'admin' or 'lecturer': admins, faculty viewers and
+     | HODs all export reports, and the role check already happened when the
+     | export was queued. 'auth' only keeps guests out — ReportDownloadController
+     | does the object-level check, matching the export's stored user_id against
+     | the caller. A UUID belonging to someone else returns 404, not 403, so a
+     | guess cannot confirm that another user's export exists.
+     */
+    Route::get('/reports/export/{export}', ReportDownloadController::class)
+        ->name('reports.export.download');
 
 });
 

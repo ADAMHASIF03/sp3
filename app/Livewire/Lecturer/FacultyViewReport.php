@@ -5,16 +5,19 @@ namespace App\Livewire\Lecturer;
 use Livewire\Component;
 use Livewire\Attributes\Title;
 use Illuminate\Support\Facades\DB;
-use App\Support\ReportPdf;
+use App\Livewire\Concerns\ExportsReportPdf;
 use App\Support\EvaluationScoring;
 use App\Support\EvaluationStats;
-use Masmerise\Toaster\Toaster;
-use Illuminate\Support\Facades\Log;
 use Livewire\Attributes\Locked;
 
 #[Title('Lecturer | Faculty Report')]
 class FacultyViewReport extends Component
 {
+    // Queues the PDF render on the `reports` queue rather than holding a
+    // PHP-FPM worker for the length of a Chromium launch.
+    // CLAUDE.md: "Browsershot NEVER runs in a web request."
+    use ExportsReportPdf;
+
     #[Locked] public $lecturer_id;
     #[Locked] public $course_id;
     #[Locked] public $academic_sessions_id;
@@ -206,39 +209,17 @@ class FacultyViewReport extends Component
         ];
     }
 
-    public function exportToPdf()
+    /**
+     * Exporting must clear the same gates as viewing.
+     *
+     * This is the hook the ExportsReportPdf trait calls before it queues
+     * anything. DepartmentViewReport overrides ensureAuthorized() with the HOD
+     * check, so it inherits this protection without touching that file — which
+     * is exactly what the old copy-pasted exportToPdf() was relying on too.
+     */
+    protected function ensureExportAuthorized(): void
     {
-
-    $this->ensureAuthorized();
-
-
-        if (($this->overallStats['total_students'] ?? 0) === 0) {
-            Toaster::error('Cannot export — no students have responded to this evaluation yet.');
-            return;
-        }
-
-        $html = view('pdf.evaluation-report', $this->buildReportData())->render();
-
-        try {
-            $pdf = ReportPdf::fromHtml($html);
-        } catch (\Throwable $e) {
-            Log::error('Evaluation report PDF failed', [
-                'error'    => $e->getMessage(),
-                'class'    => get_class($e),
-                'lecturer' => $this->lecturer_id,
-                'course'   => $this->course_id,
-            ]);
-            Toaster::error('Could not generate the report. Please try again.');
-            return;
-        }
-
-        $filename = 'LaporanSoalSelidik_'
-            . str($this->subjectInfo->course_code ?? 'kursus')->slug('_') . '_'
-            . now()->format('d-m-Y') . '.pdf';
-
-        return response()->streamDownload(fn () => print($pdf), $filename, [
-            'Content-Type' => 'application/pdf',
-        ]);
+        $this->ensureAuthorized();
     }
 
     public function render()

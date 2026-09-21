@@ -24,3 +24,14 @@ Artisan::command('inspire', function () {
 
 Schedule::command('model:prune', ['--model' => [LoginCode::class]])
     ->dailyAt('03:15');
+
+/*
+| Generated report PDFs live in storage/app/exports, inside the storage-app
+| volume. Their Redis status key self-expires; the file does not. Without this
+| the directory grows for the life of the server, and the first symptom is
+| MariaDB refusing writes because the host ran out of disk.
+|
+| In production the `scheduler` container runs schedule:work, so no host cron
+| is needed — the note above about `* * * * *` applies to Herd only.
+*/
+Schedule::command('reports:prune-exports')->hourly();

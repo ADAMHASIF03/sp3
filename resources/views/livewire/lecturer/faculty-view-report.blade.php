@@ -14,17 +14,39 @@
                     </p>
 				</div>
 
+        {{-- exportToPdf() now only queues a job, so it returns in milliseconds.
+             wire:loading would flash and vanish while the PDF is still rendering,
+             so the button state follows $exportStatus, which tracks the job. --}}
         <button type="button" wire:click="exportToPdf"
             class="inline-flex items-center gap-2 rounded-lg bg-brand-800 px-4 py-2 text-[13.5px] font-semibold text-white transition hover:bg-brand-900 disabled:opacity-60"
-            wire:loading.attr="disabled" wire:target="exportToPdf">
-            <svg wire:loading wire:target="exportToPdf" class="size-4 animate-spin" viewBox="0 0 24 24" fill="none">
+            @disabled($exportStatus === 'queued')>
+            <svg @class(['size-4 animate-spin', 'hidden' => $exportStatus !== 'queued']) viewBox="0 0 24 24" fill="none">
                 <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/>
                 <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/>
             </svg>
-            <span wire:loading.remove wire:target="exportToPdf">Export report</span>
-            <span wire:loading wire:target="exportToPdf">Generating…</span>
+            <span>{{ $exportStatus === 'queued' ? 'Generating…' : 'Export report' }}</span>
         </button>
     </div>
+
+    {{-- ============ EXPORT STATUS ============ --}}
+    @if ($exportStatus === 'queued')
+        {{-- wire:poll justification (CLAUDE.md): a background job has no other way
+             to tell the component it finished. This block only renders while a
+             render is in flight, so an idle report page makes no extra requests. --}}
+        <div wire:poll.2s="checkExport"
+            class="mb-3 flex items-center gap-2 rounded-xl border border-line bg-white px-[18px] py-3 text-[13.5px] text-gray-700 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-300">
+            <svg class="size-4 animate-spin" viewBox="0 0 24 24" fill="none">
+                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/>
+                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/>
+            </svg>
+            Laporan sedang dijana. Muat turun akan bermula secara automatik.
+        </div>
+    @elseif ($exportStatus === 'failed')
+        <div class="mb-3 flex items-start justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-[18px] py-3 text-[13.5px] text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300">
+            <span>{{ $exportMessage }}</span>
+            <button type="button" wire:click="dismissExport" class="shrink-0 font-semibold underline">Tutup</button>
+        </div>
+    @endif
 
     {{-- ============ OVERALL ============ --}}
     <div class="mb-3 rounded-xl bg-brand-800 px-[18px] py-5">
@@ -154,6 +176,13 @@
 
 @script
 <script>
+    // The queue job finished. Send the browser to the download route rather than
+    // returning the file through Livewire — a multi-MB PDF must not ride along
+    // inside a component update. ReportDownloadController re-checks ownership.
+    $wire.on('report-export-ready', ({ url }) => {
+        window.location.href = url;
+    });
+
     @include('partials.questions-chart-js')
 </script>
 @endscript

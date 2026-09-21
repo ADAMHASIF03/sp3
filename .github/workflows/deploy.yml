@@ -1,0 +1,149 @@
+# ---------------------------------------------------------------------------
+# Deploy to the UIS on-prem server (sp3.uis.edu.my / 172.17.1.59)
+#
+# Runs on a SELF-HOSTED runner installed on that box. The runner polls GitHub
+# outbound, so nothing needs to reach the server from the internet — no SSH
+# key in GitHub, no inbound port 22. That is why sshd stays campus-only.
+#
+# Runner setup (once, on the server, as the `deploy` user):
+#   sudo -u deploy -i
+#   mkdir -p ~/actions-runner && cd ~/actions-runner
+#   # download + configure per GitHub's Settings → Actions → Runners page
+#   ./config.sh --url https://github.com/<org>/<repo> --token <TOKEN> \
+#               --labels self-hosted,linux,x64,sp3 --unattended
+#   sudo ./svc.sh install deploy && sudo ./svc.sh start
+#
+# The `deploy` user must be in the docker group and must NOT be in sshd's
+# AllowUsers — it holds root-equivalent power via docker and needs no login.
+# ---------------------------------------------------------------------------
+name: deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Never let two deploys interleave — the second would build while the first
+# is mid-migration.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: [self-hosted, linux, x64, sp3]
+    environment: production
+    timeout-minutes: 30
+
+    env:
+      ENV_SOURCE: /srv/esoalselidik/.env
+      IMAGE_TAG: ${{ github.sha }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # -------------------------------------------------------------------
+      # Preflight. Fail loudly and early rather than half-deploying.
+      # -------------------------------------------------------------------
+      - name: Preflight
+        run: |
+          set -euo pipefail
+          test -f "${ENV_SOURCE}" \
+            || { echo "::error::${ENV_SOURCE} missing — create it before deploying"; exit 1; }
+          test -d /srv/esoalselidik/backups \
+            || { echo "::error::/srv/esoalselidik/backups missing"; exit 1; }
+          docker compose version
+
+          # actions/checkout git-cleans the workspace each run, so .env is
+          # copied in fresh. Compose needs it at ./.env for ${DB_*}
+          # interpolation as well as for the container bind mount.
+          cp "${ENV_SOURCE}" .env
+
+          # A missing .env would make Docker create a DIRECTORY at the bind
+          # mount path. Catch that here rather than in a confusing runtime error.
+          test -f .env || { echo "::error::.env is not a regular file"; exit 1; }
+
+      # -------------------------------------------------------------------
+      # Back up BEFORE touching anything. This is the rollback that matters —
+      # images roll back easily, a bad migration does not.
+      # -------------------------------------------------------------------
+      - name: Database backup
+        run: |
+          set -euo pipefail
+          if docker compose ps --status running --services 2>/dev/null | grep -qx mariadb; then
+            STAMP=$(date +%Y%m%d-%H%M%S)
+            docker compose exec -T mariadb sh -c \
+              'exec mariadb-dump --single-transaction --quick --routines \
+                 -u root -p"$MARIADB_ROOT_PASSWORD" "$MARIADB_DATABASE"' \
+              | gzip > "/srv/esoalselidik/backups/pre-deploy-${STAMP}.sql.gz"
+            echo "backup: pre-deploy-${STAMP}.sql.gz"
+            ls -1t /srv/esoalselidik/backups/pre-deploy-*.sql.gz \
+              | tail -n +15 | xargs -r rm --
+          else
+            echo "mariadb not running — first deploy, nothing to back up"
+          fi
+
+      # -------------------------------------------------------------------
+      # Build. Tagged with the commit SHA so rollback is a real option.
+      # -------------------------------------------------------------------
+      - name: Build images
+        run: |
+          set -euo pipefail
+          docker compose build --pull
+          docker tag esoalselidik/app:latest "esoalselidik/app:${IMAGE_TAG}"
+          docker tag esoalselidik/web:latest "esoalselidik/web:${IMAGE_TAG}"
+
+      - name: Start backing services
+        run: docker compose up -d mariadb redis
+
+      # -------------------------------------------------------------------
+      # Migrate as an explicit step. A failure stops the deploy here, with
+      # the old containers still serving traffic.
+      # -------------------------------------------------------------------
+      - name: Run migrations
+        run: docker compose run --rm app php artisan migrate --force
+
+      - name: Deploy
+        run: |
+          set -euo pipefail
+          docker compose up -d --remove-orphans
+          docker compose ps
+
+      # -------------------------------------------------------------------
+      # Verify. Without this the job goes green on a container that boots
+      # and then crash-loops.
+      # -------------------------------------------------------------------
+      - name: Health check
+        run: |
+          set -euo pipefail
+          for i in $(seq 1 30); do
+            if curl -fsS -o /dev/null http://127.0.0.1/up; then
+              echo "healthy after ${i} attempt(s)"; exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::/up never became healthy"
+          docker compose logs --tail=100 app web
+          exit 1
+
+      - name: Post-deploy
+        run: |
+          set -euo pipefail
+          docker compose exec -T app php artisan queue:restart
+          # Confirms the reports queue is actually being consumed — the
+          # failure mode where PDF exports queue forever is silent otherwise.
+          docker compose exec -T queue sh -c 'ps aux | grep -q "[q]ueue:work" && echo "queue worker running"'
+
+      - name: Prune old images
+        if: always()
+        run: docker image prune -f --filter "until=168h"
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### Deploy ${{ job.status }}"
+            echo "- commit: \`${IMAGE_TAG}\`"
+            echo "- rollback: \`docker compose down && docker tag esoalselidik/app:<previous-sha> esoalselidik/app:latest && docker compose up -d\`"
+          } >> "$GITHUB_STEP_SUMMARY"
