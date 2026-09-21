@@ -64,7 +64,27 @@ ${COMPOSE} up -d web
 sleep 5
 
 # ---------------------------------------------------------------------------
-# 3. Replace with the real certificate
+# 3. Remove the placeholder BEFORE asking certbot for the real one
+#
+# If live/<domain>/ already exists and certbot didn't create it (no
+# renewal/<domain>.conf), certbot refuses to overwrite and silently creates a
+# NEW lineage at live/<domain>-0001/. nginx keeps serving the self-signed file,
+# the real certificate sits unused beside it, and the renewal loop tracks the
+# wrong one. It reports success throughout.
+#
+# Safe to delete here: nginx has already loaded the placeholder into memory,
+# and a reload is only attempted after certbot has written the real files.
+# ---------------------------------------------------------------------------
+log "removing placeholder so certbot creates a clean lineage"
+
+${COMPOSE} run --rm --entrypoint sh certbot -c "
+    rm -rf /etc/letsencrypt/live/${DOMAIN} \
+           /etc/letsencrypt/archive/${DOMAIN} \
+           /etc/letsencrypt/renewal/${DOMAIN}.conf
+"
+
+# ---------------------------------------------------------------------------
+# 4. Request the real certificate
 # ---------------------------------------------------------------------------
 log "requesting certificate from Let's Encrypt"
 
@@ -74,17 +94,41 @@ if [[ "${STAGING}" == "1" ]]; then
     log "STAGING MODE — this certificate will NOT be trusted by browsers"
 fi
 
-${COMPOSE} run --rm --entrypoint certbot certbot \
-    certonly --webroot -w /var/www/certbot \
-    ${STAGING_FLAG} \
-    --email "${EMAIL}" \
-    --agree-tos \
-    --no-eff-email \
-    --force-renewal \
-    -d "${DOMAIN}"
+if ! ${COMPOSE} run --rm --entrypoint certbot certbot \
+        certonly --webroot -w /var/www/certbot \
+        ${STAGING_FLAG} \
+        --email "${EMAIL}" \
+        --agree-tos \
+        --no-eff-email \
+        -d "${DOMAIN}"; then
+
+    # Put a placeholder back, or the next nginx restart finds no certificate at
+    # the configured path and refuses to start — turning a failed renewal
+    # attempt into a full outage.
+    log "certbot FAILED — restoring placeholder so nginx can still restart"
+    ${COMPOSE} run --rm --entrypoint sh certbot -c "
+        mkdir -p ${CERT_PATH}
+        openssl req -x509 -nodes -newkey rsa:2048 -days 30 \
+            -keyout ${CERT_PATH}/privkey.pem \
+            -out    ${CERT_PATH}/fullchain.pem \
+            -subj '/CN=${DOMAIN}' 2>/dev/null
+    "
+    echo
+    echo "  Most likely causes:"
+    echo "    - public A record for ${DOMAIN} missing or pointing elsewhere"
+    echo "    - port 80 not forwarded to this host (ACME validates over HTTP)"
+    echo "  Check from OUTSIDE campus:  curl -I http://${DOMAIN}/.well-known/acme-challenge/test"
+    exit 1
+fi
+
+# Belt and braces: confirm certbot wrote to the path nginx actually reads.
+if ${COMPOSE} run --rm --entrypoint sh certbot -c "ls -d /etc/letsencrypt/live/${DOMAIN}-0*" >/dev/null 2>&1; then
+    log "WARNING: found a ${DOMAIN}-0001 lineage — nginx is NOT using the new certificate"
+    exit 1
+fi
 
 # ---------------------------------------------------------------------------
-# 4. Reload
+# 5. Reload
 # ---------------------------------------------------------------------------
 log "reloading nginx"
 ${COMPOSE} exec web nginx -s reload

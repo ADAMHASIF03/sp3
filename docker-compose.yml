@@ -74,8 +74,15 @@ services:
     # with an opaque "Target closed" error. This is the fix for that.
     shm_size: 512mb
     healthcheck:
-      # Actually exercises the FPM socket rather than just proving PHP runs.
-      test: ["CMD-SHELL", "SCRIPT_NAME=/fpm-ping SCRIPT_FILENAME=/fpm-ping REQUEST_METHOD=GET cgi-fcgi -bind -connect 127.0.0.1:9000 | grep -q pong"]
+      # Checks that PHP-FPM is accepting connections on :9000 — a real liveness
+      # signal, unlike `php -r 'exit(0);'`, which only proves the CLI binary runs.
+      #
+      # An earlier version used cgi-fcgi to hit /fpm-ping, but that binary comes
+      # from libfcgi-bin, which the official PHP image does not ship. The check
+      # failed on every run and left the container permanently "unhealthy" —
+      # which hides the day it genuinely is. Adding the package would mean
+      # rebuilding the whole apt layer; a socket probe needs nothing extra.
+      test: ["CMD", "php", "-r", "exit(@fsockopen('127.0.0.1', 9000) ? 0 : 1);"]
       interval: 30s
       timeout: 5s
       retries: 3
