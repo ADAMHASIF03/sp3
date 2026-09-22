@@ -9,7 +9,7 @@ use App\Models\User;
 use App\Support\LoginCodeService;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\RateLimiter;
-use Livewire\Exceptions\CannotUpdateLockedPropertyException;
+use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 use Livewire\Livewire;
 
 /*
@@ -89,6 +89,15 @@ it('finds a lecturer by staff number', function () {
         ->call('identify')
         ->assertSet('step', 'password');
 });
+
+it('finds a lecturer by staff number with or without leading zeros', function (string $typed) {
+    flowLecturer('Secret123');   // created as '0132', stored as '132'
+
+    Livewire::test(Login::class)
+        ->set('identifier', $typed)
+        ->call('identify')
+        ->assertSet('step', 'password');
+})->with(['132', '0132', '00132']);
 
 it('finds anyone by email, case insensitively', function () {
     flowUser('Admin', 'Secret123', 'admin@uis.edu.my');

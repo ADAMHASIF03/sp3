@@ -1,76 +1,63 @@
 <?php
 
-use App\Livewire\Settings\Profile;
 use App\Models\User;
+use App\Livewire\Settings\Profile;
 use Livewire\Livewire;
 
+/*
+ * Profile data for students and lecturers comes from BTM's import, so only an
+ * Admin may edit their own name and email here (Profile::canEdit()).
+ *
+ * The starter kit's email-verification and self-delete tests were removed:
+ * there is no email_verified_at column (sign-in proves the mailbox with an
+ * emailed code instead) and DeleteUserForm no longer exists.
+ */
+
 test('profile page is displayed', function () {
-    $this->actingAs($user = User::factory()->create());
+    $this->actingAs(User::factory()->student()->create());
 
     $this->get('/settings/profile')->assertOk();
 });
 
-test('profile information can be updated', function () {
-    $user = User::factory()->create();
+test('an admin can update their profile information', function () {
+    $admin = User::factory()->admin()->create();
 
-    $this->actingAs($user);
+    $this->actingAs($admin);
 
-    $response = Livewire::test(Profile::class)
+    Livewire::test(Profile::class)
         ->set('name', 'Test User')
-        ->set('email', 'test@example.com')
-        ->call('updateProfileInformation');
+        ->set('email', 'Test@Example.com')
+        ->call('updateProfileInformation')
+        ->assertHasNoErrors();
 
-    $response->assertHasNoErrors();
+    $admin->refresh();
 
-    $user->refresh();
-
-    expect($user->name)->toEqual('Test User');
-    expect($user->email)->toEqual('test@example.com');
-    expect($user->email_verified_at)->toBeNull();
+    expect($admin->name)->toBe('Test User')
+        ->and($admin->email)->toBe('test@example.com');
 });
 
-test('email verification status is unchanged when email address is unchanged', function () {
-    $user = User::factory()->create();
+test('a student cannot change their profile information', function () {
+    $student = User::factory()->student()->create(['name' => 'Original Name']);
 
-    $this->actingAs($user);
+    $this->actingAs($student);
 
-    $response = Livewire::test(Profile::class)
-        ->set('name', 'Test User')
-        ->set('email', $user->email)
-        ->call('updateProfileInformation');
+    Livewire::test(Profile::class)
+        ->set('name', 'Hacked Name')
+        ->call('updateProfileInformation')
+        ->assertForbidden();
 
-    $response->assertHasNoErrors();
-
-    expect($user->refresh()->email_verified_at)->not->toBeNull();
+    expect($student->refresh()->name)->toBe('Original Name');
 });
 
-test('user can delete their account', function () {
-    $user = User::factory()->create();
+test('a lecturer cannot change their profile information', function () {
+    $lecturer = User::factory()->lecturer()->create(['name' => 'Original Name']);
 
-    $this->actingAs($user);
+    $this->actingAs($lecturer);
 
-    $response = Livewire::test('settings.delete-user-form')
-        ->set('password', 'password')
-        ->call('deleteUser');
+    Livewire::test(Profile::class)
+        ->set('name', 'Hacked Name')
+        ->call('updateProfileInformation')
+        ->assertForbidden();
 
-    $response
-        ->assertHasNoErrors()
-        ->assertRedirect('/');
-
-    expect($user->fresh())->toBeNull();
-    expect(auth()->check())->toBeFalse();
-});
-
-test('correct password must be provided to delete account', function () {
-    $user = User::factory()->create();
-
-    $this->actingAs($user);
-
-    $response = Livewire::test('settings.delete-user-form')
-        ->set('password', 'wrong-password')
-        ->call('deleteUser');
-
-    $response->assertHasErrors(['password']);
-
-    expect($user->fresh())->not->toBeNull();
+    expect($lecturer->refresh()->name)->toBe('Original Name');
 });

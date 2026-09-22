@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\StaffNumber;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -25,6 +26,12 @@ class Lecturer extends Model
         'department_id'            => 'integer',
         'department_tagged_at'     => 'datetime',
     ];
+
+    /** Always store the normalized form — see App\Support\StaffNumber. */
+    public function setStaffNumberAttribute($value): void
+    {
+        $this->attributes['staff_number'] = $value === null ? null : StaffNumber::normalize((string) $value);
+    }
 
     public function user(): BelongsTo{
         return $this->belongsTo(User::class, 'users_id', 'id');}

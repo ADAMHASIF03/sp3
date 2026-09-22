@@ -126,10 +126,13 @@ class StudentList extends Component
             if ($e->errorInfo[1] == 1451) { // Foreign key constraint fails
                 Toaster::error('Cannot delete student: They have active subject enrollments or evaluations. Please remove these dependencies first.');
             } else {
-                Toaster::error('An error occurred while deleting the student: ' . $e->getMessage());
+                logger()->error('Student delete failed', ['student_id' => $this->studentToDelete?->student_id, 'error' => $e->getMessage()]);
+                Toaster::error('The student could not be deleted. The error has been logged.');
             }
         } catch (\Exception $e) {
-            Toaster::error('An unexpected error occurred: ' . $e->getMessage());
+            // The raw message can carry SQL and table names — log it, don't show it.
+            logger()->error('Student delete failed', ['student_id' => $this->studentToDelete?->student_id, 'error' => $e->getMessage()]);
+            Toaster::error('The student could not be deleted. The error has been logged.');
         }
 
         $this->cancelDelete();

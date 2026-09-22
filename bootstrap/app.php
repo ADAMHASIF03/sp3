@@ -32,6 +32,15 @@ return Application::configure(basePath: dirname(__DIR__))
         'student'  => \App\Http\Middleware\StudentMiddleware::class,
         'lecturer.department' => \App\Http\Middleware\EnsureLecturerHasDepartment::class,
         ]);
+
+        // A password change or admin reset ends every other session for that
+        // account. AuthenticateSession handles a changed hash (and remember-me
+        // cookies); LogoutResetAccounts handles a cleared (NULL) password, which
+        // AuthenticateSession skips.
+        $middleware->web(append: [
+            \Illuminate\Session\Middleware\AuthenticateSession::class,
+            \App\Http\Middleware\LogoutResetAccounts::class,
+        ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {
         //

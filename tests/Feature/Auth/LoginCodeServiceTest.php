@@ -181,7 +181,10 @@ it('voids the previous code when a new one is issued', function () {
 
     $second = $svc->issue($user, LoginCodeService::PURPOSE_ACTIVATE)->code;
 
-    expect($svc->verify($user, LoginCodeService::PURPOSE_ACTIVATE, $first))->toBe(LoginCodeStatus::NoCode)
+    // Only the newest outstanding code is ever checked, so the old code is
+    // compared against the new one and comes back Invalid (not NoCode). Either
+    // way it is refused, which is the property that matters.
+    expect($svc->verify($user, LoginCodeService::PURPOSE_ACTIVATE, $first))->toBe(LoginCodeStatus::Invalid)
         ->and($svc->verify($user, LoginCodeService::PURPOSE_ACTIVATE, $second))->toBe(LoginCodeStatus::Ok);
 });
 

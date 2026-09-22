@@ -1,5 +1,7 @@
 <div>
 	<div class="mx-auto max-w-[85rem] px-4 py-10 sm:px-6 lg:px-8 lg:py-14">
+		@include('partials.report-export-status')
+
 		<div class="skydash-card overflow-hidden">
 
 			{{-- Header --}}
@@ -70,7 +72,7 @@
 					<button type="button" wire:click="exportListToPdf"
 						wire:loading.attr="disabled"
                         wire:target="exportListToPdf, academicSessionFilter, facultyFilter, departmentFilter, search"
-    @disabled(blank($academicSessionFilter) || blank($facultyFilter))
+    @disabled($exportStatus === 'queued' || blank($academicSessionFilter) || blank($facultyFilter))
 						class="inline-flex items-center gap-x-2 rounded-lg bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50">
 						<svg wire:loading wire:target="exportListToPdf" class="size-4 animate-spin" viewBox="0 0 24 24" fill="none">
 							<circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
@@ -183,7 +185,7 @@
 
                                             <button type="button" wire:click="exportToPdf({{ $assignment->id }})"
                                                 wire:loading.attr="disabled" wire:target="exportToPdf({{ $assignment->id }})"
-                                                @disabled((int) $assignment->respondent_count === 0)
+                                                @disabled($exportStatus === 'queued' || (int) $assignment->respondent_count === 0)
                                                 class="inline-flex items-center gap-x-2 rounded-lg border border-gray-200 px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-neutral-700 dark:text-neutral-200 dark:hover:bg-neutral-800">
                                                 <svg wire:loading.remove wire:target="exportToPdf({{ $assignment->id }})"
                                                     class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -272,7 +274,7 @@
 									View
 								</a>
 								<button wire:click="exportToPdf({{ $assignment->id }})"
-									@disabled((int) $assignment->respondent_count === 0)
+									@disabled($exportStatus === 'queued' || (int) $assignment->respondent_count === 0)
 									class="inline-flex flex-1 items-center justify-center rounded-lg bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50">
 									Download
 								</button>

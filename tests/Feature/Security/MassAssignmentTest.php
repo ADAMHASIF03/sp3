@@ -5,9 +5,9 @@ use App\Models\User;
 it('ignores role sent through mass assignment', function () {
     $user = User::factory()->student()->create();
 
-    $user->update(['role' => 'admin']);
+    $user->update(['role' => 'Admin']);
 
-    expect($user->fresh()->role)->toBe('student');
+    expect($user->fresh()->role)->toBe('Student');
 });
 
 it('ignores role sent through create', function () {

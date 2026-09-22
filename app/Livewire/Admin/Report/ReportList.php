@@ -4,11 +4,12 @@ namespace App\Livewire\Admin\Report;
 
 use Livewire\Component;
 use Livewire\WithPagination;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Title;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
-use App\Support\ReportPdf;
+use App\Livewire\Concerns\QueuesReportExports;
+use App\Support\ReportListPdf;
 use Masmerise\Toaster\Toaster;
 use App\Models\Teaching_Assigment;
 use App\Models\Evaluate;
@@ -22,13 +23,15 @@ use App\Models\Department;
 class ReportList extends Component
 {
     use WithPagination;
+    use QueuesReportExports;
 
     public $search = '';
     public $sortBy = 'name';
     public $facultyFilter = '';
     public $departmentFilter = '';
     public $academicSessionFilter = '';
-    public $perPage = 10;
+    // Not user-selectable. Locked so the browser can't ask for 100,000 rows.
+    #[Locked] public $perPage = 10;
     public $defaultSessionId = '';
 
     public function mount()
@@ -124,11 +127,12 @@ class ReportList extends Component
 
     /**
      * Per-row export: the full Borang Soal Selidik for one lecturer/course/session.
+     * Queued — see QueuesReportExports.
      */
-    public function exportToPdf($assignmentId)
+    public function exportToPdf($assignmentId): void
     {
         $assignment = Teaching_Assigment::with(['lecturer.user', 'lecturer.faculty', 'course', 'academicSession'])
-            ->findOrFail($assignmentId);
+            ->findOrFail((int) $assignmentId);
 
         $data = $this->buildReportData($assignment);
 
@@ -137,28 +141,12 @@ class ReportList extends Component
             return;
         }
 
-        $html = view('pdf.evaluation-report', $data)->render();
-
-        try {
-            $pdf = ReportPdf::fromHtml($html);
-        } catch (\Throwable $e) {
-            Log::error('Evaluation report PDF failed', [
-                'error' => $e->getMessage(),
-                'class' => get_class($e),
-                'assignment' => $assignmentId,
-            ]);
-            Toaster::error('Could not generate the report. Please try again.');
-            return;
-        }
-
         $filename = 'LaporanSoalSelidik_'
-        . str($assignment->course->course_code ?? 'kursus')->slug('_') . '_'
-        . str($assignment->academicSession->session_code ?? '')->slug('_') . '_'
-        . now()->format('d-m-Y') . '.pdf';
+            . str($assignment->course->course_code ?? 'kursus')->slug('_') . '_'
+            . str($assignment->academicSession->session_code ?? '')->slug('_') . '_'
+            . now()->format('d-m-Y') . '.pdf';
 
-        return response()->streamDownload(fn () => print($pdf), $filename, [
-            'Content-Type' => 'application/pdf',
-        ]);
+        $this->queueReportExport('pdf.evaluation-report', $data, $filename);
     }
 
     protected function summaryFrom($rows): array
@@ -177,9 +165,9 @@ class ReportList extends Component
 
     /**
      * List export: the faculty summary table. Session AND faculty both required —
-     * the paper form is headed with one faculty and one session.
+     * the paper form is headed with one faculty and one session. Queued, landscape.
      */
-    public function exportListToPdf()
+    public function exportListToPdf(): void
     {
         if (blank($this->academicSessionFilter) || blank($this->facultyFilter)) {
             Toaster::error('Please select both an academic session and a faculty before exporting.');
@@ -194,38 +182,25 @@ class ReportList extends Component
         }
 
         $session = DB::table('academic_sessions')
-        ->where('academic_sessions_id', $this->academicSessionFilter)
-        ->first();
-        $faculty = DB::table('faculty')->where('faculty_id', $this->facultyFilter)->first();
+            ->where('academic_sessions_id', (int) $this->academicSessionFilter)
+            ->first();
+        $faculty = DB::table('faculty')->where('faculty_id', (int) $this->facultyFilter)->first();
         $department = $this->departmentFilter
-            ? DB::table('departments')->where('department_id', $this->departmentFilter)->first()
+            ? DB::table('departments')->where('department_id', (int) $this->departmentFilter)->first()
             : null;
-
-
-        $html = view('pdf.faculty-report-list', [
-            'rows'        => $rows,
-            'summary'     => $this->summaryFrom($rows),
-            'faculty'     => $faculty,
-            'department'  => $department,
-            'session'     => $session,
-            'generatedAt' => now(),
-        ])->render();
-
-        try {
-            $pdf = ReportPdf::listFromHtml($html);
-        } catch (\Throwable $e) {
-            Log::error('Faculty list PDF failed', ['error' => $e->getMessage(), 'class' => get_class($e)]);
-            Toaster::error('Could not generate the report. Please try again.');
-            return;
-        }
 
         $filename = 'LaporanFakulti_'
             . str($faculty->faculty_code ?? 'faculty')->slug('_') . '_'
             . now()->format('d-m-Y') . '.pdf';
 
-        return response()->streamDownload(fn () => print($pdf), $filename, [
-            'Content-Type' => 'application/pdf',
-        ]);
+        $this->queueReportExport('pdf.faculty-report-list', [
+            'rows'        => ReportListPdf::rows($rows),
+            'summary'     => $this->summaryFrom($rows),
+            'faculty'     => ReportListPdf::faculty($faculty),
+            'department'  => ReportListPdf::department($department),
+            'session'     => ReportListPdf::session($session),
+            'generatedAt' => now(),
+        ], $filename, landscape: true);
     }
 
     /**
@@ -256,8 +231,9 @@ class ReportList extends Component
         return [
             'lecturername'     => $assignment->lecturer?->user?->name ?? 'Unknown Lecturer',
             'facultyName'      => $assignment->lecturer?->faculty?->faculty_name,
-            'subjectInfo'      => $assignment->course,
-            'semesterInfo'     => $assignment->academicSession,
+            // Plain objects, not models: this array is serialised onto the queue.
+            'subjectInfo'      => $assignment->course ? (object) $assignment->course->getAttributes() : null,
+            'semesterInfo'     => $assignment->academicSession ? (object) $assignment->academicSession->getAttributes() : null,
             'creditHours'      => $assignment->course?->credit_hours,
             'overallStats'     => $overallStats,
             'sectionRows'      => $sections['sectionRows'],

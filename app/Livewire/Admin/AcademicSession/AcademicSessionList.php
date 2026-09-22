@@ -110,7 +110,7 @@ class AcademicSessionList extends Component
                 $session->academic_year . ' — Semester ' . $session->term
             );
         } catch (\Throwable $e) {
-            Toaster::error('Failed to activate session: ' . $e->getMessage());
+            Toaster::error('Failed to activate the session. The error has been logged.');
             logger()->error('AcademicSession activation error', [
                 'academic_sessions_id' => $sessionId,
                 'error' => $e->getMessage(),
@@ -158,7 +158,7 @@ class AcademicSessionList extends Component
                 'by_user_id'           => auth()->id(),
             ]);
         } catch (\Throwable $e) {
-            Toaster::error('Failed to update evaluation window: ' . $e->getMessage());
+            Toaster::error('Failed to update the evaluation window. The error has been logged.');
             logger()->error('Evaluation window error', [
                 'academic_sessions_id' => $sessionId,
                 'error' => $e->getMessage(),

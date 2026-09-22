@@ -11,7 +11,8 @@ use Illuminate\Support\Facades\Storage;
 use Throwable;
 
 /**
- * Renders one evaluation report to PDF, off the web request.
+ * Renders a report to PDF, off the web request: a single evaluation report
+ * (portrait) or a faculty/department summary list (landscape).
  *
  * WHY THIS EXISTS
  * ---------------
@@ -64,7 +65,18 @@ class ExportReportPdf implements ShouldQueue
     public int $timeout = 180;
 
     /**
-     * @param array<string,mixed> $data Output of the component's buildReportData()
+     * true for the list reports — the table has more columns than an A4
+     * portrait page fits.
+     *
+     * A plain property with a default, not a promoted readonly one: jobs queued
+     * before this field existed unserialise with landscape = false instead of
+     * throwing "must not be accessed before initialization" mid-deploy.
+     */
+    public bool $landscape = false;
+
+    /**
+     * @param array<string,mixed> $data Everything the view needs, as plain values.
+     *                                  Built in the component, where access rules live.
      */
     public function __construct(
         public readonly string $exportId,
@@ -72,7 +84,9 @@ class ExportReportPdf implements ShouldQueue
         public readonly string $view,
         public readonly array $data,
         public readonly string $filename,
+        bool $landscape = false,
     ) {
+        $this->landscape = $landscape;
         $this->onQueue(ReportExport::QUEUE);
     }
 
@@ -82,14 +96,17 @@ class ExportReportPdf implements ShouldQueue
         // container too, and it keeps the queue payload small.
         $html = view($this->view, $this->data)->render();
 
-        $pdf = ReportPdf::fromHtml($html);
+        $pdf = $this->landscape
+            ? ReportPdf::listFromHtml($html)
+            : ReportPdf::fromHtml($html);
 
         Storage::disk(ReportExport::DISK)->put(ReportExport::path($this->exportId), $pdf);
 
         ReportExport::ready($this->exportId);
 
-        Log::info('Evaluation report PDF generated', [
+        Log::info('Report PDF generated', [
             'export_id' => $this->exportId,
+            'view'      => $this->view,
             'user_id'   => $this->userId,
             'bytes'     => strlen($pdf),
         ]);
@@ -102,8 +119,9 @@ class ExportReportPdf implements ShouldQueue
      */
     public function failed(?Throwable $e): void
     {
-        Log::error('Evaluation report PDF failed', [
+        Log::error('Report PDF failed', [
             'export_id' => $this->exportId,
+            'view'      => $this->view,
             'user_id'   => $this->userId,
             'error'     => $e?->getMessage(),
             'class'     => $e ? get_class($e) : null,

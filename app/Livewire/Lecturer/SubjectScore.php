@@ -2,21 +2,23 @@
 
 namespace App\Livewire\Lecturer;
 
-use Livewire\Component;
-use Illuminate\Support\Facades\DB;
-use Livewire\Attributes\Title;
-use App\Support\ReportPdf;
+use App\Livewire\Concerns\ExportsReportPdf;
 use App\Support\EvaluationScoring;
 use App\Support\EvaluationStats;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Log;
-use Masmerise\Toaster\Toaster;
+use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Locked;
+use Livewire\Attributes\Title;
+use Livewire\Component;
 
 #[Title('Lecturer | SubjectScore ')]
 
 class SubjectScore extends Component
 {
+    // Queues the PDF on the `reports` queue instead of launching Chromium in
+    // the request. CLAUDE.md: "Browsershot NEVER runs in a web request."
+    use ExportsReportPdf;
+
     #[Locked] public $course_id;
     #[Locked] public $academic_sessions_id;
     #[Locked] public $lecturer_id;
@@ -133,7 +135,7 @@ class SubjectScore extends Component
     }
 
 
-    private function buildReportData(): array
+    protected function buildReportData(): array
     {
         $sectionRows = [];
         $chartBars   = [];
@@ -216,38 +218,13 @@ class SubjectScore extends Component
         return $out;
     }
 
-    public function exportToPdf()
+    /**
+     * Exporting must clear the same gate as viewing. ExportsReportPdf calls this
+     * before it queues anything.
+     */
+    protected function ensureExportAuthorized(): void
     {
-
-    $this->ensureAuthorized();
-
-        if (($this->overallStats['total_students'] ?? 0) === 0) {
-            Toaster::error('Cannot export — no students have responded to this evaluation yet.');
-            return;
-        }
-
-        $html = view('pdf.evaluation-report', $this->buildReportData())->render();
-
-        try {
-            $pdf = ReportPdf::fromHtml($html);
-        } catch (\Throwable $e) {
-            Log::error('Evaluation report PDF failed', [
-                'error'   => $e->getMessage(),
-                'class'   => get_class($e),
-                'lecturer' => $this->lecturer_id,
-                'course'   => $this->course_id,
-            ]);
-            Toaster::error('Could not generate the report. Please try again.');
-            return;
-        }
-
-        $filename = 'LaporanSoalSelidik_'
-            . str($this->subjectInfo->course_code ?? 'kursus')->slug('_') . '_'
-            . now()->format('d-m-Y') . '.pdf';
-
-        return response()->streamDownload(fn () => print($pdf), $filename, [
-            'Content-Type' => 'application/pdf',
-        ]);
+        $this->ensureAuthorized();
     }
 
     public function render()

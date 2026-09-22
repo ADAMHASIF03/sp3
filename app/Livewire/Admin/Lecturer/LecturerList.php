@@ -16,6 +16,7 @@ use App\Models\Faculty;
 use App\Models\Department;
 use App\Support\DepartmentTagging;
 use App\Support\LoginCodeService;
+use App\Support\StaffNumber;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Url;
 #[Title('Admin | Lecturer ')]
@@ -246,10 +247,13 @@ class LecturerList extends Component
                 // Foreign key constraint fails
                 Toaster::error("Cannot delete lecturer: They have active teaching assignments or evaluations. Please remove these dependencies first.");
             } else {
-                Toaster::error("An error occurred while deleting the lecturer: " . $e->getMessage());
+                logger()->error('Lecturer delete failed', ['lecturer_id' => $this->lecturerToDelete?->lecturer_id, 'error' => $e->getMessage()]);
+                Toaster::error('The lecturer could not be deleted. The error has been logged.');
             }
         } catch (\Exception $e) {
-            Toaster::error("An unexpected error occurred: " . $e->getMessage());
+            // The raw message can carry SQL and table names — log it, don't show it.
+            logger()->error('Lecturer delete failed', ['lecturer_id' => $this->lecturerToDelete?->lecturer_id, 'error' => $e->getMessage()]);
+            Toaster::error('The lecturer could not be deleted. The error has been logged.');
         }
 
         $this->cancelDelete();
@@ -416,7 +420,9 @@ class LecturerList extends Component
                         $userQuery->where('name', 'like', '%' . $this->search . '%')
                             ->orWhere('email', 'like', '%' . $this->search . '%');
                     })
-                        ->orWhere('staff_number', 'like', '%' . $this->search . '%');
+                        ->orWhere('staff_number', 'like', '%' . $this->search . '%')
+                        // "0132" typed from a staff card still finds the stored "132".
+                        ->orWhere('staff_number', StaffNumber::normalize($this->search));
                 });
             })
 

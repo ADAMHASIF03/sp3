@@ -19,6 +19,7 @@ use App\Models\Teaching_Assigment;
 use App\Models\Subject_Enrollment;
 use App\Models\StudentLecturerAssignment;
 use App\Models\Department;
+use App\Support\StaffNumber;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Attributes\Locked;
@@ -850,7 +851,7 @@ private function parseEmail(): void
     $studentMap = Student::pluck('users_id', 'matric_number')
         ->mapWithKeys(fn ($usersId, $matric) => [$this->normalizeKey($matric) => (int) $usersId]);
     $lecturerMap = Lecturer::pluck('users_id', 'staff_number')
-        ->mapWithKeys(fn ($usersId, $staff) => [$this->normalizeKey($staff) => (int) $usersId]);
+        ->mapWithKeys(fn ($usersId, $staff) => [StaffNumber::normalize($staff) => (int) $usersId]);
 
     // Current emails, both directions, lowercased.
     $currentEmail = [];   // users_id => email
@@ -908,11 +909,14 @@ private function parseEmail(): void
         }
 
         if (empty($errors)) {
-            $key     = $this->normalizeKey($data['identifier']);
-            $usersId = $data['type'] === 'student' ? ($studentMap[$key] ?? null) : ($lecturerMap[$key] ?? null);
+            $usersId = $data['type'] === 'student'
+                ? ($studentMap[$this->normalizeKey($data['identifier'])] ?? null)
+                : ($lecturerMap[StaffNumber::normalize($data['identifier'])] ?? null);
 
             if (! $usersId) {
-                $errors[] = ucfirst($data['type']) . ' not found — run the enrolment import first';
+                $errors[] = $data['type'] === 'student'
+                    ? "Matric number '{$data['identifier']}' not found in the system"
+                    : "Staff number '{$data['identifier']}' not found in the system";
             }
         }
 
@@ -1279,7 +1283,7 @@ public function updatedEnrollFile()
             $data = [
                 'session_code'             => trim($row[$idx['semester_id'] ?? 0] ?? ''),
                 'course_code'              => trim($row[$idx['course_code'] ?? 1] ?? ''),
-                'staff_number'             => trim($row[$idx['staff_no'] ?? 2] ?? ''),
+                'staff_number'             => StaffNumber::normalize($row[$idx['staff_no'] ?? 2] ?? ''),
                 'lecturer_name'            => trim($row[$idx['lecturer_name'] ?? 3] ?? ''),
                 'lecturer_faculty_code'    => trim($row[$idx['lecturer_faculty'] ?? 4] ?? ''),
                 'matric_number'            => trim($row[$idx['matric_no'] ?? 5] ?? ''),
@@ -1350,7 +1354,7 @@ public function updatedEnrollFile()
             $data['department_id'] = $dept['id'] ?? null;
 
             $students[$this->normalizeKey($data['matric_number'])] = true;
-            $lecturers[$this->normalizeKey($data['staff_number'])] = true;
+            $lecturers[$data['staff_number']] = true;   // already StaffNumber::normalize()d
             $courses[$this->normalizeKey($data['course_code'])] = true;
 
             $rows[] = $data;

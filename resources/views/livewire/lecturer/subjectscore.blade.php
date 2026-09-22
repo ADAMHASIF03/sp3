@@ -11,17 +11,21 @@
             </p>
         </div>
 
+        {{-- The button follows $exportStatus (the queued job), not wire:loading:
+             exportToPdf() only queues, so it returns in milliseconds. --}}
         <button type="button" wire:click="exportToPdf"
             class="inline-flex items-center gap-2 rounded-lg bg-brand-800 px-4 py-2 text-[13.5px] font-semibold text-white transition hover:bg-brand-900 disabled:opacity-60"
-            wire:loading.attr="disabled" wire:target="exportToPdf">
-            <svg wire:loading wire:target="exportToPdf" class="size-4 animate-spin" viewBox="0 0 24 24" fill="none">
+            @disabled($exportStatus === 'queued')>
+            <svg @class(['size-4 animate-spin', 'hidden' => $exportStatus !== 'queued']) viewBox="0 0 24 24" fill="none">
                 <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/>
                 <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/>
             </svg>
-            <span wire:loading.remove wire:target="exportToPdf">Export report</span>
-            <span wire:loading wire:target="exportToPdf">Generating…</span>
+            <span>{{ $exportStatus === 'queued' ? 'Generating…' : 'Export report' }}</span>
         </button>
     </div>
+
+    {{-- ============ EXPORT STATUS ============ --}}
+    @include('partials.report-export-status')
 
     {{-- ============ OVERALL ============ --}}
     <div class="mb-3 rounded-xl bg-brand-800 px-[18px] py-5">

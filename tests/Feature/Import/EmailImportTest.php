@@ -113,6 +113,21 @@ it('rejects an email that already belongs to another account', function () {
     expect($other->fresh()->email)->toBeNull();
 });
 
+it('matches staff numbers regardless of leading zeros', function () {
+    $a = emailImportLecturer('0132');   // e-Campus style, stored as "132"
+    $b = emailImportLecturer('700');    // CLIC style
+
+    Livewire::actingAs($this->admin)
+        ->test(ImportCsv::class)
+        ->set('emailFile', emailCsv("lecturer,132,a@uis.edu.my\nlecturer,00700,b@uis.edu.my\n"))
+        ->assertSet('emailErrorCount', 0)
+        ->assertSet('emailUpdateCount', 2)
+        ->call('importEmail');
+
+    expect($a->fresh()->email)->toBe('a@uis.edu.my')
+        ->and($b->fresh()->email)->toBe('b@uis.edu.my');
+});
+
 it('rejects a file without the required header', function () {
     Livewire::actingAs($this->admin)
         ->test(ImportCsv::class)

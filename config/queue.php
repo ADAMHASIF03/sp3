@@ -67,7 +67,12 @@ return [
             'driver' => 'redis',
             'connection' => env('REDIS_QUEUE_CONNECTION', 'default'),
             'queue' => env('REDIS_QUEUE', 'default'),
-            'retry_after' => (int) env('REDIS_QUEUE_RETRY_AFTER', 90),
+            // Must be LONGER than the slowest job's timeout. ExportReportPdf may
+            // run for 180 s (Browsershot's 120 s + margin). At the old 90 s a
+            // slow render was handed out a second time while still running:
+            // two Chromiums for one click, and a spurious "attempted too many
+            // times" failure.
+            'retry_after' => (int) env('REDIS_QUEUE_RETRY_AFTER', 240),
             'block_for' => null,
             'after_commit' => false,
         ],

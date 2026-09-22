@@ -7,28 +7,31 @@ use Livewire\WithPagination;
 use App\Models\Teaching_Assigment;
 use App\Models\AcademicSession;
 use Illuminate\Database\Eloquent\Builder;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Title;
 use App\Models\Evaluate;
 use App\Support\EvaluationScoring;
 use Masmerise\Toaster\Toaster;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
-use App\Support\ReportPdf;
+use App\Livewire\Concerns\QueuesReportExports;
+use App\Support\ReportListPdf;
 
 #[Title('Faculty Reports')]
 class FacultyReportList extends Component
 {
     use WithPagination;
+    use QueuesReportExports;
 
     public $search = '';
     public $sortBy = 'name';
     public $academicSessionFilter = '';
     public $statusFilter = '';
-    public $perPage = 10;
+    // Not user-selectable. Locked so the browser can't ask for 100,000 rows.
+    #[Locked] public $perPage = 10;
 
 
     // The viewer's faculty — set once in mount(), never from user input.
-    public $facultyId;
+    #[Locked] public $facultyId;
 
     public function mount()
     {
@@ -116,7 +119,8 @@ class FacultyReportList extends Component
         return EvaluationScoring::normalize((float) $avgScore);
     }
 
-    public function exportListToPdf()
+    /** Faculty summary list for the viewer's own faculty. Queued, landscape. */
+    public function exportListToPdf(): void
     {
         if (blank($this->academicSessionFilter)) {
             Toaster::error('Please select an academic session before exporting.');
@@ -134,37 +138,21 @@ class FacultyReportList extends Component
         $faculty = DB::table('faculty')->where('faculty_id', $viewer->faculty_id)->first();
 
         $session = DB::table('academic_sessions')
-            ->where('academic_sessions_id', $this->academicSessionFilter)
+            ->where('academic_sessions_id', (int) $this->academicSessionFilter)
             ->first();
-
-        $html = view('pdf.faculty-report-list', [
-            'rows'        => $rows,
-            'summary'     => $this->summaryFrom($rows),
-            'faculty'     => $faculty,
-            'session'     => $session,
-            'generatedAt' => now(),
-        ])->render();
-
-        try {
-            $pdf = ReportPdf::listFromHtml($html);
-        } catch (\Throwable $e) {
-            Log::error('Faculty report PDF failed', [
-                'error'   => $e->getMessage(),
-                'class'   => get_class($e),
-                'faculty' => $viewer->faculty_id,
-            ]);
-            Toaster::error('Could not generate the report. Please try again.');
-            return;
-        }
 
         $filename = 'LaporanFakulti_'
             . str($faculty->faculty_code ?? 'fakulti')->slug('_') . '_'
             . str($session->session_code ?? '')->slug('_') . '_'
             . now()->format('d-m-Y') . '.pdf';
 
-        return response()->streamDownload(fn () => print($pdf), $filename, [
-            'Content-Type' => 'application/pdf',
-        ]);
+        $this->queueReportExport('pdf.faculty-report-list', [
+            'rows'        => ReportListPdf::rows($rows),
+            'summary'     => $this->summaryFrom($rows),
+            'faculty'     => ReportListPdf::faculty($faculty),
+            'session'     => ReportListPdf::session($session),
+            'generatedAt' => now(),
+        ], $filename, landscape: true);
     }
 
     protected function facultySummary(): array

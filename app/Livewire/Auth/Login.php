@@ -7,6 +7,7 @@ use App\Models\Student;
 use App\Models\User;
 use App\Support\LoginCodeService;
 use App\Support\LoginCodeStatus;
+use App\Support\StaffNumber;
 use Illuminate\Auth\Events\Lockout;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\RateLimiter;
@@ -92,7 +93,7 @@ class Login extends Component
         $id = trim($this->identifier);
 
         $user = Student::where('matric_number', $id)->first()?->user
-             ?? Lecturer::where('staff_number', $id)->first()?->user
+             ?? Lecturer::where('staff_number', StaffNumber::normalize($id))->first()?->user
              ?? User::where('email', Str::lower($id))->first();
 
         if (! $user) {

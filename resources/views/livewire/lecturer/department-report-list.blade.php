@@ -1,5 +1,7 @@
 <div>
 	<div class="mx-auto max-w-[85rem] px-4 py-10 sm:px-6 lg:px-8 lg:py-14">
+		@include('partials.report-export-status')
+
 		<div class="skydash-card overflow-hidden">
 
 			{{-- Header --}}
@@ -38,7 +40,7 @@
 				<div class="flex items-center gap-2">
                     <button type="button" wire:click="exportListToPdf"
                         wire:loading.attr="disabled" wire:target="exportListToPdf"
-                        @disabled(blank($academicSessionFilter))
+                        @disabled($exportStatus === 'queued' || blank($academicSessionFilter))
                         class="inline-flex items-center gap-x-2 rounded-lg bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50">
 
                         <svg wire:loading wire:target="exportListToPdf" class="size-4 animate-spin" viewBox="0 0 24 24" fill="none">

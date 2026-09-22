@@ -6,6 +6,7 @@
 #   docker compose logs -f app
 #
 # One image, three roles (app / queue / scheduler) + nginx, Redis, MariaDB,
+# two queue workers (queue = PDFs on "reports", queue-mail = emails on "default"),
 # and a certbot sidecar that owns TLS for sp3.uis.edu.my.
 #
 # FIRST BOOT ON A NEW SERVER — in order:
@@ -143,7 +144,7 @@ services:
     networks: [internal]
 
   # -------------------------------------------------------------------------
-  # Queue worker — this is where Browsershot runs
+  # Queue worker — PDF exports only. This is where Browsershot runs.
   # -------------------------------------------------------------------------
   queue:
     <<: *app-image
@@ -153,13 +154,33 @@ services:
       # WITHOUT THIS the worker listens on "default" only and every PDF export
       # queued to "reports" sits there forever with no error. CLAUDE.md
       # requires Browsershot to run on the reports queue.
-      # Order matters: reports is drained first.
-      QUEUE_NAMES: "reports,default"
+      #
+      # "reports" ONLY. Emails live on "default" and have their own worker
+      # (queue-mail below). When this worker also drained "default", a backlog
+      # of PDFs (up to 120 s each) held login-code emails back past their
+      # 10-minute expiry.
+      QUEUE_NAMES: "reports"
     # ONE worker, deliberately. Each PDF spawns a Chromium at 150-300 MB;
     # scaling this to 4 is how you OOM the box and take MariaDB with it.
     # If exports back up, raise this only after raising RAM.
     shm_size: 512mb
     stop_grace_period: 60s
+
+  # -------------------------------------------------------------------------
+  # Queue worker — everything that isn't a PDF: login-code emails and any
+  # other ShouldQueue job on "default". Never launches Chromium, so it needs
+  # no shm and very little RAM; it only exists so emails never wait behind
+  # a PDF render.
+  # -------------------------------------------------------------------------
+  queue-mail:
+    <<: *app-image
+    environment:
+      CONTAINER_ROLE: queue
+      QUEUE_NAMES: "default"
+      # An SMTP send takes seconds. A job still running after a minute is
+      # hung (unreachable mail server), not slow.
+      QUEUE_TIMEOUT: "60"
+    stop_grace_period: 30s
 
   # -------------------------------------------------------------------------
   # Scheduler

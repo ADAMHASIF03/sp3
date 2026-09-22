@@ -16,6 +16,7 @@ use Masmerise\Toaster\Toaster;
 use Livewire\Attributes\Title;
 use App\Support\EvaluationScoring;
 use Livewire\Attributes\Locked;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use App\Models\StudentLecturerAssignment;
 
@@ -189,6 +190,20 @@ class AddEvaluation extends Component
         return view('livewire.student.addevaluation');
     }
 
+    /** Enrolled in this course/session AND paired with this lecturer for it. */
+    private function studentMayEvaluate(int $studentId): bool
+    {
+        return Subject_Enrollment::where('student_id', $studentId)
+                ->where('course_id', $this->course_id)
+                ->where('academic_sessions_id', $this->academic_sessions_id)
+                ->exists()
+            && StudentLecturerAssignment::where('student_id', $studentId)
+                ->where('course_id', $this->course_id)
+                ->where('lecturer_id', $this->lecturer_id)
+                ->where('academic_sessions_id', $this->academic_sessions_id)
+                ->exists();
+    }
+
     public function resetForm()
     {
         foreach ($this->scores as $key => $value) {
@@ -271,10 +286,19 @@ class AddEvaluation extends Component
 
         $session = AcademicSession::find($this->academic_sessions_id);
 
-    if (! $session?->isEvaluationOpen()) {
-        session()->flash('error', 'The evaluation period for this semester has closed.');
-        return redirect()->route('student.evaluatelist');
-    }
+        if (! $session?->isEvaluationOpen()) {
+            session()->flash('error', 'The evaluation period for this semester has closed.');
+            return redirect()->route('student.evaluatelist');
+        }
+
+        // 🔒 Re-check enrollment and pairing at submit time, for THIS user.
+        // mount() checked them, but the ids live in the component snapshot, not
+        // in the user's session — and the pairing can be removed by a re-import
+        // while the form is open. Same rule as mount(): no pairing, no save.
+        if (! $this->studentMayEvaluate($student->student_id)) {
+            session()->flash('error', 'This lecturer does not teach you in this course.');
+            return redirect()->route('student.evaluatelist');
+        }
 
        $expected = $this->expectedQuestionIds();
 
@@ -331,24 +355,31 @@ class AddEvaluation extends Component
             return redirect()->route('student.evaluatelist');
         }
 
-        // Insert evaluations
-        DB::transaction(function () use ($student, $expected, $submitted) {
-            $rows = [];
+        // Insert evaluations. The unique index on evaluation catches the
+        // double-submit race (two tabs submitting at once) that the exists()
+        // check above can't — answer it like the duplicate it is, not a 500.
+        try {
+            DB::transaction(function () use ($student, $expected, $submitted) {
+                $rows = [];
 
-            foreach ($expected as $questionId) {
-                $rows[] = [
-                    'student_id'           => $student->student_id,
-                    'question_id'          => $questionId,              // from the DB, never the client
-                    'course_id'            => $this->course_id,
-                    'lecturer_id'          => $this->lecturer_id,
-                    'academic_sessions_id' => $this->academic_sessions_id,
-                    'score'                => (int) $submitted[$questionId],
-                    'evaluated_at'         => now(),
-                ];
-            }
+                foreach ($expected as $questionId) {
+                    $rows[] = [
+                        'student_id'           => $student->student_id,
+                        'question_id'          => $questionId,              // from the DB, never the client
+                        'course_id'            => $this->course_id,
+                        'lecturer_id'          => $this->lecturer_id,
+                        'academic_sessions_id' => $this->academic_sessions_id,
+                        'score'                => (int) $submitted[$questionId],
+                        'evaluated_at'         => now(),
+                    ];
+                }
 
-            Evaluate::insert($rows);
-        });
+                Evaluate::insert($rows);
+            });
+        } catch (UniqueConstraintViolationException) {
+            session()->flash('error', 'You have already evaluated this lecturer for this courses.');
+            return redirect()->route('student.evaluatelist');
+        }
 
         session()->flash('success', "Evaluation submitted successfully! Thank you, {$user->name}.");
         Toaster::success('Evaluation submitted successfully!');

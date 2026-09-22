@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
@@ -34,6 +35,28 @@ final class ReportExport
 
     /** Files land on the `local` disk, which is storage/app — the storage-app volume. */
     public const DISK = 'local';
+
+    /**
+     * Exports one user may queue per minute. There is ONE reports worker, so a
+     * single user queueing dozens of renders would make everyone else wait behind
+     * them. Five a minute is far more than anyone clicking by hand needs.
+     */
+    public const MAX_PER_MINUTE = 5;
+
+    /**
+     * Spend one export from this user's per-minute budget.
+     *
+     * @return bool false when the budget is used up — do not queue.
+     */
+    public static function attempt(int $userId): bool
+    {
+        return RateLimiter::attempt(
+            'report-export:' . $userId,
+            self::MAX_PER_MINUTE,
+            fn () => true,
+            60,
+        );
+    }
 
     public static function newId(): string
     {

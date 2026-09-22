@@ -6,11 +6,12 @@ use App\Models\AcademicSession;
 use App\Models\Department;
 use App\Models\Evaluate;
 use App\Models\Teaching_Assigment;
+use App\Livewire\Concerns\QueuesReportExports;
 use App\Support\EvaluationScoring;
-use App\Support\ReportPdf;
+use App\Support\ReportListPdf;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 use Livewire\WithPagination;
@@ -27,11 +28,13 @@ use Masmerise\Toaster\Toaster;
 class DepartmentReportList extends Component
 {
     use WithPagination;
+    use QueuesReportExports;
 
     public $search = '';
     public $academicSessionFilter = '';
     public $statusFilter = '';
-    public $perPage = 10;
+    // Not user-selectable. Locked so the browser can't ask for 100,000 rows.
+    #[Locked] public $perPage = 10;
 
     public function mount()
     {
@@ -130,7 +133,8 @@ class DepartmentReportList extends Component
         ];
     }
 
-    public function exportListToPdf()
+    /** Department summary list for the KJ's own department. Queued, landscape. */
+    public function exportListToPdf(): void
     {
         $department = $this->department();
 
@@ -150,35 +154,19 @@ class DepartmentReportList extends Component
             ->where('academic_sessions_id', (int) $this->academicSessionFilter)
             ->first();
 
-        $html = view('pdf.faculty-report-list', [
-            'rows'        => $rows,
-            'summary'     => $this->summaryFrom($rows),
-            'faculty'     => $department->faculty,
-            'department'  => $department,
-            'session'     => $session,
-            'generatedAt' => now(),
-        ])->render();
-
-        try {
-            $pdf = ReportPdf::listFromHtml($html);
-        } catch (\Throwable $e) {
-            Log::error('Department report PDF failed', [
-                'error'      => $e->getMessage(),
-                'class'      => get_class($e),
-                'department' => $department->department_id,
-            ]);
-            Toaster::error('Could not generate the report. Please try again.');
-            return;
-        }
-
         $filename = 'LaporanJabatan_'
             . str($department->code ?? 'jabatan')->slug('_') . '_'
             . str($session->session_code ?? '')->slug('_') . '_'
             . now()->format('d-m-Y') . '.pdf';
 
-        return response()->streamDownload(fn () => print($pdf), $filename, [
-            'Content-Type' => 'application/pdf',
-        ]);
+        $this->queueReportExport('pdf.faculty-report-list', [
+            'rows'        => ReportListPdf::rows($rows),
+            'summary'     => $this->summaryFrom($rows),
+            'faculty'     => ReportListPdf::faculty($department->faculty),
+            'department'  => ReportListPdf::department($department),
+            'session'     => ReportListPdf::session($session),
+            'generatedAt' => now(),
+        ], $filename, landscape: true);
     }
 
     public function render()
