@@ -2,7 +2,7 @@
 # ---------------------------------------------------------------------------
 # E-Soal Selidik — production image
 #
-#   Targets:  app  → PHP-FPM 8.3 + Chromium (serves PHP, runs queue/scheduler)
+#   Targets:  app  → PHP-FPM 8.4 + Chromium (serves PHP, runs queue/scheduler)
 #             web  → nginx + compiled front-end assets
 #
 #   Build:    docker compose build
@@ -144,6 +144,15 @@ ENV PUPPETEER_SKIP_DOWNLOAD=true \
     PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium \
     NODE_PATH=/var/www/html/node_modules \
     CONTAINER_ROLE=app
+
+# Chromium (Browsershot) needs writable config/cache/data dirs. It defaults to
+# www-data's HOME (/var/www), which is not writable, so it dies on launch with
+# "Failed to create headless user data directory" / a crashpad error and every
+# PDF export fails. gosu resets HOME when it drops to www-data but leaves XDG_*
+# alone, so point these at /tmp. Also gives tinker (psysh) a writable config dir.
+ENV XDG_CONFIG_HOME=/tmp/.chromium \
+    XDG_CACHE_HOME=/tmp/.chromium \
+    XDG_DATA_HOME=/tmp/.chromium
 
 WORKDIR /var/www/html
 
