@@ -121,7 +121,12 @@ services:
         condition: service_started
     networks: [internal]
     healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://localhost/up"]
+      # nginx-only liveness probe (see /nginx-health in docker/nginx/default.conf).
+      # Not http://localhost/up: port 80 answers that with a 301 to HTTPS, and
+      # the certificate is for sp3.uis.edu.my, not localhost, so wget always
+      # failed. Not `php -r ...` either: this is nginx:alpine, which has no PHP.
+      # PHP-FPM health is the app container's own healthcheck.
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1/nginx-health"]
       interval: 30s
       timeout: 5s
       retries: 3
