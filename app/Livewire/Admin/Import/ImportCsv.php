@@ -71,18 +71,21 @@ class ImportCsv extends Component
     public $sessionShowPreview = false;
 
     // --- Enrollment section ---
+    // Same approach as the email section: valid rows live in a storage file
+    // (enrollCacheKey), never in public properties — a term's file can be tens of
+    // thousands of rows. Only counts and a few sample rows reach the browser.
     public $enrollFile;
-    public $enrollRows = [];
-    public $enrollErrors = [];
-    public $enrollShowPreview = false;
     #[Locked] public ?string $enrollCacheKey = null;
-
-    public array $enrollPreview = [];
-    public int $enrollValidCount = 0;
+    public bool $enrollShowPreview = false;
+    public array $enrollPreview = [];       // first 10 rows that will add something
+    public array $enrollErrors = [];        // first 100 rejected rows
+    public array $enrollMissing = [];       // codes that were not found, most frequent first
+    public array $enrollStats = [];         // record type => ['new', 'updated', 'unchanged']
+    public int $enrollValidCount = 0;       // rows that passed validation
+    public int $enrollNewRowCount = 0;      // ... of which add something
+    public int $enrollUnchangedRowCount = 0; // ... of which are already in the database
+    public int $enrollDuplicateRowCount = 0; // ... of which repeat an earlier row of the file
     public int $enrollErrorCount = 0;
-    public int $enrollStudentCount = 0;
-    public int $enrollLecturerCount = 0;
-    public int $enrollCourseCount = 0;
 
     // --- Department section ---
     public $departmentFile;
@@ -1024,237 +1027,38 @@ private function assertSafeEmailKey(?string $key): void
     );
 }
 
-public function importEnroll()
-{
-    abort_unless(auth()->user()?->isAdmin(), 403);
-    $this->assertSafeEnrollKey($this->enrollCacheKey);
+    /* =====================================================================
+     * ENROLLMENT
+     *
+     * Same shape as the email import: parse → put every row in exactly one
+     * bucket (adds something · already up to date · duplicate inside the file ·
+     * rejected) → show the counts → write only on the second click.
+     *
+     * Rows that would change nothing are NOT stored in the preview file, so the
+     * import step only ever writes what is missing, and re-uploading the same
+     * file is harmless.
+     * ===================================================================== */
 
-    if (! Storage::disk('local')->exists($this->enrollCacheKey)) {
-            Toaster::error('Preview expired. Please re-upload the file.');
-            return;
+    public function updatedEnrollFile()
+    {
+        abort_unless(auth()->user()?->isAdmin(), 403);
+
+        try {
+            $this->validate(['enrollFile' => 'required|file|extensions:csv,txt|max:20480']);
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            Toaster::error(collect($e->errors())->flatten()->implode(' | '));
+            throw $e;
         }
 
-    if (! $this->enrollCacheKey || ! Storage::disk('local')->exists($this->enrollCacheKey)) {
-        Toaster::error('Preview expired. Please re-upload the file.');
-        return;
+        $this->parseEnroll();
     }
 
-    $tStart = microtime(true);
-
-    $rows = json_decode(Storage::disk('local')->get($this->enrollCacheKey), true);
-
-    if (empty($rows)) {
-        Toaster::error('No valid rows to import.');
-        return;
-    }
-
-    logger()->info('IMP 0 loaded', ['rows' => count($rows)]);
-
-    $stats = ['lecturers' => 0, 'students' => 0, 'assignments' => 0, 'enrollments' => 0, 'pairings' => 0];
-
-    DB::transaction(function () use ($rows, &$stats) {
-
-        // ---- Resolve lecturers in bulk ----
-        $t = microtime(true);
-        $lecturerRows = [];
-        foreach ($rows as $r) {
-            $lecturerRows[$r['staff_number']] = [
-                'name' => $r['lecturer_name'],
-                'faculty_id' => $r['faculty_id'],
-                'department_id' => $r['department_id'],
-            ];
-        }
-
-        $existingLecturers = Lecturer::whereIn('staff_number', array_keys($lecturerRows))
-            ->pluck('lecturer_id', 'staff_number');
-
-        foreach ($lecturerRows as $staff => $info) {
-            if ($existingLecturers->has($staff)) {
-                // Backfill faculty on lecturers created before faculty_id existed.
-                Lecturer::where('lecturer_id', $existingLecturers[$staff])
-                    ->whereNull('faculty_id')
-                    ->update(['faculty_id' => $info['faculty_id']]);
-                continue;
-            }
-
-            $user = new User();
-            $user->name  = $info['name'];
-            $user->email = null;
-            $user->role  = 'Lecturer';
-            $user->save();
-
-            $lecturer = Lecturer::create([
-                'staff_number' => $staff,
-                'users_id' => $user->id,
-                'faculty_id' => $info['faculty_id'],
-                'department_id' => $info['department_id'],
-            ]);
-            $existingLecturers[$staff] = $lecturer->lecturer_id;
-            $stats['lecturers']++;
-        }
-        logger()->info('IMP 1 lecturers', ['s' => round(microtime(true) - $t, 2)]);
-
-        // ---- Resolve students in bulk ----
-        $t = microtime(true);
-        $studentRows = [];
-        foreach ($rows as $r) {
-            $studentRows[$r['matric_number']] = [
-                'name' => $r['student_name'],
-                'programme_id' => $r['programme_id'],
-            ];
-        }
-
-        $existingStudents = Student::whereIn('matric_number', array_keys($studentRows))
-            ->pluck('student_id', 'matric_number');
-
-        foreach ($studentRows as $matric => $info) {
-            if ($existingStudents->has($matric)) continue;
-
-            $user = new User();
-            $user->name  = $info['name'];
-            $user->email = null;
-            $user->role  = 'Student';
-            $user->save();
-
-            $student = Student::create([
-                'matric_number' => $matric,
-                'users_id' => $user->id,
-                'programme_id' => $info['programme_id'],
-            ]);
-
-            $existingStudents[$matric] = $student->student_id;
-            $stats['students']++;
-        }
-        logger()->info('IMP 2 students', ['s' => round(microtime(true) - $t, 2)]);
-
-        // ---- Build deduped tuples ----
-        $t = microtime(true);
-        $ta = []; $se = []; $sla = [];
-
-        foreach ($rows as $r) {
-            $lecturerId = $existingLecturers[$r['staff_number']];
-            $studentId  = $existingStudents[$r['matric_number']];
-            $courseId   = $r['course_id'];
-            $sessionId  = $r['session_id'];
-
-            $ta["{$lecturerId}-{$courseId}-{$sessionId}"] = [
-                'lecturer_id' => $lecturerId,
-                'course_id' => $courseId,
-                'academic_sessions_id' => $sessionId,
-                'assigned_at' => now(),
-            ];
-
-            $se["{$studentId}-{$courseId}-{$sessionId}"] = [
-                'student_id' => $studentId,
-                'course_id' => $courseId,
-                'academic_sessions_id' => $sessionId,
-            ];
-
-            $sla["{$studentId}-{$lecturerId}-{$courseId}-{$sessionId}"] = [
-                'student_id' => $studentId,
-                'lecturer_id' => $lecturerId,
-                'course_id' => $courseId,
-                'academic_sessions_id' => $sessionId,
-            ];
-        }
-        logger()->info('IMP 3 tuples', [
-            's' => round(microtime(true) - $t, 2),
-            'ta' => count($ta), 'se' => count($se), 'sla' => count($sla),
-        ]);
-
-        // ---- Chunked upserts ----
-        $t = microtime(true);
-
-        collect($ta)->values()->chunk(1000)->each(fn ($c) =>
-            Teaching_Assigment::upsert($c->all(),
-                ['lecturer_id', 'course_id', 'academic_sessions_id'],
-                ['assigned_at'])
-        );
-
-        collect($se)->values()->chunk(1000)->each(fn ($c) =>
-            Subject_Enrollment::upsert($c->all(),
-                ['student_id', 'course_id', 'academic_sessions_id'],
-                ['student_id'])
-        );
-
-        collect($sla)->values()->chunk(1000)->each(fn ($c) =>
-            StudentLecturerAssignment::upsert($c->all(),
-                ['student_id', 'lecturer_id', 'course_id', 'academic_sessions_id'],
-                ['student_id'])
-        );
-
-        $stats['assignments'] = count($ta);
-        $stats['enrollments'] = count($se);
-        $stats['pairings']    = count($sla);
-
-        logger()->info('IMP 4 upserts', ['s' => round(microtime(true) - $t, 2)]);
-    });
-
-    Storage::disk('local')->delete($this->enrollCacheKey);
-
-    logger()->info('IMP 5 TOTAL', [
-        's' => round(microtime(true) - $tStart, 2),
-        'peak_mb' => round(memory_get_peak_usage(true) / 1048576, 1),
-    ]);
-
-    Toaster::success(
-        "Import done — {$stats['lecturers']} new lecturers, {$stats['students']} new students, "
-        . number_format($stats['assignments']) . " teaching assignments, "
-        . number_format($stats['enrollments']) . " enrollments, "
-        . number_format($stats['pairings']) . " pairings."
-    );
-
-    $this->reset([
-        'enrollFile', 'enrollPreview', 'enrollCacheKey',
-        'enrollValidCount', 'enrollErrorCount',
-        'enrollStudentCount', 'enrollLecturerCount', 'enrollCourseCount',
-        'enrollErrors', 'enrollShowPreview',
-    ]);
-}
-
-    private function assertSafeEnrollKey(?string $key): void
-        {
-            abort_unless(
-                is_string($key)
-                    && preg_match('#^imports/enroll-\d+-[0-9a-f-]{36}\.json$#', $key) === 1,
-                403,
-                'Invalid import reference.'
-            );
-        }
-
-public function updatedEnrollFile()
-{
-    try {
-        $this->validate(['enrollFile' => 'required|file|extensions:csv,txt|max:20480']);
-    } catch (\Illuminate\Validation\ValidationException $e) {
-        Toaster::error(collect($e->errors())->flatten()->implode(' | '));
-        throw $e;
-    }
-    $this->parseEnroll();
-}
-
-    private function parseEnroll()
+    private function parseEnroll(): void
     {
         $tStart = microtime(true);
-        logger()->info('ENR 0 start', ['limit' => ini_get('memory_limit')]);
 
-        $this->reset([
-            'enrollPreview', 'enrollCacheKey', 'enrollValidCount', 'enrollErrorCount',
-            'enrollStudentCount', 'enrollLecturerCount', 'enrollCourseCount',
-        ]);
-        $this->enrollErrors = [];
+        $this->cancelEnroll(keepFile: true);
 
-        $rows = [];
-        $lineCount = 0;
-        $errorCount = 0;
-        $blankCount = 0;
-
-        $students = [];
-        $lecturers = [];
-        $courses = [];
-
-
-        $t = microtime(true);
         $facultyMap = Faculty::get()->mapWithKeys(fn ($f) => [$this->normalizeKey($f->faculty_code) => $f->faculty_id]);
         $courseMap  = Course::get()->mapWithKeys(fn ($c) => [$this->normalizeKey($c->course_code) => $c->course_id]);
         $progMap    = Programme::get()->mapWithKeys(fn ($p) => [$this->normalizeKey($p->programme_code) => [
@@ -1268,17 +1072,23 @@ public function updatedEnrollFile()
                 'id' => $d->department_id, 'faculty_id' => $d->faculty_id,
             ],
         ]);
-        logger()->info('ENR 1 lookups', ['s' => round(microtime(true) - $t, 3)]);
 
-        $t = microtime(true);
+        $rows       = [];
+        $errorCount = 0;
+        $missing    = [];   // kind => [label => number of rows]
+
+        $noteMissing = function (string $kind, string $label) use (&$missing) {
+            $label = $this->normalizeKey($label);
+            $missing[$kind][$label] = ($missing[$kind][$label] ?? 0) + 1;
+        };
 
         foreach ($this->readCsv($this->enrollFile->getRealPath()) as $rowNumber => $entry) {
-            $lineCount++;
             $row = $entry['row'];
             $idx = $entry['idx'];
 
-
-            if (empty(array_filter($row))) { $blankCount++; continue; }
+            if (empty(array_filter($row, fn ($v) => trim((string) $v) !== ''))) {
+                continue;
+            }
 
             $data = [
                 'session_code'             => trim($row[$idx['semester_id'] ?? 0] ?? ''),
@@ -1307,11 +1117,13 @@ public function updatedEnrollFile()
             $courseId = $courseMap[$this->normalizeKey($data['course_code'])] ?? null;
             if ($data['course_code'] !== '' && ! $courseId) {
                 $errors[] = "Course '{$data['course_code']}' not found";
+                $noteMissing('course', $data['course_code']);
             }
 
             $prog = $progMap[$this->normalizeKey($data['programme_code'])] ?? null;
             if ($data['programme_code'] !== '' && ! $prog) {
                 $errors[] = "Programme '{$data['programme_code']}' not found";
+                $noteMissing('programme', $data['programme_code']);
             }
 
             $sessionId = null;
@@ -1320,12 +1132,14 @@ public function updatedEnrollFile()
                 $sessionId = $sessionMap[$key] ?? null;
                 if (! $sessionId) {
                     $errors[] = "Session '{$data['session_code']}' not found for this programme type";
+                    $noteMissing('session', "{$data['session_code']} (programme {$data['programme_code']})");
                 }
             }
 
             $csvFacultyId = $facultyMap[$this->normalizeKey($data['lecturer_faculty_code'])] ?? null;
             if ($data['lecturer_faculty_code'] !== '' && ! $csvFacultyId) {
                 $errors[] = "Faculty '{$data['lecturer_faculty_code']}' not found";
+                $noteMissing('faculty', $data['lecturer_faculty_code']);
             }
 
             $dept = null;
@@ -1334,9 +1148,9 @@ public function updatedEnrollFile()
                 $dept = $deptByName[$key] ?? null;
                 if (! $dept) {
                     $errors[] = "Department '{$data['lecturer_department_name']}' not found under faculty '{$data['lecturer_faculty_code']}'";
+                    $noteMissing('department', "{$data['lecturer_department_name']} ({$data['lecturer_faculty_code']})");
                 }
             }
-
 
             if (! empty($errors)) {
                 $errorCount++;
@@ -1353,40 +1167,429 @@ public function updatedEnrollFile()
             $data['faculty_id']    = $csvFacultyId;
             $data['department_id'] = $dept['id'] ?? null;
 
-            $students[$this->normalizeKey($data['matric_number'])] = true;
-            $lecturers[$data['staff_number']] = true;   // already StaffNumber::normalize()d
-            $courses[$this->normalizeKey($data['course_code'])] = true;
-
             $rows[] = $data;
         }
 
-        logger()->info('ENR 2 loop', [
-            's' => round(microtime(true) - $t, 3),
-            'lines' => $lineCount,
-            'valid' => count($rows),
-            'errors' => $errorCount,
-            'blanks' => $blankCount,
-            'mem_mb' => round(memory_get_peak_usage(true) / 1048576, 1),
-        ]);
+        $plan = $this->planEnroll($rows);
 
-        if (count($rows) > 0) {
+        if ($plan['write'] !== []) {
             $this->enrollCacheKey = 'imports/enroll-' . auth()->id() . '-' . str()->uuid() . '.json';
-            Storage::disk('local')->put($this->enrollCacheKey, json_encode($rows));
-
-            $this->enrollPreview       = array_slice($rows, 0, 50);
-            $this->enrollValidCount    = count($rows);
-            $this->enrollStudentCount  = count($students);
-            $this->enrollLecturerCount = count($lecturers);
-            $this->enrollCourseCount   = count($courses);
-            $this->enrollShowPreview   = true;
+            Storage::disk('local')->put($this->enrollCacheKey, json_encode($plan['write']));
         }
 
-        $this->enrollErrorCount = $errorCount;
+        $this->enrollValidCount        = count($rows);
+        $this->enrollNewRowCount       = $plan['new_rows'];
+        $this->enrollUnchangedRowCount = $plan['unchanged_rows'];
+        $this->enrollDuplicateRowCount = $plan['duplicate_rows'];
+        $this->enrollStats             = $plan['stats'];
+        $this->enrollPreview           = $plan['preview'];
+        $this->enrollMissing           = $this->summariseMissing($missing);
+        $this->enrollErrorCount        = $errorCount;
+        $this->enrollShowPreview       = true;
 
-        logger()->info('ENR 4 TOTAL', [
-            's' => round(microtime(true) - $tStart, 3),
+        logger()->info('Enrollment preview built', [
+            'valid'   => count($rows),
+            'new'     => $plan['new_rows'],
+            'errors'  => $errorCount,
+            'seconds' => round(microtime(true) - $tStart, 2),
             'peak_mb' => round(memory_get_peak_usage(true) / 1048576, 1),
         ]);
+
+        Toaster::info("{$this->enrollNewRowCount} to add · {$this->enrollUnchangedRowCount} already up to date · {$this->enrollErrorCount} rejected.");
+    }
+
+    /**
+     * Decide, without writing anything, what each valid row would do.
+     *
+     * A row "adds" something when it introduces a student, lecturer, teaching
+     * assignment, enrollment or pairing that neither the database nor an earlier
+     * row of the file already has (or fills in a lecturer's missing faculty).
+     * Only those rows are returned in 'write'.
+     *
+     * @param  array<int, array<string, mixed>>  $rows
+     */
+    private function planEnroll(array $rows): array
+    {
+        $blank = ['new' => 0, 'updated' => 0, 'unchanged' => 0];
+        $stats = [
+            'students'    => $blank,
+            'lecturers'   => $blank,
+            'assignments' => $blank,
+            'enrollments' => $blank,
+            'pairings'    => $blank,
+        ];
+
+        $plan = [
+            'stats' => $stats, 'write' => [], 'preview' => [],
+            'new_rows' => 0, 'unchanged_rows' => 0, 'duplicate_rows' => 0,
+        ];
+
+        if ($rows === []) {
+            return $plan;
+        }
+
+        $ex   = $this->loadEnrollExisting($rows);
+        $seen = ['student' => [], 'lecturer' => [], 'ta' => [], 'se' => [], 'sla' => []];
+
+        foreach ($rows as $r) {
+            $mKey = $this->normalizeKey($r['matric_number']);
+            $sKey = $r['staff_number'];
+            $c    = $r['course_id'];
+            $ses  = $r['session_id'];
+            $adds = [];
+
+            $studentId = $ex['students'][$mKey] ?? null;
+            $lecturer  = $ex['lecturers'][$sKey] ?? null;
+
+            if (! isset($seen['student'][$mKey])) {
+                $seen['student'][$mKey] = true;
+                if ($studentId === null) {
+                    $stats['students']['new']++;
+                    $adds[] = 'new student';
+                } else {
+                    $stats['students']['unchanged']++;
+                }
+            }
+
+            if (! isset($seen['lecturer'][$sKey])) {
+                $seen['lecturer'][$sKey] = true;
+                if ($lecturer === null) {
+                    $stats['lecturers']['new']++;
+                    $adds[] = 'new lecturer';
+                } elseif ($lecturer['faculty_id'] === null) {
+                    $stats['lecturers']['updated']++;
+                    $adds[] = 'lecturer faculty filled in';
+                } else {
+                    $stats['lecturers']['unchanged']++;
+                }
+            }
+
+            $taKey  = "{$sKey}|{$c}|{$ses}";
+            $seKey  = "{$mKey}|{$c}|{$ses}";
+            $slaKey = "{$mKey}|{$sKey}|{$c}|{$ses}";
+
+            $slaSeenBefore = isset($seen['sla'][$slaKey]);
+
+            if (! isset($seen['ta'][$taKey])) {
+                $seen['ta'][$taKey] = true;
+                if ($lecturer !== null && isset($ex['ta']["{$lecturer['id']}-{$c}-{$ses}"])) {
+                    $stats['assignments']['unchanged']++;
+                } else {
+                    $stats['assignments']['new']++;
+                    $adds[] = 'teaching assignment';
+                }
+            }
+
+            if (! isset($seen['se'][$seKey])) {
+                $seen['se'][$seKey] = true;
+                if ($studentId !== null && isset($ex['se']["{$studentId}-{$c}-{$ses}"])) {
+                    $stats['enrollments']['unchanged']++;
+                } else {
+                    $stats['enrollments']['new']++;
+                    $adds[] = 'enrollment';
+                }
+            }
+
+            if (! isset($seen['sla'][$slaKey])) {
+                $seen['sla'][$slaKey] = true;
+                if ($studentId !== null && $lecturer !== null
+                    && isset($ex['sla']["{$studentId}-{$lecturer['id']}-{$c}-{$ses}"])) {
+                    $stats['pairings']['unchanged']++;
+                } else {
+                    $stats['pairings']['new']++;
+                    $adds[] = 'pairing';
+                }
+            }
+
+            if ($adds !== []) {
+                $plan['new_rows']++;
+                $plan['write'][] = $r;
+
+                if (count($plan['preview']) < 10) {
+                    $plan['preview'][] = [
+                        'row'            => $r['row_number'],
+                        'session_code'   => $r['session_code'],
+                        'course_code'    => $r['course_code'],
+                        'staff_number'   => $r['staff_number'],
+                        'lecturer_name'  => $r['lecturer_name'],
+                        'matric_number'  => $r['matric_number'],
+                        'student_name'   => $r['student_name'],
+                        'programme_code' => $r['programme_code'],
+                        'adds'           => implode(', ', $adds),
+                    ];
+                }
+            } elseif ($slaSeenBefore) {
+                $plan['duplicate_rows']++;
+            } else {
+                $plan['unchanged_rows']++;
+            }
+        }
+
+        $plan['stats'] = $stats;
+
+        return $plan;
+    }
+
+    /**
+     * What the database already holds for the people, sessions and pairings in $rows.
+     * Keys are normalised the same way on both sides so 'abc123' and 'ABC123' match.
+     *
+     * @param  array<int, array<string, mixed>>  $rows
+     * @return array{students: array<string,int>, lecturers: array<string,array{id:int,faculty_id:?int}>, ta: array<string,true>, se: array<string,true>, sla: array<string,true>}
+     */
+    private function loadEnrollExisting(array $rows): array
+    {
+        $matrics  = array_values(array_unique(array_column($rows, 'matric_number')));
+        $staffs   = array_values(array_unique(array_column($rows, 'staff_number')));
+        $sessions = array_values(array_unique(array_column($rows, 'session_id')));
+
+        $students = [];
+        foreach (array_chunk($matrics, 1000) as $chunk) {
+            foreach (Student::whereIn('matric_number', $chunk)->get(['student_id', 'matric_number']) as $s) {
+                $students[$this->normalizeKey($s->matric_number)] = (int) $s->student_id;
+            }
+        }
+
+        $lecturers = [];
+        foreach (array_chunk($staffs, 1000) as $chunk) {
+            foreach (Lecturer::whereIn('staff_number', $chunk)->get(['lecturer_id', 'staff_number', 'faculty_id']) as $l) {
+                $lecturers[StaffNumber::normalize($l->staff_number)] = [
+                    'id'         => (int) $l->lecturer_id,
+                    'faculty_id' => $l->faculty_id,
+                ];
+            }
+        }
+
+        $ta = $se = $sla = [];
+
+        foreach (DB::table('teaching_assignments')->whereIn('academic_sessions_id', $sessions)
+            ->select('lecturer_id', 'course_id', 'academic_sessions_id')->cursor() as $t) {
+            $ta["{$t->lecturer_id}-{$t->course_id}-{$t->academic_sessions_id}"] = true;
+        }
+
+        foreach (DB::table('subject_enrollment')->whereIn('academic_sessions_id', $sessions)
+            ->select('student_id', 'course_id', 'academic_sessions_id')->cursor() as $t) {
+            $se["{$t->student_id}-{$t->course_id}-{$t->academic_sessions_id}"] = true;
+        }
+
+        foreach (DB::table('student_lecturer_assignments')->whereIn('academic_sessions_id', $sessions)
+            ->select('student_id', 'lecturer_id', 'course_id', 'academic_sessions_id')->cursor() as $t) {
+            $sla["{$t->student_id}-{$t->lecturer_id}-{$t->course_id}-{$t->academic_sessions_id}"] = true;
+        }
+
+        return ['students' => $students, 'lecturers' => $lecturers, 'ta' => $ta, 'se' => $se, 'sla' => $sla];
+    }
+
+    /**
+     * Turn "which codes were missing, and on how many rows" into a short list for the
+     * preview: most frequent first, capped so a bad file cannot bloat the page.
+     */
+    private function summariseMissing(array $missing): array
+    {
+        $titles = [
+            'course'     => 'Courses not found — add them in step 4',
+            'programme'  => 'Programmes not found — add them in step 3',
+            'session'    => 'Academic sessions not found — add them in step 6',
+            'faculty'    => 'Faculties not found — add them in step 1',
+            'department' => 'Departments not found — add them in step 2',
+        ];
+
+        $out = [];
+
+        foreach ($titles as $kind => $title) {
+            if (empty($missing[$kind])) {
+                continue;
+            }
+
+            arsort($missing[$kind]);
+
+            $items = [];
+            foreach (array_slice($missing[$kind], 0, 30, true) as $label => $rowCount) {
+                $items[] = ['label' => (string) $label, 'rows' => $rowCount];
+            }
+
+            $out[] = [
+                'title'    => $title,
+                'distinct' => count($missing[$kind]),
+                'rows'     => array_sum($missing[$kind]),
+                'items'    => $items,
+            ];
+        }
+
+        return $out;
+    }
+
+    public function importEnroll()
+    {
+        abort_unless(auth()->user()?->isAdmin(), 403);
+        $this->assertSafeEnrollKey($this->enrollCacheKey);
+
+        if (! Storage::disk('local')->exists($this->enrollCacheKey)) {
+            Toaster::error('Preview expired. Please re-upload the file.');
+            return;
+        }
+
+        $rows = json_decode(Storage::disk('local')->get($this->enrollCacheKey), true) ?: [];
+
+        if ($rows === []) {
+            Toaster::error('Nothing to import.');
+            return;
+        }
+
+        $tStart = microtime(true);
+        $ex     = $this->loadEnrollExisting($rows);
+        $stats  = ['lecturers' => 0, 'lecturers_updated' => 0, 'students' => 0,
+                   'assignments' => 0, 'enrollments' => 0, 'pairings' => 0];
+
+        try {
+            DB::transaction(function () use ($rows, $ex, &$stats) {
+                $lecturers = $ex['lecturers'];
+                $students  = $ex['students'];
+
+                foreach ($rows as $r) {
+                    // ---- lecturer: create, or fill in a missing faculty ----
+                    $sKey = $r['staff_number'];
+
+                    if (! isset($lecturers[$sKey])) {
+                        $user = new User();
+                        $user->name  = $r['lecturer_name'];
+                        $user->email = null;
+                        $user->role  = 'Lecturer';
+                        $user->save();
+
+                        $lecturer = Lecturer::create([
+                            'staff_number'  => $sKey,
+                            'users_id'      => $user->id,
+                            'faculty_id'    => $r['faculty_id'],
+                            'department_id' => $r['department_id'],
+                        ]);
+
+                        $lecturers[$sKey] = ['id' => (int) $lecturer->lecturer_id, 'faculty_id' => $r['faculty_id']];
+                        $stats['lecturers']++;
+                    } elseif ($lecturers[$sKey]['faculty_id'] === null) {
+                        // Backfill faculty on lecturers created before faculty_id existed.
+                        Lecturer::where('lecturer_id', $lecturers[$sKey]['id'])
+                            ->whereNull('faculty_id')
+                            ->update(['faculty_id' => $r['faculty_id']]);
+
+                        $lecturers[$sKey]['faculty_id'] = $r['faculty_id'];
+                        $stats['lecturers_updated']++;
+                    }
+
+                    // ---- student: create if missing (existing students are left alone) ----
+                    $mKey = $this->normalizeKey($r['matric_number']);
+
+                    if (! isset($students[$mKey])) {
+                        $user = new User();
+                        $user->name  = $r['student_name'];
+                        $user->email = null;
+                        $user->role  = 'Student';
+                        $user->save();
+
+                        $student = Student::create([
+                            'matric_number' => $r['matric_number'],
+                            'users_id'      => $user->id,
+                            'programme_id'  => $r['programme_id'],
+                        ]);
+
+                        $students[$mKey] = (int) $student->student_id;
+                        $stats['students']++;
+                    }
+                }
+
+                // ---- only the tuples the database does not have yet ----
+                $ta = $se = $sla = [];
+
+                foreach ($rows as $r) {
+                    $lid = $lecturers[$r['staff_number']]['id'];
+                    $sid = $students[$this->normalizeKey($r['matric_number'])];
+                    $c   = $r['course_id'];
+                    $ses = $r['session_id'];
+
+                    $taKey = "{$lid}-{$c}-{$ses}";
+                    if (! isset($ex['ta'][$taKey]) && ! isset($ta[$taKey])) {
+                        $ta[$taKey] = [
+                            'lecturer_id' => $lid, 'course_id' => $c,
+                            'academic_sessions_id' => $ses, 'assigned_at' => now(),
+                        ];
+                    }
+
+                    $seKey = "{$sid}-{$c}-{$ses}";
+                    if (! isset($ex['se'][$seKey]) && ! isset($se[$seKey])) {
+                        $se[$seKey] = ['student_id' => $sid, 'course_id' => $c, 'academic_sessions_id' => $ses];
+                    }
+
+                    $slaKey = "{$sid}-{$lid}-{$c}-{$ses}";
+                    if (! isset($ex['sla'][$slaKey]) && ! isset($sla[$slaKey])) {
+                        $sla[$slaKey] = [
+                            'student_id' => $sid, 'lecturer_id' => $lid,
+                            'course_id' => $c, 'academic_sessions_id' => $ses,
+                        ];
+                    }
+                }
+
+                foreach (array_chunk(array_values($ta), 1000) as $chunk) {
+                    Teaching_Assigment::insert($chunk);
+                }
+                foreach (array_chunk(array_values($se), 1000) as $chunk) {
+                    Subject_Enrollment::insert($chunk);
+                }
+                foreach (array_chunk(array_values($sla), 1000) as $chunk) {
+                    StudentLecturerAssignment::insert($chunk);
+                }
+
+                $stats['assignments'] = count($ta);
+                $stats['enrollments'] = count($se);
+                $stats['pairings']    = count($sla);
+            });
+        } catch (\Illuminate\Database\QueryException $e) {
+            // Unique keys — someone else imported the same rows between preview and import.
+            logger()->warning('Enrollment import rolled back', ['error' => $e->getMessage()]);
+            Toaster::error('Import cancelled and nothing was saved: the data changed while you were previewing. Re-upload the file to see the current numbers.');
+            return;
+        }
+
+        logger()->info('Enrollment import done', $stats + [
+            'by_user_id' => auth()->id(),
+            'seconds'    => round(microtime(true) - $tStart, 2),
+            'peak_mb'    => round(memory_get_peak_usage(true) / 1048576, 1),
+        ]);
+
+        Toaster::success(
+            "Import done — {$stats['students']} new students, {$stats['lecturers']} new lecturers"
+            . ($stats['lecturers_updated'] ? ", {$stats['lecturers_updated']} lecturers updated" : '')
+            . ', ' . number_format($stats['assignments']) . ' teaching assignments, '
+            . number_format($stats['enrollments']) . ' enrollments, '
+            . number_format($stats['pairings']) . ' pairings added.'
+        );
+
+        $this->cancelEnroll();
+    }
+
+    public function cancelEnroll(bool $keepFile = false): void
+    {
+        if ($this->enrollCacheKey
+            && preg_match('#^imports/enroll-\d+-[0-9a-f-]{36}\.json$#', $this->enrollCacheKey) === 1) {
+            Storage::disk('local')->delete($this->enrollCacheKey);
+        }
+
+        $this->reset([
+            'enrollCacheKey', 'enrollShowPreview', 'enrollPreview', 'enrollErrors', 'enrollMissing', 'enrollStats',
+            'enrollValidCount', 'enrollNewRowCount', 'enrollUnchangedRowCount', 'enrollDuplicateRowCount', 'enrollErrorCount',
+        ]);
+
+        if (! $keepFile) {
+            $this->reset('enrollFile');
+        }
+    }
+
+    private function assertSafeEnrollKey(?string $key): void
+    {
+        abort_unless(
+            is_string($key) && preg_match('#^imports/enroll-\d+-[0-9a-f-]{36}\.json$#', $key) === 1,
+            403,
+            'Invalid import reference.'
+        );
     }
 
     public function cancelLink()

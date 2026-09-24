@@ -708,7 +708,11 @@
                             <span class="flex size-8 shrink-0 items-center justify-center rounded-full bg-[var(--skydash-primary-600)] text-sm font-semibold text-white">7</span>
                             <span>
                                 <span class="block text-lg font-semibold text-gray-800 dark:text-neutral-200">Enrollment &amp; Teaching Assignments</span>
-                                <span class="block text-xs text-gray-500 dark:text-neutral-400">One row per student-lecturer pairing · needs steps 1–6</span>
+                                <span class="block text-xs text-muted">
+                                    One row per student-lecturer pairing. Creates missing students and lecturers and adds
+                                    what is not there yet — nothing already in the system is removed or overwritten.
+                                </span>
+                                <span class="block text-xs text-gray-500 dark:text-neutral-400">Needs steps 1–6</span>
                             </span>
                         </span>
                         <svg class="hs-accordion-active:rotate-180 size-5 shrink-0 text-gray-500 transition-transform" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
@@ -718,7 +722,7 @@
 
                     <div id="acc-enroll-content" wire:ignore.self class="hs-accordion-content hidden w-full overflow-hidden transition-[height] duration-300" role="region">
                         <div class="pb-6">
-                            @if (!$enrollShowPreview)
+                            @if (! $enrollShowPreview)
                                 <div class="space-y-2">
                                     <label class="skydash-label">CSV File</label>
                                     <div class="flex justify-center px-6 pt-5 pb-6 border-2 border-dashed rounded-lg transition-colors hover:border-[var(--skydash-primary-600)]" style="border-color: var(--skydash-row-border);">
@@ -733,7 +737,7 @@
                                                 </label>
                                                 <p class="pl-1">or drag and drop</p>
                                             </div>
-                                            <p class="text-xs text-gray-500">CSV up to 4MB</p>
+                                            <p class="text-xs text-gray-500">CSV up to 20MB</p>
                                         </div>
                                     </div>
                                     @error('enrollFile') <span class="text-sm text-red-500 mt-1 block">{{ $message }}</span> @enderror
@@ -751,17 +755,114 @@
                                         <span class="ml-2 text-sm text-gray-600 dark:text-neutral-400">Parsing CSV...</span>
                                     </div>
                                 </div>
+                            @else
+                                {{-- Summary: every row of the file is in exactly one of these boxes --}}
+                                <div class="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+                                    <div class="rounded-lg border border-green-200 bg-green-50 px-4 py-3 dark:border-green-900 dark:bg-green-900/20">
+                                        <p class="text-xs uppercase text-green-700 dark:text-green-400">To add</p>
+                                        <p class="text-2xl font-semibold text-green-800 dark:text-green-300">{{ number_format($enrollNewRowCount) }}</p>
+                                        <p class="text-xs text-green-700 dark:text-green-400">row(s) that bring something new</p>
+                                    </div>
+                                    <div class="rounded-lg border px-4 py-3" style="border-color: var(--skydash-row-border);">
+                                        <p class="text-xs uppercase text-gray-500 dark:text-neutral-400">Already up to date</p>
+                                        <p class="text-2xl font-semibold text-gray-800 dark:text-neutral-200">{{ number_format($enrollUnchangedRowCount) }}</p>
+                                        <p class="text-xs text-gray-500 dark:text-neutral-400">
+                                            row(s) already in the system
+                                            @if ($enrollDuplicateRowCount > 0)
+                                                · {{ number_format($enrollDuplicateRowCount) }} repeated in this file
+                                            @endif
+                                        </p>
+                                    </div>
+                                    <div class="rounded-lg border border-red-200 bg-red-50 px-4 py-3 dark:border-red-900 dark:bg-red-900/20">
+                                        <p class="text-xs uppercase text-red-700 dark:text-red-400">Rejected</p>
+                                        <p class="text-2xl font-semibold text-red-800 dark:text-red-300">{{ number_format($enrollErrorCount) }}</p>
+                                        <p class="text-xs text-red-700 dark:text-red-400">row(s) that cannot be imported</p>
+                                    </div>
+                                </div>
+
+                                {{-- What exactly would be created / updated, per record type --}}
+                                @if (! empty($enrollStats) && $enrollValidCount > 0)
+                                    <div class="mb-6 overflow-hidden rounded border" style="border-color: var(--skydash-row-border);">
+                                        <table class="skydash-table">
+                                            <thead class="skydash-thead">
+                                                <tr>
+                                                    <th class="text-start">Records</th>
+                                                    <th class="text-end">New</th>
+                                                    <th class="text-end">Updated</th>
+                                                    <th class="text-end">Unchanged</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody class="skydash-tbody">
+                                                @foreach ([
+                                                    'students'    => 'Students',
+                                                    'lecturers'   => 'Lecturers',
+                                                    'assignments' => 'Teaching assignments',
+                                                    'enrollments' => 'Subject enrollments',
+                                                    'pairings'    => 'Student ↔ lecturer pairings',
+                                                ] as $key => $label)
+                                                    <tr>
+                                                        <td class="text-sm">{{ $label }}</td>
+                                                        <td class="text-end text-sm font-semibold {{ ($enrollStats[$key]['new'] ?? 0) > 0 ? 'text-green-700 dark:text-green-400' : 'text-gray-400' }}">{{ number_format($enrollStats[$key]['new'] ?? 0) }}</td>
+                                                        <td class="text-end text-sm {{ ($enrollStats[$key]['updated'] ?? 0) > 0 ? 'font-semibold text-amber-700 dark:text-amber-400' : 'text-gray-400' }}">{{ number_format($enrollStats[$key]['updated'] ?? 0) }}</td>
+                                                        <td class="text-end text-sm text-gray-500">{{ number_format($enrollStats[$key]['unchanged'] ?? 0) }}</td>
+                                                    </tr>
+                                                @endforeach
+                                            </tbody>
+                                        </table>
+                                        <p class="border-t px-3 py-2 text-xs text-gray-500 dark:text-neutral-400" style="border-color: var(--skydash-row-border);">
+                                            "Updated" is a lecturer who already exists but had no faculty; it is filled in from this file.
+                                            Existing students, names, emails and departments are never changed by this import.
+                                        </p>
+                                    </div>
+                                @endif
                             @endif
 
-                            @if (!empty($enrollErrors))
+                            {{-- Why rows were rejected: the codes that are missing from the system --}}
+                            @if (! empty($enrollMissing))
+                                <div class="mb-6 rounded-lg border border-amber-200 bg-amber-50 p-4 dark:border-amber-900 dark:bg-amber-900/20">
+                                    <h4 class="mb-1 font-medium text-amber-800 dark:text-amber-300">Not found in the system</h4>
+                                    <p class="mb-3 text-xs text-amber-700 dark:text-amber-400">
+                                        Add these first, then upload the file again. Rows that use them were rejected.
+                                    </p>
+                                    <div class="space-y-3">
+                                        @foreach ($enrollMissing as $group)
+                                            <div>
+                                                <p class="text-sm font-medium text-amber-800 dark:text-amber-300">
+                                                    {{ $group['title'] }}
+                                                    <span class="text-xs font-normal">
+                                                        · {{ number_format($group['distinct']) }} code(s) · {{ number_format($group['rows']) }} row(s)
+                                                    </span>
+                                                </p>
+                                                <div class="mt-1 flex flex-wrap gap-1.5">
+                                                    @foreach ($group['items'] as $item)
+                                                        <span class="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-white px-2 py-0.5 text-xs text-amber-900 dark:border-amber-800 dark:bg-transparent dark:text-amber-200">
+                                                            {{ $item['label'] }}
+                                                            <span class="text-amber-600 dark:text-amber-400">&times;{{ number_format($item['rows']) }}</span>
+                                                        </span>
+                                                    @endforeach
+                                                    @if ($group['distinct'] > count($group['items']))
+                                                        <span class="text-xs text-amber-700 dark:text-amber-400">… and {{ number_format($group['distinct'] - count($group['items'])) }} more</span>
+                                                    @endif
+                                                </div>
+                                            </div>
+                                        @endforeach
+                                    </div>
+                                </div>
+                            @endif
+
+                            {{-- Every rejected row with its reason (first 100) --}}
+                            @if (! empty($enrollErrors))
                                 <div class="mb-6 p-4 bg-red-50 border border-red-200 rounded-lg dark:bg-red-900/20">
-                                    <h4 class="font-medium text-red-800 dark:text-red-400 mb-3">{{ count($enrollErrors) }} row(s) skipped</h4>
-                                    <div class="max-h-40 overflow-y-auto">
+                                    <h4 class="font-medium text-red-800 dark:text-red-400 mb-3">
+                                        {{ number_format($enrollErrorCount) }} row(s) rejected
+                                        @if ($enrollErrorCount > count($enrollErrors)) <span class="text-xs font-normal">(showing first {{ count($enrollErrors) }})</span> @endif
+                                    </h4>
+                                    <div class="max-h-60 overflow-y-auto">
                                         <table class="min-w-full"><tbody class="divide-y divide-red-200">
                                             @foreach ($enrollErrors as $error)
                                                 <tr>
                                                     <td class="px-3 py-2 text-sm text-red-700 dark:text-red-400 align-top whitespace-nowrap">Row {{ $error['row'] }}</td>
-                                                    <td class="px-3 py-2 text-xs text-red-700 dark:text-red-400 align-top">{{ $error['data']['matric_number'] ?: '?' }} / {{ $error['data']['course_code'] ?: '?' }}</td>
+                                                    <td class="px-3 py-2 text-xs text-red-700 dark:text-red-400 align-top">{{ $error['data']['matric_number'] ?: '?' }} / {{ $error['data']['course_code'] ?: '?' }} / {{ $error['data']['staff_number'] ?: '?' }}</td>
                                                     <td class="px-3 py-2 text-xs text-red-700 dark:text-red-400"><ul class="list-disc list-inside">@foreach ($error['errors'] as $err)<li>{{ $err }}</li>@endforeach</ul></td>
                                                 </tr>
                                             @endforeach
@@ -770,44 +871,43 @@
                                 </div>
                             @endif
 
-                            @if ($enrollShowPreview && !empty($enrollValidCount > 0))
+                            @if ($enrollShowPreview)
                                 <div class="space-y-6">
-                                    <div class="p-4 bg-green-50 border border-green-200 rounded-lg dark:bg-green-900/20">
-                                        <h4 class="font-medium text-green-800 dark:text-green-400 mb-1">{{ number_format($enrollValidCount) }} pairing(s) ready to import</h4>
-                                        <p class="text-xs text-green-700 dark:text-green-500 mb-3">
-                                            {{ number_format($enrollStudentCount) }} students ·
-                                            {{ number_format($enrollLecturerCount) }} lecturers ·
-                                            {{ number_format($enrollCourseCount) }} courses
-                                        </p>
+                                    @if (! empty($enrollPreview))
                                         <div class="max-h-60 overflow-auto border rounded" style="border-color: var(--skydash-row-border);">
                                             <table class="skydash-table">
-                                                <thead class="skydash-thead"><tr><th class="text-start">Session</th><th class="text-start">Course</th><th class="text-start">Lecturer</th><th class="text-start">Student</th><th class="text-start">Programme</th></tr></thead>
+                                                <thead class="skydash-thead"><tr><th class="text-start">Row</th><th class="text-start">Session</th><th class="text-start">Course</th><th class="text-start">Lecturer</th><th class="text-start">Student</th><th class="text-start">Programme</th><th class="text-start">Will add</th></tr></thead>
                                                 <tbody class="skydash-tbody">
                                                     @foreach ($enrollPreview as $row)
                                                         <tr>
+                                                            <td class="text-sm">{{ $row['row'] }}</td>
                                                             <td class="text-sm">{{ $row['session_code'] }}</td>
                                                             <td class="text-sm font-semibold">{{ $row['course_code'] }}</td>
-                                                            <td class="skydash-td--wrap max-w-[14rem] text-sm">{{ $row['lecturer_name'] }}<span class="block text-xs text-gray-500">{{ $row['staff_number'] }} · {{ $row['lecturer_department_name'] }} · {{ $row['lecturer_faculty_code'] }}</span></td>
+                                                            <td class="skydash-td--wrap max-w-[14rem] text-sm">{{ $row['lecturer_name'] }}<span class="block text-xs text-gray-500">{{ $row['staff_number'] }}</span></td>
                                                             <td class="skydash-td--wrap max-w-[14rem] text-sm">{{ $row['student_name'] }}<span class="block text-xs text-gray-500">{{ $row['matric_number'] }}</span></td>
                                                             <td class="text-sm">{{ $row['programme_code'] }}</td>
+                                                            <td class="skydash-td--wrap max-w-[14rem] text-xs text-green-700 dark:text-green-400">{{ $row['adds'] }}</td>
                                                         </tr>
                                                     @endforeach
-                                                    @if ($enrollValidCount > count($enrollPreview))
-                                                        <tr><td colspan="5" class="text-center text-sm text-gray-500">
-                                                            Showing first {{ count($enrollPreview) }} of {{ number_format($enrollValidCount) }} rows
-                                                        </td></tr>
+                                                    @if ($enrollNewRowCount > count($enrollPreview))
+                                                        <tr><td colspan="7" class="text-center text-sm text-gray-500">... and {{ number_format($enrollNewRowCount - count($enrollPreview)) }} more</td></tr>
                                                     @endif
                                                 </tbody>
                                             </table>
                                         </div>
-                                    </div>
+                                    @endif
+
                                     <div class="flex gap-4">
-                                        <button wire:click="importEnroll" wire:loading.attr="disabled" wire:target="importEnroll" class="skydash-btn skydash-btn-primary">
-                                            <div wire:loading wire:target="importEnroll" class="inline-block size-4 animate-spin rounded-full border-2 border-current border-t-transparent"></div>
-                                           <span wire:loading.remove wire:target="importEnroll">Import {{ number_format($enrollValidCount) }} Pairing(s)</span>
-                                            <span wire:loading wire:target="importEnroll">Importing...</span>
+                                        @if ($enrollNewRowCount > 0)
+                                            <button wire:click="importEnroll" wire:loading.attr="disabled" wire:target="importEnroll" class="skydash-btn skydash-btn-primary">
+                                                <div wire:loading wire:target="importEnroll" class="inline-block size-4 animate-spin rounded-full border-2 border-current border-t-transparent"></div>
+                                                <span wire:loading.remove wire:target="importEnroll">Import {{ number_format($enrollNewRowCount) }} Row(s)</span>
+                                                <span wire:loading wire:target="importEnroll">Importing...</span>
+                                            </button>
+                                        @endif
+                                        <button wire:click="cancelEnroll" class="skydash-btn skydash-btn-secondary">
+                                            {{ $enrollNewRowCount > 0 ? 'Cancel' : 'Close' }}
                                         </button>
-                                        <button wire:click="$set('enrollShowPreview', false)" class="skydash-btn skydash-btn-secondary">Cancel</button>
                                     </div>
                                 </div>
                             @endif
