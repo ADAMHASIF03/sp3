@@ -341,7 +341,7 @@ class ImportCsv extends Component
             'course' => "course_code,course_name,credit_hours\nPBIM3073,PEDAGOGI PENDIDIKAN ISLAM I,3\n",
             'course_programme' => "course_code,programme_code\nPBIM3073,BE02\nPBIM3073,MS39\n",
             'academic_session' => "session_code,academic_year,term,programme_type_name,start_date,end_date,pdp_start_date,pdp_end_date\n1271,2026/2027,1,\"DIPLOMA DAN DEGREE (SEPENUH MASA)\",2026-09-01,2027-01-31,2026-09-10,2027-01-20\n",
-            'enrollment' => "session_code,course_code,staff_number,lecturer_name,lecturer_faculty_code,matric_number,student_name,programme_code,lecturer_department_code\n1271,PBIM3073,1454,KAMARULNIZAM BIN SANI,S7,23BE02223,NURUL SYAFIQAH BINTI OTHMAN,BE02,JPA\n",
+            'enrollment' => "semester_id,course_code,staff_no,lecturer_name,lecturer_faculty,matric_no,student_name,program_code,jbtn\n1271,PBIM3073,1454,KAMARULNIZAM BIN SANI,S7,23BE02223,NURUL SYAFIQAH BINTI OTHMAN,BE02,JABATAN PERAKAUNAN\n",
             'department' => "department_code,department_name,faculty_code\nJPA,JABATAN PERAKAUNAN,S7\n",
             'email' => "type,identifier,email\nlecturer,1454,someone@uis.edu.my\nstudent,2552001,2552001@undergrad.uis.edu.my\n",
         ];
@@ -708,10 +708,6 @@ private function parseSession()
     if (count($this->sessionErrors) > 0) {
         Toaster::warning(count($this->sessionErrors) . ' rows have errors.');
     }
-    logger()->info('SESSION dates', [
-    'raw' => $row[4] ?? '',
-    'parsed' => $data['start_date'],
-    ]);
 }
 
 public function importSession()

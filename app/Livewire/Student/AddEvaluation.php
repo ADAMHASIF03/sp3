@@ -70,11 +70,6 @@ class AddEvaluation extends Component
             return redirect()->route('student.evaluatelist');
         }
 
-        if ($currentAcademicSession->academic_sessions_id !== $this->academic_sessions_id) {
-            session()->flash('error', 'Evaluation is only allowed for the current active semester.');
-            return redirect()->route('student.evaluatelist');
-        }
-
         // 🔒 Evaluation window must be open
         if (! $currentAcademicSession->isEvaluationOpen()) {
             session()->flash('error', 'The evaluation period for this semester has not opened yet.');

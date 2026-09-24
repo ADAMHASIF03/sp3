@@ -1,7 +1,7 @@
 <?php
 
-use App\Models\User;
 use App\Livewire\Settings\Profile;
+use App\Models\User;
 use Livewire\Livewire;
 
 /*
@@ -26,7 +26,7 @@ test('an admin can update their profile information', function () {
 
     Livewire::test(Profile::class)
         ->set('name', 'Test User')
-        ->set('email', 'Test@Example.com')
+        ->set('email', 'test@example.com')
         ->call('updateProfileInformation')
         ->assertHasNoErrors();
 
@@ -34,6 +34,19 @@ test('an admin can update their profile information', function () {
 
     expect($admin->name)->toBe('Test User')
         ->and($admin->email)->toBe('test@example.com');
+});
+
+test('an admin is asked to type the email in lower case (the form validates, the model then stores it as given)', function () {
+    $admin = User::factory()->admin()->create(['email' => 'before@example.com']);
+
+    $this->actingAs($admin);
+
+    Livewire::test(Profile::class)
+        ->set('email', 'Test@Example.com')
+        ->call('updateProfileInformation')
+        ->assertHasErrors(['email' => 'lowercase']);
+
+    expect($admin->refresh()->email)->toBe('before@example.com');
 });
 
 test('a student cannot change their profile information', function () {
