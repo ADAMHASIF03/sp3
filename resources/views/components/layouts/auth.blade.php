@@ -111,6 +111,7 @@
             </div>
         </div>
 
+        {{-- Manual Pengguna button disabled for now (login page).
         <div class="mt-6 flex justify-center">
             <a href="{{ asset('docs/manual-pengguna.pdf') }}" target="_blank" rel="noopener"
                class="inline-flex w-full items-center justify-center gap-2 rounded-full bg-success px-5 py-3 text-[13px] font-semibold text-white shadow-sm transition hover:opacity-90 sm:w-auto sm:py-2.5">
@@ -121,6 +122,7 @@
                 Manual Pengguna
             </a>
         </div>
+        --}}
     </main>
 
     {{-- ============ FOOTER ============ --}}
