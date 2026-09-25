@@ -1,92 +1,112 @@
 # ---------------------------------------------------------------------------
-# Deploy to the UIS on-prem server (sp3.uis.edu.my / 172.17.1.59)
+# Test & deploy to the UIS on-prem server (sp3.uis.edu.my / 172.17.1.59)
 #
-# Runs on a SELF-HOSTED runner installed on that box. The runner polls GitHub
-# outbound, so nothing needs to reach the server from the internet — no SSH
-# key in GitHub, no inbound port 22. That is why sshd stays campus-only.
+# test   → GitHub-hosted runner. Any failing test stops everything here.
+# deploy → self-hosted runner on the server (bpskuis-prod, label esoal-prod,
+#          runs as adminis). It polls GitHub outbound over HTTPS, so no
+#          inbound ports and no SSH (campus firewall blocks SSH to GitHub
+#          anyway; git pulls over HTTPS with a fine-grained read-only token).
 #
-# Runner setup (once, on the server, as the `deploy` user):
-#   sudo -u deploy -i
-#   mkdir -p ~/actions-runner && cd ~/actions-runner
-#   # download + configure per GitHub's Settings → Actions → Runners page
-#   ./config.sh --url https://github.com/<org>/<repo> --token <TOKEN> \
-#               --labels self-hosted,linux,x64,sp3 --unattended
-#   sudo ./svc.sh install deploy && sudo ./svc.sh start
-#
-# The `deploy` user must be in the docker group and must NOT be in sshd's
-# AllowUsers — it holds root-equivalent power via docker and needs no login.
+# Deploys IN PLACE in /srv/esoalselidik/repo — the directory the live stack
+# runs from — so bind mounts, .env and certs all stay where they are.
 # ---------------------------------------------------------------------------
 name: deploy
 
 on:
-  push:
-    branches: [main]
-  workflow_dispatch:
+  workflow_dispatch:          # manual "Run workflow" button during launch week
+  # push:                     # enable later for automatic deploys
+  #   branches: [main]
 
-# Never let two deploys interleave — the second would build while the first
-# is mid-migration.
 concurrency:
   group: deploy-production
   cancel-in-progress: false
 
 jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'        # match "php" in composer.json
+          extensions: mbstring, pdo_sqlite, bcmath, gd, zip, intl
+          coverage: none
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+
+      - run: composer install --no-interaction --prefer-dist --no-progress
+      - run: npm ci && npm run build
+      - run: cp .env.example .env && php artisan key:generate
+      - run: php artisan test
+
   deploy:
-    runs-on: [self-hosted, linux, x64, sp3]
+    needs: test
+    runs-on: [self-hosted, esoal-prod]
     environment: production
     timeout-minutes: 30
 
+    defaults:
+      run:
+        working-directory: /srv/esoalselidik/repo
+
     env:
-      ENV_SOURCE: /srv/esoalselidik/.env
+      BACKUP_DIR: /srv/esoalselidik/backups
       IMAGE_TAG: ${{ github.sha }}
 
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
       # -------------------------------------------------------------------
       # Preflight. Fail loudly and early rather than half-deploying.
       # -------------------------------------------------------------------
       - name: Preflight
         run: |
           set -euo pipefail
-          test -f "${ENV_SOURCE}" \
-            || { echo "::error::${ENV_SOURCE} missing — create it before deploying"; exit 1; }
-          test -d /srv/esoalselidik/backups \
-            || { echo "::error::/srv/esoalselidik/backups missing"; exit 1; }
+          test -f .env || { echo "::error::.env missing in repo dir"; exit 1; }
+          mkdir -p "${BACKUP_DIR}"
           docker compose version
 
-          # actions/checkout git-cleans the workspace each run, so .env is
-          # copied in fresh. Compose needs it at ./.env for ${DB_*}
-          # interpolation as well as for the container bind mount.
-          cp "${ENV_SOURCE}" .env
-
-          # A missing .env would make Docker create a DIRECTORY at the bind
-          # mount path. Catch that here rather than in a confusing runtime error.
-          test -f .env || { echo "::error::.env is not a regular file"; exit 1; }
+          # Refuse to deploy over hand edits made on the server.
+          if [ -n "$(git status --porcelain)" ]; then
+            echo "::error::Uncommitted changes on the server — commit via GitHub instead"
+            git status --short
+            exit 1
+          fi
 
       # -------------------------------------------------------------------
-      # Back up BEFORE touching anything. This is the rollback that matters —
-      # images roll back easily, a bad migration does not.
+      # Back up BEFORE touching anything. Images roll back easily; a bad
+      # migration does not.
       # -------------------------------------------------------------------
       - name: Database backup
         run: |
           set -euo pipefail
-          if docker compose ps --status running --services 2>/dev/null | grep -qx mariadb; then
-            STAMP=$(date +%Y%m%d-%H%M%S)
-            docker compose exec -T mariadb sh -c \
-              'exec mariadb-dump --single-transaction --quick --routines \
-                 -u root -p"$MARIADB_ROOT_PASSWORD" "$MARIADB_DATABASE"' \
-              | gzip > "/srv/esoalselidik/backups/pre-deploy-${STAMP}.sql.gz"
-            echo "backup: pre-deploy-${STAMP}.sql.gz"
-            ls -1t /srv/esoalselidik/backups/pre-deploy-*.sql.gz \
-              | tail -n +15 | xargs -r rm --
-          else
-            echo "mariadb not running — first deploy, nothing to back up"
-          fi
+          STAMP=$(date +%Y%m%d-%H%M%S)
+          docker compose exec -T mariadb sh -c \
+            'exec mariadb-dump --single-transaction --quick --routines \
+               -u root -p"$MARIADB_ROOT_PASSWORD" "$MARIADB_DATABASE"' \
+            | gzip > "${BACKUP_DIR}/pre-deploy-${STAMP}.sql.gz"
+
+          # A failed dump can still leave a tiny gzip file — reject it.
+          SIZE=$(stat -c %s "${BACKUP_DIR}/pre-deploy-${STAMP}.sql.gz")
+          [ "$SIZE" -gt 10000 ] || { echo "::error::Backup suspiciously small (${SIZE} bytes)"; exit 1; }
+          echo "backup: pre-deploy-${STAMP}.sql.gz (${SIZE} bytes)"
+
+          ls -1t "${BACKUP_DIR}"/pre-deploy-*.sql.gz | tail -n +15 | xargs -r rm --
 
       # -------------------------------------------------------------------
-      # Build. Tagged with the commit SHA so rollback is a real option.
+      # Pull exactly the commit that passed the tests.
       # -------------------------------------------------------------------
+      - name: Update code
+        run: |
+          set -euo pipefail
+          git fetch origin main
+          git checkout main
+          git merge --ff-only "${IMAGE_TAG}"
+          git log --oneline -1
+
       - name: Build images
         run: |
           set -euo pipefail
@@ -97,10 +117,7 @@ jobs:
       - name: Start backing services
         run: docker compose up -d mariadb redis
 
-      # -------------------------------------------------------------------
-      # Migrate as an explicit step. A failure stops the deploy here, with
-      # the old containers still serving traffic.
-      # -------------------------------------------------------------------
+      # A failure here stops the deploy with the old containers still serving.
       - name: Run migrations
         run: docker compose run --rm app php artisan migrate --force
 
@@ -108,17 +125,22 @@ jobs:
         run: |
           set -euo pipefail
           docker compose up -d --remove-orphans
+          docker compose exec -T web nginx -t
+          docker compose exec -T web nginx -s reload
+          docker compose exec -T app php artisan optimize
           docker compose ps
 
       # -------------------------------------------------------------------
-      # Verify. Without this the job goes green on a container that boots
-      # and then crash-loops.
+      # Verify over HTTPS, the way users reach it. Without this the job goes
+      # green on a container that boots and then crash-loops.
       # -------------------------------------------------------------------
       - name: Health check
         run: |
           set -euo pipefail
           for i in $(seq 1 30); do
-            if curl -fsS -o /dev/null http://127.0.0.1/up; then
+            if curl -fsS -o /dev/null \
+                 --resolve sp3.uis.edu.my:443:127.0.0.1 \
+                 https://sp3.uis.edu.my/up; then
               echo "healthy after ${i} attempt(s)"; exit 0
             fi
             sleep 5
@@ -131,9 +153,9 @@ jobs:
         run: |
           set -euo pipefail
           docker compose exec -T app php artisan queue:restart
-          # Confirms the reports queue is actually being consumed — the
-          # failure mode where PDF exports queue forever is silent otherwise.
-          docker compose exec -T queue sh -c 'ps aux | grep -q "[q]ueue:work" && echo "queue worker running"'
+          docker compose ps --status running --services | grep -qx queue      || { echo "::error::queue not running"; exit 1; }
+          docker compose ps --status running --services | grep -qx queue-mail || { echo "::error::queue-mail not running"; exit 1; }
+          echo "queue workers running"
 
       - name: Prune old images
         if: always()
@@ -145,5 +167,5 @@ jobs:
           {
             echo "### Deploy ${{ job.status }}"
             echo "- commit: \`${IMAGE_TAG}\`"
-            echo "- rollback: \`docker compose down && docker tag esoalselidik/app:<previous-sha> esoalselidik/app:latest && docker compose up -d\`"
+            echo "- rollback: \`git checkout <previous-sha> && docker compose up -d --build\`"
           } >> "$GITHUB_STEP_SUMMARY"
