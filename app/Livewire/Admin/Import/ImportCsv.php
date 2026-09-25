@@ -157,10 +157,43 @@ class ImportCsv extends Component
             fclose($handle);
         }
     }
+    /**
+     * Guards against the same key appearing more than once in one CSV.
+     *
+     * Returns null the first time a key is seen, 'same' when a later row repeats it
+     * with identical values (safe to skip), or an error message when the key repeats
+     * with different values (ambiguous — the admin must decide which row is right).
+     *
+     * @param  array<string, array{row:int, sig:string}>  $seen
+     * @param  array<int, string>  $fields  the columns that must match for a repeat to count as identical
+     */
+    private function checkRepeat(array &$seen, string $key, array $data, array $fields, string $label): ?string
+    {
+        $sig = implode("\x1F", array_map(fn ($f) => $this->normalizeKey((string) ($data[$f] ?? '')), $fields));
+
+        if (! isset($seen[$key])) {
+            $seen[$key] = ['row' => $data['row_number'], 'sig' => $sig];
+            return null;
+        }
+
+        if ($seen[$key]['sig'] === $sig) {
+            return 'same';
+        }
+
+        return "Same {$label} as row {$seen[$key]['row']} but with different values — keep only one of them";
+    }
+
+    private function repeatNote(int $count): string
+    {
+        return $count > 0 ? " ({$count} repeated row(s) skipped)" : '';
+    }
+
     private function parseFaculty()
     {
         $this->facultyRows = [];
         $this->facultyErrors = [];
+        $seen = [];
+        $repeats = 0;
 
         $path = $this->facultyFile->getRealPath();
         $csv = array_map('str_getcsv', file($path));
@@ -189,6 +222,12 @@ class ImportCsv extends Component
             }
 
             if (empty($errors)) {
+                $repeat = $this->checkRepeat($seen, $this->normalizeKey($data['faculty_code']), $data, ['faculty_name'], 'faculty code');
+                if ($repeat === 'same') { $repeats++; continue; }
+                if ($repeat !== null) $errors[] = $repeat;
+            }
+
+            if (empty($errors)) {
                 $this->facultyRows[] = $data;
             } else {
                 $this->facultyErrors[] = ['row' => $rowNumber, 'data' => $data, 'errors' => $errors];
@@ -197,7 +236,7 @@ class ImportCsv extends Component
 
         if (count($this->facultyRows) > 0) {
             $this->facultyShowPreview = true;
-            Toaster::success(count($this->facultyRows) . ' valid faculty rows found.');
+            Toaster::success(count($this->facultyRows) . ' valid faculty rows found.' . $this->repeatNote($repeats));
         }
         if (count($this->facultyErrors) > 0) {
             Toaster::warning(count($this->facultyErrors) . ' rows have errors.');
@@ -214,16 +253,22 @@ class ImportCsv extends Component
         $created = 0;
         $updated = 0;
 
-        DB::transaction(function () use (&$created, &$updated) {
-            foreach ($this->facultyRows as $row) {
-                $faculty = Faculty::updateOrCreate(
-                    ['faculty_code' => $row['faculty_code']],   // match on this
-                    ['faculty_name' => $row['faculty_name']]    // update/set this
-                );
+        try {
+            DB::transaction(function () use (&$created, &$updated) {
+                foreach ($this->facultyRows as $row) {
+                    $faculty = Faculty::updateOrCreate(
+                        ['faculty_code' => $row['faculty_code']],   // match on this
+                        ['faculty_name' => $row['faculty_name']]    // update/set this
+                    );
 
-                $faculty->wasRecentlyCreated ? $created++ : $updated++;
-            }
-        });
+                    $faculty->wasRecentlyCreated ? $created++ : $updated++;
+                }
+            });
+        } catch (\Illuminate\Database\QueryException $e) {
+            logger()->warning('Faculty import rolled back', ['error' => $e->getMessage()]);
+            Toaster::error('Import cancelled and nothing was saved: a faculty code clashes with an existing record. Re-upload the file to see the current data.');
+            return;
+        }
 
         Toaster::success("Faculty import done: {$created} created, {$updated} updated.");
         $this->reset(['facultyFile', 'facultyRows', 'facultyErrors', 'facultyShowPreview']);
@@ -251,6 +296,8 @@ class ImportCsv extends Component
         $facultyMap = Faculty::pluck('faculty_id', 'faculty_code')->mapWithKeys(fn ($id, $code) => [$this->normalizeKey($code) => $id]);
         $existingProgrammes = Programme::pluck('programme_code')->map(fn ($c) => strtoupper(trim($c)))->flip();
         $typeMap = ProgrammeType::get()->mapWithKeys(fn ($t) => [$this->normalizeKey($t->name) => $t->id]);
+        $seen = [];
+        $repeats = 0;
 
         $csv = array_map('str_getcsv', file($this->programmeFile->getRealPath()));
         array_shift($csv);
@@ -287,6 +334,13 @@ class ImportCsv extends Component
             }
 
             if (empty($errors)) {
+                $repeat = $this->checkRepeat($seen, $this->normalizeKey($data['programme_code']), $data,
+                    ['programme_name', 'level', 'faculty_code', 'programme_type_name'], 'programme code');
+                if ($repeat === 'same') { $repeats++; continue; }
+                if ($repeat !== null) $errors[] = $repeat;
+            }
+
+            if (empty($errors)) {
                 $data['faculty_id'] = $facultyId;
                 $data['programme_type_id'] = $typeId;
                 $data['is_new'] = ! $existingProgrammes->has(strtoupper(trim($data['programme_code'])));
@@ -298,7 +352,7 @@ class ImportCsv extends Component
 
         if (count($this->programmeRows) > 0) {
             $this->programmeShowPreview = true;
-            Toaster::success(count($this->programmeRows) . ' valid programme rows found.');
+            Toaster::success(count($this->programmeRows) . ' valid programme rows found.' . $this->repeatNote($repeats));
         }
         if (count($this->programmeErrors) > 0) {
             Toaster::warning(count($this->programmeErrors) . ' rows have errors.');
@@ -368,6 +422,8 @@ class ImportCsv extends Component
 
         $rows = [];   // local, not a public property
         $existing = Course::pluck('course_code')->map(fn ($c) => $this->normalizeKey($c))->flip();
+        $seen = [];
+        $repeats = 0;
 
         $csv = array_map('str_getcsv', file($this->courseFile->getRealPath()));
         array_shift($csv);
@@ -391,6 +447,13 @@ class ImportCsv extends Component
             }
 
             if (empty($errors)) {
+                $repeat = $this->checkRepeat($seen, $this->normalizeKey($data['course_code']), $data,
+                    ['course_name', 'credit_hours'], 'course code');
+                if ($repeat === 'same') { $repeats++; continue; }
+                if ($repeat !== null) $errors[] = $repeat;
+            }
+
+            if (empty($errors)) {
                 $data['is_new'] = ! $existing->has($this->normalizeKey($data['course_code']));
                 $rows[] = $data;
             } else {
@@ -407,7 +470,7 @@ class ImportCsv extends Component
             $this->courseNewCount   = count(array_filter($rows, fn ($r) => $r['is_new']));
 
             $this->courseShowPreview = true;
-            Toaster::success(count($rows) . ' valid course rows found.');
+            Toaster::success(count($rows) . ' valid course rows found.' . $this->repeatNote($repeats));
         }
 
         if (count($this->courseErrors) > 0) {
@@ -639,6 +702,8 @@ private function parseSession()
     $existing = AcademicSession::get()
         ->map(fn ($s) => $this->normalizeKey($s->session_code) . '-' . $s->programme_type_id)
         ->flip();
+    $seen = [];
+    $repeats = 0;
 
     $csv = array_map('str_getcsv', file($this->sessionFile->getRealPath()));
     array_shift($csv);
@@ -693,6 +758,14 @@ private function parseSession()
         }
 
         if (empty($errors)) {
+            $repeat = $this->checkRepeat($seen, $this->normalizeKey($data['session_code']) . '-' . $typeId, $data,
+                ['academic_year', 'term', 'start_date', 'end_date', 'pdp_start_date', 'pdp_end_date'],
+                'session code and programme type');
+            if ($repeat === 'same') { $repeats++; continue; }
+            if ($repeat !== null) $errors[] = $repeat;
+        }
+
+        if (empty($errors)) {
             $data['programme_type_id'] = $typeId;
             $data['is_new'] = ! $existing->has($this->normalizeKey($data['session_code']) . '-' . $typeId);
             $this->sessionRows[] = $data;
@@ -703,7 +776,7 @@ private function parseSession()
 
     if (count($this->sessionRows) > 0) {
         $this->sessionShowPreview = true;
-        Toaster::success(count($this->sessionRows) . ' valid session rows found.');
+        Toaster::success(count($this->sessionRows) . ' valid session rows found.' . $this->repeatNote($repeats));
     }
     if (count($this->sessionErrors) > 0) {
         Toaster::warning(count($this->sessionErrors) . ' rows have errors.');
@@ -759,6 +832,16 @@ private function parseDepartment()
     );
     $existing = Department::pluck('code')->map(fn ($c) => $this->normalizeKey($c))->flip();
 
+    // departments has a unique (faculty_id, name) index: remember which code owns
+    // each name so a row that would break it is rejected here, not by the database.
+    $nameOwner = Department::get(['code', 'name', 'faculty_id'])->mapWithKeys(fn ($d) => [
+        $d->faculty_id . '|' . $this->normalizeKey($d->name) => $d->code,
+    ]);
+
+    $seen = [];       // department code        => first row
+    $seenName = [];   // faculty_id|NAME        => ['row', 'code']
+    $repeats = 0;
+
     $csv = array_map('str_getcsv', file($this->departmentFile->getRealPath()));
     array_shift($csv);
 
@@ -785,6 +868,24 @@ private function parseDepartment()
         }
 
         if (empty($errors)) {
+            $codeKey = $this->normalizeKey($data['department_code']);
+            $nameKey = $facultyId . '|' . $this->normalizeKey($data['department_name']);
+
+            $repeat = $this->checkRepeat($seen, $codeKey, $data, ['department_name', 'faculty_code'], 'department code');
+            if ($repeat === 'same') { $repeats++; continue; }
+
+            if ($repeat !== null) {
+                $errors[] = $repeat;
+            } elseif (isset($seenName[$nameKey]) && $seenName[$nameKey]['code'] !== $codeKey) {
+                $errors[] = "Same department name under this faculty as row {$seenName[$nameKey]['row']} (code {$seenName[$nameKey]['code']}) — one name can only have one code";
+            } elseif (isset($nameOwner[$nameKey]) && $this->normalizeKey($nameOwner[$nameKey]) !== $codeKey) {
+                $errors[] = "Department '{$data['department_name']}' already exists under this faculty with code '{$nameOwner[$nameKey]}'";
+            } else {
+                $seenName[$nameKey] = ['row' => $rowNumber, 'code' => $codeKey];
+            }
+        }
+
+        if (empty($errors)) {
             $data['faculty_id'] = $facultyId;
             $data['is_new'] = ! $existing->has($this->normalizeKey($data['department_code']));
             $this->departmentRows[] = $data;
@@ -795,7 +896,7 @@ private function parseDepartment()
 
     if (count($this->departmentRows) > 0) {
         $this->departmentShowPreview = true;
-        Toaster::success(count($this->departmentRows) . ' valid department rows found.');
+        Toaster::success(count($this->departmentRows) . ' valid department rows found.' . $this->repeatNote($repeats));
     }
     if (count($this->departmentErrors) > 0) {
         Toaster::warning(count($this->departmentErrors) . ' rows have errors.');
@@ -811,18 +912,25 @@ public function importDepartment()
 
     $created = 0; $updated = 0;
 
-    DB::transaction(function () use (&$created, &$updated) {
-        foreach ($this->departmentRows as $row) {
-            $dept = Department::updateOrCreate(
-                ['code' => $row['department_code']],
-                [
-                    'name'       => $row['department_name'],
-                    'faculty_id' => $row['faculty_id'],
-                ]
-            );
-            $dept->wasRecentlyCreated ? $created++ : $updated++;
-        }
-    });
+    try {
+        DB::transaction(function () use (&$created, &$updated) {
+            foreach ($this->departmentRows as $row) {
+                $dept = Department::updateOrCreate(
+                    ['code' => $row['department_code']],
+                    [
+                        'name'       => $row['department_name'],
+                        'faculty_id' => $row['faculty_id'],
+                    ]
+                );
+                $dept->wasRecentlyCreated ? $created++ : $updated++;
+            }
+        });
+    } catch (\Illuminate\Database\QueryException $e) {
+        // Unique (faculty_id, name) or code — data changed between preview and import.
+        logger()->warning('Department import rolled back', ['error' => $e->getMessage()]);
+        Toaster::error('Import cancelled and nothing was saved: a department code or name clashes with an existing department. Re-upload the file to see which rows.');
+        return;
+    }
 
     Toaster::success("Department import done: {$created} created, {$updated} updated.");
     $this->reset(['departmentFile', 'departmentRows', 'departmentErrors', 'departmentShowPreview']);
