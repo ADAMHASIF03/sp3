@@ -66,15 +66,14 @@ jobs:
         run: |
           set -euo pipefail
           STAMP=$(date +%Y%m%d-%H%M%S)
-          docker compose exec -T mariadb sh -c \
-            'exec mariadb-dump --single-transaction --quick --routines \
-              -u "$MARIADB_USER" -p"$MARIADB_PASSWORD" "$MARIADB_DATABASE" \
-            | gzip > "${BACKUP_DIR}/pre-deploy-${STAMP}.sql.gz" '
+          FILE="${BACKUP_DIR}/pre-deploy-${STAMP}.sql.gz"
+
+          docker compose exec -T mariadb sh -c 'exec mariadb-dump --single-transaction --quick --routines -u "$MARIADB_USER" -p"$MARIADB_PASSWORD" "$MARIADB_DATABASE"' | gzip > "$FILE"
 
           # A failed dump can still leave a tiny gzip file — reject it.
-          SIZE=$(stat -c %s "${BACKUP_DIR}/pre-deploy-${STAMP}.sql.gz")
+          SIZE=$(stat -c %s "$FILE")
           [ "$SIZE" -gt 10000 ] || { echo "::error::Backup suspiciously small (${SIZE} bytes)"; exit 1; }
-          echo "backup: pre-deploy-${STAMP}.sql.gz (${SIZE} bytes)"
+          echo "backup: $FILE (${SIZE} bytes)"
 
           ls -1t "${BACKUP_DIR}"/pre-deploy-*.sql.gz | tail -n +15 | xargs -r rm --
 
