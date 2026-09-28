@@ -15,6 +15,31 @@ jobs:
     runs-on: ubuntu-latest
     environment: Testing
 
+    env:
+      APP_ENV: testing
+      DB_CONNECTION: mysql
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3306
+      DB_DATABASE: esoal_selidik_test
+      DB_USERNAME: laravel
+      DB_PASSWORD: laravel
+
+    services:
+      mariadb:
+        image: mariadb:11
+        env:
+          MARIADB_ROOT_PASSWORD: root
+          MARIADB_DATABASE: esoal_selidik_test
+          MARIADB_USER: laravel
+          MARIADB_PASSWORD: laravel
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
