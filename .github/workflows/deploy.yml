@@ -23,26 +23,8 @@ concurrency:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: shivammathur/setup-php@v2
-        with:
-          php-version: '8.3'        # match "php" in composer.json
-          extensions: mbstring, pdo_sqlite, bcmath, gd, zip, intl
-          coverage: none
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-          cache: npm
-
-      - run: composer install --no-interaction --prefer-dist --no-progress
-      - run: npm ci && npm run build
-      - run: cp .env.example .env && php artisan key:generate
-      - run: php artisan test
+    uses: ./.github/workflows/ci.yml
+    secrets: inherit
 
   deploy:
     needs: test
