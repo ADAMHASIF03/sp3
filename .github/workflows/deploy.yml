@@ -68,7 +68,7 @@ jobs:
           STAMP=$(date +%Y%m%d-%H%M%S)
           docker compose exec -T mariadb sh -c \
             'exec mariadb-dump --single-transaction --quick --routines \
-               -u root -p"$MARIADB_ROOT_PASSWORD" "$MARIADB_DATABASE"' \
+               -u "$MARIADB_USER" -p"$MARIADB_PASSWORD" "$MARIADB_DATABASE" \
             | gzip > "${BACKUP_DIR}/pre-deploy-${STAMP}.sql.gz"
 
           # A failed dump can still leave a tiny gzip file — reject it.
