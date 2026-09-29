@@ -2,19 +2,33 @@
 
 namespace App\Livewire\Lecturer;
 
+use Livewire\Attributes\Title;
 use Livewire\Component;
 
+#[Title('Lecturer | FAQs')]
 class LecturerHelpQuestion extends Component
 {
-    public function render()
+    /**
+     * FAQ content, grouped by category. `chip` is the short label on the topic filter; `icon` is a Heroicon name
+     * (unused by the chip layout, kept so the content works with <x-help.faq> too).
+     * Kept in render() rather than a public property so it isn't serialised into
+     * the Livewire snapshot on every request.
+     */
+    private function faqCategories(): array
     {
-        $faqCategories = [
+        return [
             [
                 'category' => 'About Lecturer Evaluation',
+                'chip' => 'About',
+                'icon' => 'information-circle',
                 'items' => [
                     [
                         'question' => 'What is the purpose of the lecturer evaluation?',
                         'answer' => 'The lecturer evaluation is used to collect feedback from students about the quality of teaching. The feedback helps the university improve teaching and learning.',
+                    ],
+                    [
+                        'question' => 'How can lecturer evaluation help lecturers?',
+                        'answer' => 'The evaluation helps lecturers understand students’ feedback about their teaching. Lecturers can use the results to improve their teaching methods and course delivery.',
                     ],
                     [
                         'question' => 'How does the evaluation benefit students?',
@@ -24,37 +38,33 @@ class LecturerHelpQuestion extends Component
                         'question' => 'How effective is the lecturer evaluation?',
                         'answer' => 'The evaluation provides useful feedback about teaching quality. The results can help lecturers and the university identify areas that need improvement.',
                     ],
-                    [
-                        'question' => 'How can lecturer evaluation help lecturers?',
-                        'answer' => 'The evaluation helps lecturers understand students’ feedback about their teaching. Lecturers can use the results to improve their teaching methods and course delivery.',
-                    ],
                 ],
             ],
 
             [
                 'category' => 'Privacy & Confidentiality',
+                'chip' => 'Privacy',
+                'icon' => 'shield-check',
                 'items' => [
                     [
-                        'question' => 'Does the lecturer know my identity?',
-                        'answer' => 'No. Students’ identities should remain confidential when lecturers view evaluation results.',
+                        'question' => 'Can I see which student gave which answer?',
+                        'answer' => 'No. Results are shown to lecturers only as totals and averages for each course. Student names and matric numbers are never shown with their answers.',
                     ],
                     [
-                        'question' => 'Can lecturers see individual student responses?',
-                        'answer' => 'Lecturers can view their evaluation results, but individual student identities should remain confidential.',
-                    ],
-                    [
-                        'question' => 'Who can access evaluation results?',
-                        'answer' => 'Access to evaluation results depends on the user’s role and system permissions.',
+                        'question' => 'Who else can see my evaluation results?',
+                        'answer' => 'Access depends on role. The system administrator can see all results, and the Head of Department appointed by the administrator can view the department report. Other lecturers cannot see your results.',
                     ],
                 ],
             ],
 
             [
                 'category' => 'Evaluation Results & Reports',
+                'chip' => 'Results & reports',
+                'icon' => 'chart-bar',
                 'items' => [
                     [
-                        'question' => 'Where can lecturers see their evaluation results?',
-                        'answer' => 'Lecturers can view their evaluation results through the lecturer dashboard or the relevant evaluation report section.',
+                        'question' => 'Where can I see my evaluation results?',
+                        'answer' => 'Open your dashboard and select a course to see its score, the number of respondents and the breakdown by question.',
                     ],
                     [
                         'question' => 'What is the Evaluation Score?',
@@ -69,6 +79,8 @@ class LecturerHelpQuestion extends Component
 
             [
                 'category' => 'Login & Account',
+                'chip' => 'Sign-in & account',
+                'icon' => 'key',
                 'items' => [
                     [
                         'question' => 'How do I log in to the system?',
@@ -103,6 +115,8 @@ class LecturerHelpQuestion extends Component
 
             [
                 'category' => 'Technical Support',
+                'chip' => 'Support',
+                'icon' => 'lifebuoy',
                 'items' => [
                     [
                         'question' => 'What should I do if the system is not working?',
@@ -115,9 +129,12 @@ class LecturerHelpQuestion extends Component
                 ],
             ],
         ];
+    }
 
+    public function render()
+    {
         return view('livewire.lecturer.lecturer-help-question', [
-            'faqCategories' => $faqCategories,
+            'faqCategories' => $this->faqCategories(),
         ]);
     }
 }
