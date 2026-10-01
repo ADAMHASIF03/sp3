@@ -102,7 +102,8 @@ it('queues a lecturer exporting their own report', function () {
 
     Queue::assertPushed(ExportReportPdf::class, fn (ExportReportPdf $job) => $job->queue === ReportExport::QUEUE
         && $job->userId === $this->teacher->id
-        && $job->view === 'pdf.evaluation-report'
+        // Lecturer's own report uses the compact one-page view (SubjectScore::boot)
+        && $job->view === 'pdf.lecturer-evaluation-report'
         && $job->landscape === false);
 });
 
