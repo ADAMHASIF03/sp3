@@ -28,6 +28,20 @@ class SubjectScore extends Component
     public $evaluationSummary;
     public $overallStats;
 
+    /**
+     * Lecturer's own report uses the compact one-page view. Admin, faculty and
+     * department exports keep pdf.evaluation-report.
+     *
+     * Set in boot(), not as a property override: PHP forbids redeclaring the
+     * trait's $exportView with a different default, and Livewire does not
+     * persist protected properties, so a mount() assignment would be gone by
+     * the time exportToPdf() runs on a later request.
+     */
+    public function boot(): void
+    {
+        $this->exportView = 'pdf.lecturer-evaluation-report';
+    }
+
     public function mount($course_id, $academic_sessions_id)
     {
         $this->course_id            = (int) $course_id;
@@ -186,6 +200,8 @@ class SubjectScore extends Component
             'sectionRows'      => $sectionRows,
             'chartBars'        => $chartBars,
             'creditHours'      => $this->subjectInfo->credit_hours ?? null,
+            // Jam Pertemuan Seminggu = credit hours (same source: courses.credit_hours)
+            'contactHoursPerWeek' => $this->subjectInfo->credit_hours ?? null,
             'performanceGrade' => $this->getPerformanceBand(),
             'surveyDate'       => $surveyDate
                 ? \Carbon\Carbon::parse($surveyDate)->format('M-y')
