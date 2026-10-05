@@ -5,6 +5,10 @@ namespace App\Providers;
 use App\Http\Middleware\AdminMiddleware;
 use App\Http\Middleware\LectureMiddleware;
 use App\Http\Middleware\StudentMiddleware;
+use Illuminate\Foundation\Events\DiagnosingHealth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Redis;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
@@ -47,5 +51,13 @@ class AppServiceProvider extends ServiceProvider
         // password change, and a request that hangs would block activation for
         // 2,800 students during evaluation week.
         Password::defaults(fn () => Password::min(8)->mixedCase()->numbers());
+
+        // /up checks the services the app cannot run without, not just that
+        // PHP booted. Any exception here makes /up return 500, which is what
+        // the post-deploy check in deploy.yml waits on.
+        Event::listen(DiagnosingHealth::class, function () {
+            DB::select('select 1');
+            Redis::ping();
+        });
     }
 }

@@ -22,6 +22,12 @@
 # Step 3 matters: compose variable interpolation (${DB_DATABASE} below) reads
 # ./.env, NOT the env_file: key. Without it MariaDB initialises with empty
 # credentials.
+#
+# RESOURCE LIMITS: every service has mem_limit / pids_limit so one runaway
+# container is OOM-killed and restarted on its own instead of taking the
+# whole box (and MariaDB) down with it. Sized for the 4 vCPU / 8 GB server.
+# Limits are ceilings, not reservations. If you raise pm.max_children,
+# innodb_buffer_pool_size or Redis maxmemory, raise the matching limit too.
 # ---------------------------------------------------------------------------
 
 x-app-image: &app-image
@@ -64,6 +70,10 @@ services:
   # -------------------------------------------------------------------------
   app:
     <<: *app-image
+    # pm.max_children = 20 × ~60 MB per worker ≈ 1.2 GB at peak.
+    # If max_children goes to 40, raise this to 2.5g.
+    mem_limit: 2g
+    pids_limit: 512
     environment:
       CONTAINER_ROLE: app
       # Migrations are a deliberate deploy step, not a side effect of booting:
@@ -99,6 +109,9 @@ services:
       target: web
     image: esoalselidik/web:latest
     restart: unless-stopped
+    # nginx itself idles around 10 MB; this is generous headroom.
+    mem_limit: 256m
+    pids_limit: 128
     ports:
       # This container IS the public edge. BTM forwards 80 and 443 here.
       # Port 80 is required — ACME HTTP-01 validation and the HTTPS redirect
@@ -141,6 +154,9 @@ services:
   certbot:
     image: certbot/certbot:latest
     restart: unless-stopped
+    # Mostly asleep; the Python renew run briefly needs more than idle.
+    mem_limit: 256m
+    pids_limit: 32
     volumes:
       - certbot-conf:/etc/letsencrypt
       - certbot-www:/var/www/certbot
@@ -153,6 +169,11 @@ services:
   # -------------------------------------------------------------------------
   queue:
     <<: *app-image
+    # One Chromium (150-300 MB) + its /dev/shm (counts toward this limit,
+    # up to 512 MB) + the PHP worker. Chromium spawns many processes and
+    # threads per render, so the PID limit stays generous.
+    mem_limit: 1.5g
+    pids_limit: 512
     environment:
       CONTAINER_ROLE: queue
       QUEUE_TIMEOUT: "180"
@@ -179,6 +200,9 @@ services:
   # -------------------------------------------------------------------------
   queue-mail:
     <<: *app-image
+    # One PHP CLI process sending SMTP; idles around 40 MB.
+    mem_limit: 512m
+    pids_limit: 64
     environment:
       CONTAINER_ROLE: queue
       QUEUE_NAMES: "default"
@@ -192,6 +216,9 @@ services:
   # -------------------------------------------------------------------------
   scheduler:
     <<: *app-image
+    # Runs short artisan commands each minute; idles around 40 MB.
+    mem_limit: 256m
+    pids_limit: 64
     environment:
       CONTAINER_ROLE: scheduler
     stop_grace_period: 30s
@@ -202,6 +229,11 @@ services:
   redis:
     image: redis:7-alpine
     restart: unless-stopped
+    # Must stay ABOVE --maxmemory below, plus room for the fork during AOF
+    # rewrites. Set it lower and Docker OOM-kills Redis before Redis's own
+    # limit ever applies, which takes sessions (logins) and the queue down.
+    mem_limit: 1.5g
+    pids_limit: 64
     # noeviction is right for queue durability — jobs must not be dropped —
     # but it means a FULL Redis rejects writes, and since sessions live here
     # that presents as "nobody can log in". 1gb on an 8 GB box buys headroom
@@ -226,6 +258,11 @@ services:
   mariadb:
     image: mariadb:11.4
     restart: unless-stopped
+    # innodb_buffer_pool_size (1G) + per-connection memory (max_connections
+    # 100) + base overhead. PIDs count threads, and MariaDB runs one thread
+    # per connection, so this stays generous.
+    mem_limit: 2g
+    pids_limit: 512
     environment:
       MARIADB_DATABASE: "${DB_DATABASE}"
       MARIADB_USER: "${DB_USERNAME}"

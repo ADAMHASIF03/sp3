@@ -20,6 +20,10 @@ jobs:
       DB_DATABASE: esoal_selidik_test
       DB_USERNAME: laravel
       DB_PASSWORD: laravel
+      # Only /up (HealthCheckTest) talks to Redis. phpunit.xml keeps cache,
+      # session and queue on array/sync, so no other test depends on it.
+      REDIS_HOST: 127.0.0.1
+      REDIS_PORT: 6379
 
     services:
       mariadb:
@@ -37,6 +41,16 @@ jobs:
           --health-timeout=5s
           --health-retries=10
 
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd="redis-cli ping"
+          --health-interval=10s
+          --health-timeout=3s
+          --health-retries=5
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -46,6 +60,8 @@ jobs:
         with:
           php-version: 8.4
           tools: composer:v2
+          # phpredis, as in production (REDIS_CLIENT=phpredis).
+          extensions: redis
           coverage: xdebug
 
       - name: Setup Node
