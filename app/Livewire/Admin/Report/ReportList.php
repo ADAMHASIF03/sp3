@@ -146,7 +146,10 @@ class ReportList extends Component
             . str($assignment->academicSession->session_code ?? '')->slug('_') . '_'
             . now()->format('d-m-Y') . '.pdf';
 
-        $this->queueReportExport('pdf.evaluation-report', $data, $filename);
+        // Same single-lecturer artefact the detail screens export, so the same
+        // one-page layout. exportListToPdf() below is a different report and
+        // keeps pdf.faculty-report-list.
+        $this->queueReportExport('pdf.lecturer-evaluation-report', $data, $filename);
     }
 
     protected function summaryFrom($rows): array
@@ -204,7 +207,7 @@ class ReportList extends Component
     }
 
     /**
-     * Build the payload for pdf.evaluation-report.
+     * Build the payload for pdf.lecturer-evaluation-report.
      * Returns null when there are no respondents.
      */
    private function buildReportData(Teaching_Assigment $assignment): ?array
@@ -235,6 +238,8 @@ class ReportList extends Component
             'subjectInfo'      => $assignment->course ? (object) $assignment->course->getAttributes() : null,
             'semesterInfo'     => $assignment->academicSession ? (object) $assignment->academicSession->getAttributes() : null,
             'creditHours'      => $assignment->course?->credit_hours,
+            // Jam Pertemuan Seminggu = credit hours (same source: courses.credit_hours)
+            'contactHoursPerWeek' => $assignment->course?->credit_hours,
             'overallStats'     => $overallStats,
             'sectionRows'      => $sections['sectionRows'],
             'chartBars'        => $sections['chartBars'],

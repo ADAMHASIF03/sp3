@@ -10,7 +10,10 @@
         = 190 x 277mm printable. .page is pinned to that width so the fit-to-page
         script below measures the same layout Chromium prints.
 
-        Department / faculty / admin exports still use pdf.evaluation-report.
+        Used by every single-lecturer export — the lecturer's own SubjectScore,
+        the faculty and department detail screens, Admin\ViewReport, and the
+        per-row download on the admin report list. The list exports are a
+        different report and use pdf.faculty-report-list.
     --}}
     <style>
         * { box-sizing: border-box; }

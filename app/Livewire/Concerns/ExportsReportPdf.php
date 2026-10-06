@@ -23,8 +23,16 @@ trait ExportsReportPdf
 {
     use QueuesReportExports;
 
-    /** The view rendered into the PDF. Override if a component needs another. */
-    protected string $exportView = 'pdf.evaluation-report';
+    /**
+     * The view rendered into the PDF. Override if a component needs another.
+     *
+     * Every screen using this trait prints the same artefact — one lecturer,
+     * one course, one session — so they all get the compact layout that fits on
+     * a single A4 page. It replaced pdf.evaluation-report, which ran to two
+     * pages and has been removed.
+     * The list exports are a different artefact and keep pdf.faculty-report-list.
+     */
+    protected string $exportView = 'pdf.lecturer-evaluation-report';
 
     /** Hook for components with an access rule. Default: nothing to check. */
     protected function ensureExportAuthorized(): void

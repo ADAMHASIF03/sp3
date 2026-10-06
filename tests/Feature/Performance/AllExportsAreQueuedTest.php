@@ -102,7 +102,8 @@ it('queues a lecturer exporting their own report', function () {
 
     Queue::assertPushed(ExportReportPdf::class, fn (ExportReportPdf $job) => $job->queue === ReportExport::QUEUE
         && $job->userId === $this->teacher->id
-        // Lecturer's own report uses the compact one-page view (SubjectScore::boot)
+        // Every single-lecturer export uses the compact one-page view
+        // (ExportsReportPdf::$exportView)
         && $job->view === 'pdf.lecturer-evaluation-report'
         && $job->landscape === false);
 });
@@ -116,7 +117,10 @@ it('queues the admin per-row export', function () {
         ->assertSet('exportStatus', ReportExport::STATUS_QUEUED);
 
     Queue::assertPushed(ExportReportPdf::class, fn (ExportReportPdf $job) => $job->queue === ReportExport::QUEUE
-        && $job->view === 'pdf.evaluation-report'
+        // Per-row export is the same single-lecturer artefact as the detail
+        // screens, so it uses the same one-page layout. The LIST export below
+        // is a different report and stays on pdf.faculty-report-list.
+        && $job->view === 'pdf.lecturer-evaluation-report'
         && $job->landscape === false);
 });
 
@@ -250,7 +254,7 @@ arch('no Livewire component renders a PDF itself')
 /* ------------------------------------------------------- queue settings */
 
 it('lets a slow render finish before the queue hands it out again', function () {
-    $job = new ExportReportPdf('id', 1, 'pdf.evaluation-report', [], 'x.pdf');
+    $job = new ExportReportPdf('id', 1, 'pdf.lecturer-evaluation-report', [], 'x.pdf');
 
     // If retry_after <= the job timeout, a render still running gets
     // re-dispatched: two Chromiums for one click.

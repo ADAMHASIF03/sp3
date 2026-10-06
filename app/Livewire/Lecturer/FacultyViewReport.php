@@ -190,6 +190,14 @@ class FacultyViewReport extends Component
             $sectionRows[] = ['label' => $label, 'questions' => $rows];
         }
 
+        // Faculty of the lecturer the report is ABOUT, not of whoever is
+        // printing it — the header names the subject of the report.
+        $facultyName = DB::table('lecturers')
+            ->join('departments', 'lecturers.department_id', '=', 'departments.department_id')
+            ->join('faculty', 'departments.faculty_id', '=', 'faculty.faculty_id')
+            ->where('lecturers.lecturer_id', $this->lecturer_id)
+            ->value('faculty.faculty_name');
+
         $surveyDate = DB::table('evaluation')
             ->where('lecturer_id', $this->lecturer_id)
             ->where('course_id', $this->course_id)
@@ -198,11 +206,15 @@ class FacultyViewReport extends Component
 
         return [
             'lecturername'     => $this->lecturer_name,
+            'facultyName'      => $facultyName,
             'subjectInfo'      => $this->subjectInfo,
             'semesterInfo'     => $this->semesterInfo,
             'overallStats'     => $this->overallStats,
             'sectionRows'      => $sectionRows,
             'chartBars'        => $chartBars,
+            'creditHours'      => $this->subjectInfo->credit_hours ?? null,
+            // Jam Pertemuan Seminggu = credit hours (same source: courses.credit_hours)
+            'contactHoursPerWeek' => $this->subjectInfo->credit_hours ?? null,
             'performanceGrade' => $this->getPerformanceBand(),
             'surveyDate'       => $surveyDate ? \Carbon\Carbon::parse($surveyDate)->format('M-y') : null,
             'generatedAt'      => now(),

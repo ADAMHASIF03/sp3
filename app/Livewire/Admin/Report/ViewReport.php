@@ -188,6 +188,8 @@ class ViewReport extends Component
             'sectionRows'      => $sectionRows,
             'chartBars'        => $chartBars,
             'creditHours'         => $this->subjectInfo->credit_hours ?? null,
+            // Jam Pertemuan Seminggu = credit hours (same source: courses.credit_hours)
+            'contactHoursPerWeek' => $this->subjectInfo->credit_hours ?? null,
             'performanceGrade' => $this->getPerformanceBand(),
             'surveyDate'       => $surveyDate ? \Carbon\Carbon::parse($surveyDate)->format('M-y') : null,
             'generatedAt'      => now(),

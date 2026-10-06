@@ -9,9 +9,12 @@ use Spatie\Browsershot\Browsershot;
  *
  * Six call sites across five components used to build this chain by hand:
  *
- *   portrait  (pdf.evaluation-report)   SubjectScore, Admin\ViewReport,
- *                                       FacultyViewReport, Admin\ReportList
- *   landscape (pdf.faculty-report-list) Admin\ReportList, FacultyReportList
+ *   portrait  (pdf.lecturer-evaluation-report) one lecturer / course / session:
+ *                                       SubjectScore, Admin\ViewReport,
+ *                                       Faculty- and DepartmentViewReport,
+ *                                       and Admin\ReportList's per-row export
+ *   landscape (pdf.faculty-report-list) the tabular list: Admin\ReportList,
+ *                                       Faculty- and DepartmentReportList
  *
  * Same duplication problem EvaluationScoring was extracted to solve, plus a
  * container-specific one: Chromium will not launch under Docker's default
@@ -24,7 +27,7 @@ use Spatie\Browsershot\Browsershot;
 class ReportPdf
 {
     /**
-     * A single evaluation report — portrait. (pdf.evaluation-report)
+     * A single evaluation report — portrait. (pdf.lecturer-evaluation-report)
      */
     public static function fromHtml(string $html): string
     {
