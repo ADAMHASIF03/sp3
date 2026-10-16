@@ -37,7 +37,7 @@ jobs:
         working-directory: /srv/esoalselidik/repo
 
     env:
-      BACKUP_DIR: /srv/esoalselidik/backups
+      BACKUP_DIR: /srv/esoalselidik/backups/pre-deploy
       IMAGE_TAG: ${{ github.sha }}
 
     steps:
