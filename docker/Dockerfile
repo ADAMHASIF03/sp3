@@ -190,7 +190,7 @@ CMD ["php-fpm", "-F"]
 # ---------------------------------------------------------------------------
 # 5. Web tier — nginx serving public/, proxying PHP to the app container
 # ---------------------------------------------------------------------------
-FROM nginx:1.27-alpine AS web
+FROM nginx:1.30-alpine AS web
 
 COPY docker/nginx/default.conf /etc/nginx/conf.d/default.conf
 COPY --from=assets /app/public /var/www/html/public
