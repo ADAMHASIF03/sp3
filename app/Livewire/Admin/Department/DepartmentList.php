@@ -4,22 +4,27 @@ namespace App\Livewire\Admin\Department;
 
 use Livewire\Component;
 use App\Models\Department;
-use App\Models\Faculty;
 use App\Models\Lecturer;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
-use Livewire\WithPagination;
+use Livewire\Attributes\On;
 use Livewire\Attributes\Title;
 use Masmerise\Toaster\Toaster;
 
+/**
+ * Department page: header counts + the HOD appoint modal.
+ *
+ * The list itself is DepartmentTable (PowerGrid). Its "Appoint HOD" button
+ * dispatches `department-appoint` with the department id, handled by
+ * openAppoint() below — which re-checks admin and re-loads the department, so
+ * the id from the browser is never trusted on its own. After a change, the
+ * table is told to refresh.
+ */
 #[Title('Admin | Department')]
 class DepartmentList extends Component
 {
-    use WithPagination;
-
-    public $search = '';
-    public $facultyFilter = '';
-    public $sortBy = '';
+    /** Name of the PowerGrid refresh event for DepartmentTable. */
+    private const TABLE_REFRESH = 'pg:eventRefresh-department-table';
 
     /** Department whose HOD is being edited (modal open when set). Re-validated on save. */
     public $appointingDepartmentId = null;
@@ -27,18 +32,9 @@ class DepartmentList extends Component
     /** Selected lecturer in the appoint modal. Client-writable — validated on save. */
     public $headLecturerId = '';
 
-    public function updatingSearch() { $this->resetPage(); }
-    public function updatingFacultyFilter() { $this->resetPage(); }
-    public function updatingSortBy() { $this->resetPage(); }
-
-    public function clearFilters()
-    {
-        $this->reset(['search', 'facultyFilter', 'sortBy']);
-        $this->resetPage();
-    }
-
     /* ---------- HOD appointment (admin only) ---------- */
 
+    #[On('department-appoint')]
     public function openAppoint($departmentId)
     {
         abort_unless(auth()->user()?->isAdmin(), 403);
@@ -107,6 +103,7 @@ class DepartmentList extends Component
 
         Toaster::success("{$lecturer->user?->name} appointed as HOD of {$department->name}.");
 
+        $this->dispatch(self::TABLE_REFRESH);
         $this->closeAppoint();
     }
 
@@ -133,31 +130,12 @@ class DepartmentList extends Component
 
         Toaster::success("{$name} is no longer HOD of {$department->name}. Their report access is removed.");
 
+        $this->dispatch(self::TABLE_REFRESH);
         $this->closeAppoint();
     }
 
     public function render()
     {
-        $departments = Department::query()
-            ->with(['faculty', 'head.user'])
-            ->withCount('lecturers')
-
-            ->when($this->search, fn ($q) => $q->where(function ($sub) {
-                $sub->where('name', 'like', "%{$this->search}%")
-                    ->orWhere('code', 'like', "%{$this->search}%");
-            }))
-
-            ->when($this->facultyFilter, fn ($q) =>
-                $q->where('faculty_id', $this->facultyFilter))
-
-            ->when($this->sortBy === 'name_asc',  fn ($q) => $q->orderBy('name', 'asc'))
-            ->when($this->sortBy === 'name_desc', fn ($q) => $q->orderBy('name', 'desc'))
-            ->when($this->sortBy === 'code_asc',  fn ($q) => $q->orderBy('code', 'asc'))
-            ->when($this->sortBy === 'code_desc', fn ($q) => $q->orderBy('code', 'desc'))
-            ->when(blank($this->sortBy),          fn ($q) => $q->orderBy('name'))
-
-            ->paginate(10);
-
         // Modal data — only loaded while the modal is open.
         $appointing   = null;
         $inDepartment = collect();
@@ -179,8 +157,6 @@ class DepartmentList extends Component
         }
 
         return view('livewire.admin.department.department-list', [
-            'departments'  => $departments,
-            'faculties'    => Faculty::orderBy('faculty_name')->get(),
             'emptyCount'   => Department::doesntHave('lecturers')->count(),
             'noHeadCount'  => Department::whereNull('head_lecturer_id')->count(),
             'appointing'   => $appointing,

@@ -10,6 +10,15 @@
 @source '../../vendor/livewire/flux/stubs/**/*.blade.php';
 @source '../../vendor/masmerise/livewire-toaster/resources/views/*.blade.php';
 
+/* PowerGrid (Flux theme). Only base.css is imported: PowerGrid's tailwind4.css
+   would re-import Tailwind, set Flux's accent palette to green and add a
+   global border colour. The Flux theme reads the accent tokens defined below. */
+@import "../../vendor/power-components/livewire-powergrid/resources/css/base.css";
+@source '../../app/Livewire/**/*Table.php';
+@source '../../vendor/power-components/livewire-powergrid/src/Themes/Tailwind.php';
+@source '../../vendor/power-components/livewire-powergrid/src/Themes/Flux.php';
+@source '../../vendor/power-components/livewire-powergrid/resources/views/**/*.php';
+
 /* Preline UI */
 @import "../../node_modules/preline/variants.css";
 @source "../../node_modules/preline/dist/*.js";

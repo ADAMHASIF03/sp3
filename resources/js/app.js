@@ -1,5 +1,7 @@
 import 'preline'
 import '../../vendor/masmerise/livewire-toaster/resources/js';
+// PowerGrid tables, Flux theme (ships its own dropdown JS).
+import '../../vendor/power-components/livewire-powergrid/resources/js/powergrid-flux.js';
 import Chart from 'chart.js/auto';
 
 

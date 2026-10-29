@@ -26,6 +26,8 @@
         <env name="DB_DATABASE" value="esoal_selidik_test"/>
         <env name="MAIL_MAILER" value="array"/>
         <env name="PULSE_ENABLED" value="false"/>
+        <!-- PowerGrid v7 renders partial fragments; tests need full renders to assert on rows. -->
+        <env name="POWERGRID_PARTIALS_ENABLED" value="false"/>
         <env name="QUEUE_CONNECTION" value="sync"/>
         <env name="SESSION_DRIVER" value="array"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
