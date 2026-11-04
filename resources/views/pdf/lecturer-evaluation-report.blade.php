@@ -83,7 +83,6 @@
         .sign-wrap { display: flex; gap: 12px; margin-top: 8px; }
         .sign-box { flex: 1; border: 1px solid #000; padding: 5px 8px; font-size: 7.5pt; line-height: 1.45; }
         .sign-line { height: 26px; }
-        .approval { margin-top: 4px; font-size: 6.3pt; line-height: 1.35; color: #222; }
 
         .page, .chart-wrap, .sign-wrap, table.eval tr { page-break-inside: avoid; break-inside: avoid; }
     </style>
@@ -239,17 +238,11 @@
     <div class="sign-box">
         <div>Disemak dan disahkan oleh:</div>
         <div class="sign-line"></div>
-        <div>Nama Ketua* : ______________________________</div>
+        <div>Nama Ketua : ______________________________</div>
         <div>Tarikh : _______________</div>
     </div>
 </div>
 
-<div class="approval">
-    * Bagi Pensyarah, borang ini disemak dan disahkan oleh Ketua Jabatan.
-    * Bagi Ketua Jabatan, oleh Timbalan Dekan (Akademik).
-    * Bagi Timbalan Dekan, oleh Dekan Fakulti.
-    * Bagi Dekan, oleh Timbalan Rektor (Akademik).
-</div>
 
 </div>
 
