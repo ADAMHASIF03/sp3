@@ -100,7 +100,9 @@ final class DepartmentTable extends PowerGridComponent
             ->add('head_name', fn (Department $d) => $d->head
                 ? ($d->head->user?->name ?? '—')
                 : new HtmlString('<span class="inline-flex rounded-full bg-zinc-100 px-2 py-1 text-xs font-medium text-zinc-600 dark:bg-zinc-700 dark:text-zinc-300">Not appointed</span>'))
-            ->add('head_staff_number', fn (Department $d) => $d->head?->staff_number ?? '—');
+            ->add('head_staff_number', fn (Department $d) => $d->head?->staff_number ?? '—')
+            // Plain-text twin for export: badge (HtmlString) cells export as blank.
+            ->add('head_name_text', fn (Department $d) => $d->head ? ($d->head->user?->name ?? '—') : 'Not appointed');
     }
 
     public function columns(): array
@@ -118,15 +120,28 @@ final class DepartmentTable extends PowerGridComponent
                 ->sortable(),
 
             Column::make('Lecturers', 'lecturers_label', 'lecturers_count')
-                ->sortable(),
+                ->sortable()
+                ->visibleInExport(false),
 
-            Column::make('Head of Department', 'head_name'),
+            Column::make('Head of Department', 'head_name')
+                ->visibleInExport(false),
 
             // Hidden by default; admins can switch it on from the column toggle.
             Column::make('HOD staff no.', 'head_staff_number')
                 ->hidden(isHidden: true, isForceHidden: false),
 
             Column::action('Action'),
+
+            // Export-only plain-text columns (badges export as blank cells).
+            // Keep LAST: force-hidden columns get a hidden header cell but no
+            // body cell, which shifts columns if responsive mode is turned on.
+            Column::make('Lecturers', 'lecturers_count')
+                ->hidden(isHidden: true, isForceHidden: true)
+                ->visibleInExport(true),
+
+            Column::make('Head of Department', 'head_name_text')
+                ->hidden(isHidden: true, isForceHidden: true)
+                ->visibleInExport(true),
         ];
     }
 

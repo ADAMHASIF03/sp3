@@ -1,6 +1,6 @@
 <?php
 
-use App\Livewire\Lecturer\DepartmentReportList;
+use App\Livewire\Lecturer\DepartmentReportTable;
 use App\Livewire\Lecturer\DepartmentViewReport;
 use App\Models\AcademicSession;
 use App\Models\Course;
@@ -85,14 +85,12 @@ it('does not grant access through the faculty flag alone', function () {
 });
 
 it('lists only lecturers in the HOD\'s department', function () {
-    $rows = Livewire::actingAs($this->head)
-        ->test(DepartmentReportList::class)
-        ->viewData('reportData');
-
-    $lecturerIds = collect($rows->items())->pluck('lecturer_id');
-
-    expect($lecturerIds)->toContain($this->peer->lecturer->lecturer_id)
-        ->not->toContain($this->outsider->lecturer->lecturer_id);
+    // The list now lives in DepartmentReportTable (PowerGrid); the page only
+    // holds the session selector, summary cards and export.
+    Livewire::actingAs($this->head)
+        ->test(DepartmentReportTable::class)
+        ->assertSee($this->peer->name)
+        ->assertDontSee($this->outsider->name);
 });
 
 it('lets the HOD open a report from their own department', function () {

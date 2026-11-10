@@ -7,7 +7,7 @@ use Livewire\Livewire;
 require_once __DIR__ . '/../../Support/Fixtures.php';
 
 /*
- | Course, session and student count all come from joins / withCount in
+ | Course and session columns come from joins in
  | TeachingAssignmentTable::datasource(). If a column ever reads a relation
  | per row instead, a page of 10 costs 10+ extra queries and this fails.
  */

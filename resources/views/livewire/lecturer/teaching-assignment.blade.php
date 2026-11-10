@@ -21,9 +21,9 @@
     </div>
 
     {{-- Table (PowerGrid, SP3 theme). Search, Status / Session filters, column
-         toggle and pagination live in TeachingAssignmentTable. On phones it
-         keeps Course name + View results and folds the rest into an
-         expandable row, replacing the old separate mobile cards. --}}
+         toggle and pagination live in TeachingAssignmentTable. Plain table, no
+         expandable rows; on phones it scrolls sideways. Student numbers are on
+         "View results". --}}
     <livewire:lecturer.teaching-assignment-table />
   </div>
 

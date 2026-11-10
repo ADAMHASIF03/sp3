@@ -637,3 +637,12 @@ select:focus[data-flux-control] {
 /* \[:where(&)\]:size-4 {
     @apply size-4;
 } */
+
+/* PowerGrid responsive mode: the line under a row that shows folded-away
+   columns (opened with the row's chevron). Indent it to the table's cell
+   padding and keep it compact. */
+.responsive-row-expand-container {
+    padding: 0.25rem 1.5rem 0.75rem;
+    column-gap: 2rem;
+    font-size: 0.8125rem;
+}

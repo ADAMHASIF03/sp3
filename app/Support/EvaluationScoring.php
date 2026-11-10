@@ -32,6 +32,22 @@ class EvaluationScoring
         };
     }
 
+    /**
+     * Colour role for a 0–60 score on screen: success (≥37, Amat Baik and up),
+     * warning (25–36, Baik), danger (below 25). One rule for every page that
+     * colours a score — KJ table, lecturer dashboard, cards.
+     */
+    public static function bandTone(float $normalized): string
+    {
+        $score = (int) round($normalized);
+
+        return match (true) {
+            $score >= 37 => 'success',
+            $score >= 25 => 'warning',
+            default      => 'danger',
+        };
+    }
+
     /** Raw 1–5 average → 0–60 scale. */
     public static function normalize(float $rawAverage): float
     {

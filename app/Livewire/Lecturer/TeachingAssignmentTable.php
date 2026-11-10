@@ -14,7 +14,6 @@ use PowerComponents\LivewirePowerGrid\Facades\Filter;
 use PowerComponents\LivewirePowerGrid\Facades\PowerGrid;
 use PowerComponents\LivewirePowerGrid\PowerGridComponent;
 use PowerComponents\LivewirePowerGrid\PowerGridFields;
-use PowerComponents\Turbine\Components\SetUp\Responsive;
 
 /**
  * The logged-in lecturer's own teaching assignments (PowerGrid, SP3 theme).
@@ -25,7 +24,8 @@ use PowerComponents\Turbine\Components\SetUp\Responsive;
  * its own teaches-this-course check.
  *
  * Read-only: no checkboxes, bulk actions or export — a lecturer has nothing
- * to act on in bulk here.
+ * to act on in bulk here. No student count either: that is on the
+ * "View results" page.
  */
 final class TeachingAssignmentTable extends PowerGridComponent
 {
@@ -65,10 +65,8 @@ final class TeachingAssignmentTable extends PowerGridComponent
                 ->showPerPage(10, [10, 25, 50])
                 ->showRecordCount(),
 
-            // On phones only these stay as columns; the rest fold into an
-            // expandable row (replaces the old separate mobile card layout).
-            PowerGrid::responsive()
-                ->fixedColumns('course_name', Responsive::ACTIONS_COLUMN_NAME),
+            // No PowerGrid::responsive(): a plain table with no expandable
+            // (chevron) rows. On narrow screens it scrolls sideways.
         ];
     }
 
@@ -76,6 +74,7 @@ final class TeachingAssignmentTable extends PowerGridComponent
     {
         $lecturerId = $this->lecturerId();
 
+        // No student count here: the lecturer sees it on "View results".
         return Teaching_Assigment::query()
             ->leftJoin('courses', 'courses.course_id', '=', 'teaching_assignments.course_id')
             ->leftJoin('academic_sessions', 'academic_sessions.academic_sessions_id', '=', 'teaching_assignments.academic_sessions_id')
@@ -89,14 +88,7 @@ final class TeachingAssignmentTable extends PowerGridComponent
                 'academic_sessions.status as session_status',
                 'academic_sessions.start_date',
                 'academic_sessions.end_date',
-            )
-            // Same count as the old page: this lecturer's students for this
-            // course in this session (student_lecturer_assignments).
-            ->withCount([
-                'studentAssignments as enrollments_count' => fn ($q) => $q
-                    ->where('student_lecturer_assignments.lecturer_id', $lecturerId)
-                    ->whereColumn('student_lecturer_assignments.academic_sessions_id', 'teaching_assignments.academic_sessions_id'),
-            ]);
+            );
     }
 
     public function fields(): PowerGridFields
@@ -119,9 +111,7 @@ final class TeachingAssignmentTable extends PowerGridComponent
                 ? new HtmlString('<span class="inline-flex items-center gap-x-1.5 rounded-full bg-success-tint px-2.5 py-1 text-xs font-semibold text-success"><span class="inline-block size-1.5 rounded-full bg-success"></span>Active</span>')
                 : new HtmlString('<span class="inline-flex items-center gap-x-1.5 rounded-full bg-zinc-100 px-2.5 py-1 text-xs font-semibold text-zinc-600 dark:bg-zinc-700 dark:text-zinc-300"><span class="inline-block size-1.5 rounded-full bg-zinc-500"></span>Inactive</span>'))
             ->add('course_code', fn (Teaching_Assigment $row) => $row->course_code ?? 'N/A')
-            ->add('course_name', fn (Teaching_Assigment $row) => $row->course_name ?? 'N/A')
-            ->add('enrollments_count')
-            ->add('enrollments_label', fn (Teaching_Assigment $row) => ($row->enrollments_count ?? 0) . ' students');
+            ->add('course_name', fn (Teaching_Assigment $row) => $row->course_name ?? 'N/A');
     }
 
     public function columns(): array
@@ -139,9 +129,6 @@ final class TeachingAssignmentTable extends PowerGridComponent
 
             Column::make('Course name', 'course_name', 'courses.course_name')
                 ->searchable()
-                ->sortable(),
-
-            Column::make('Students', 'enrollments_label', 'enrollments_count')
                 ->sortable(),
 
             Column::action('Action'),

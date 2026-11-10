@@ -49,7 +49,6 @@ it('shows only the logged-in lecturer\'s own assignments', function () {
         ->test(TeachingAssignmentTable::class)
         ->assertSee('PEDAGOGI')
         ->assertSee('PBIM3073')
-        ->assertSee('2 students')
         ->assertDontSee('OTHER LECTURER COURSE')
         ->assertDontSee('XOTH1001');
 });
@@ -84,4 +83,12 @@ it('only offers the lecturer\'s own sessions in the session filter', function ()
     Livewire::actingAs($this->mine->user)
         ->test(TeachingAssignmentTable::class)
         ->assertDontSee('Semester 2, 2025/2026');
+});
+
+it('does not show a student count or expandable rows', function () {
+    // The lecturer sees student numbers on "View results", not in the list.
+    Livewire::actingAs($this->mine->user)
+        ->test(TeachingAssignmentTable::class)
+        ->assertDontSee('2 students')
+        ->assertDontSeeHtml('responsive-row-expand-container');
 });
