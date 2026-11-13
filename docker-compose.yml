@@ -28,7 +28,19 @@
 # whole box (and MariaDB) down with it. Sized for the 4 vCPU / 8 GB server.
 # Limits are ceilings, not reservations. If you raise pm.max_children,
 # innodb_buffer_pool_size or Redis maxmemory, raise the matching limit too.
+#
+# LOG LIMITS: every service uses x-logging below. Docker's default json-file
+# driver never rotates, and the app logs to stderr (LOG_CHANNEL=stderr), so
+# without a cap container logs grow until the disk is full. Changing these
+# needs `docker compose up -d` to recreate the containers.
 # ---------------------------------------------------------------------------
+
+# At most 5 × 10 MB per container. `docker compose logs` still works.
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
 
 x-app-image: &app-image
   build:
@@ -37,6 +49,7 @@ x-app-image: &app-image
     target: app
   image: esoalselidik/app:latest
   restart: unless-stopped
+  logging: *default-logging
   # Which env file to feed the containers.
   #
   #   Production:  docker compose up -d
@@ -109,6 +122,7 @@ services:
       target: web
     image: esoalselidik/web:latest
     restart: unless-stopped
+    logging: *default-logging
     # nginx itself idles around 10 MB; this is generous headroom.
     mem_limit: 256m
     pids_limit: 128
@@ -154,6 +168,7 @@ services:
   certbot:
     image: certbot/certbot:latest
     restart: unless-stopped
+    logging: *default-logging
     # Mostly asleep; the Python renew run briefly needs more than idle.
     mem_limit: 256m
     pids_limit: 32
@@ -212,6 +227,23 @@ services:
     stop_grace_period: 30s
 
   # -------------------------------------------------------------------------
+  # Queue worker — CLiC fetches only ("imports"). Kept off "default" so a
+  # fetch never holds login-code emails back, and off "reports" so it never
+  # waits behind a PDF. A fetch reads CLiC and writes MariaDB; no Chromium.
+  # -------------------------------------------------------------------------
+  queue-imports:
+    <<: *app-image
+    mem_limit: 512m
+    pids_limit: 64
+    environment:
+      CONTAINER_ROLE: queue
+      QUEUE_NAMES: "imports"
+      # Must stay BELOW REDIS_QUEUE_RETRY_AFTER (240 s in config/queue.php),
+      # or Redis hands a still-running fetch to the worker a second time.
+      QUEUE_TIMEOUT: "220"
+    stop_grace_period: 30s
+
+  # -------------------------------------------------------------------------
   # Scheduler
   # -------------------------------------------------------------------------
   scheduler:
@@ -229,6 +261,7 @@ services:
   redis:
     image: redis:7-alpine
     restart: unless-stopped
+    logging: *default-logging
     # Must stay ABOVE --maxmemory below, plus room for the fork during AOF
     # rewrites. Set it lower and Docker OOM-kills Redis before Redis's own
     # limit ever applies, which takes sessions (logins) and the queue down.
@@ -258,6 +291,7 @@ services:
   mariadb:
     image: mariadb:11.4
     restart: unless-stopped
+    logging: *default-logging
     # innodb_buffer_pool_size (1G) + per-connection memory (max_connections
     # 100) + base overhead. PIDs count threads, and MariaDB runs one thread
     # per connection, so this stays generous.

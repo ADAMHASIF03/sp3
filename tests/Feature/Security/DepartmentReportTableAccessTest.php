@@ -225,8 +225,21 @@ it('still finds rows by course name after code and name share one column', funct
 
 it('does not show a Respondents column or expandable rows', function () {
     // The KJ sees respondents inside each report, not in the list.
-    Livewire::actingAs($this->head->user)
+    //
+    // Asserted through visibleColumns rather than by grepping the HTML for
+    // data-column="respondent_count". PowerGrid v7 builds the header from the
+    // full column list (table/header.blade.php: $columns = $__partial->columns)
+    // while rows iterate visibleColumns, which filters forceHidden. So every
+    // export-only column leaves a <th style="display:none"> carrying its label,
+    // and respondent_count is one of six here. No cell is rendered and no value
+    // reaches the page; it is the row that has to stay clean, and visibleColumns
+    // is exactly what decides that.
+    $table = Livewire::actingAs($this->head->user)
         ->test(DepartmentReportTable::class)
-        ->assertDontSeeHtml('data-column="respondent_count"')
         ->assertDontSeeHtml('responsive-row-expand-container');
+
+    $rendered = collect($table->instance()->visibleColumns)
+        ->map(fn ($column) => data_get($column, 'field'));
+
+    expect($rendered)->not->toContain('respondent_count');
 });

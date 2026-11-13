@@ -8,7 +8,8 @@ use Illuminate\Support\Facades\Auth;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Ends the session of an account whose password has been cleared.
+ * Ends the session of an account whose password has been cleared, or that
+ * the CLiC fetch deactivated (users.deactivated_at).
  *
  * Admin "reset password" sets users.password to NULL so the next sign-in goes
  * through an emailed code. Laravel's AuthenticateSession (also on the web
@@ -25,7 +26,9 @@ class LogoutResetAccounts
     {
         $user = $request->user();
 
-        if ($user === null || filled($user->getAuthPassword())) {
+        // Also ends the session of an account the CLiC fetch deactivated
+        // (student quit, deferred, graduated…) — same treatment, same reason.
+        if ($user === null || (filled($user->getAuthPassword()) && ! $user->isDeactivated())) {
             return $next($request);
         }
 

@@ -21,6 +21,7 @@ use App\Livewire\Admin\Report\ViewReport;
 use App\Livewire\Admin\Student\StudentList;
 use App\Livewire\Admin\Student\StudentShow;
 use App\Livewire\Admin\Import\ImportCsv;
+use App\Livewire\Admin\Clic\ClicFetch;
 use App\Livewire\Admin\Department\DepartmentList;
 use App\Livewire\Admin\AdminHelpVideo;
 
@@ -41,6 +42,7 @@ use App\Livewire\Lecturer\DepartmentViewReport;
 use App\Livewire\Student\StudentDashboard;
 use App\Livewire\Student\AddEvaluation;
 use App\Livewire\Student\EvaluateList;
+use App\Livewire\Student\ChooseLecturers;
 use App\Livewire\Student\StudentHelpContact;
 use App\Livewire\Student\StudentHelpQuestion;
 use App\Livewire\Student\StudentHelpVideo;
@@ -129,6 +131,7 @@ Route::middleware(['auth','admin'])->group(function(){
     Route::get('/admin/report/reportlist', ReportList::class)->name('admin.report.list');
     Route::get('/admin/report/viewreport/{lecturer_id}/{course_id}/{academic_sessions_id}', ViewReport::class)->name('admin.report.view');
     Route::get('/admin/import/csv', ImportCsv::class)->name('admin.import.csv');
+    Route::get('/admin/import/clic', ClicFetch::class)->name('admin.import.clic');
 
     //help desk
     Route::get('/admin/help/manual', function () {
@@ -204,6 +207,9 @@ Route::middleware(['auth','student'])->group(function(){
 
     Route::get('/student/dashboard',StudentDashboard::class)->name('student.dashboard');
     Route::get('/student/evaluatelist',Evaluatelist::class)->name('student.evaluatelist');
+    Route::get('/student/choose-lecturers/{course_id}', ChooseLecturers::class)
+        ->whereNumber('course_id')
+        ->name('student.chooselecturers');
     Route::get('/student/addevaluation/{course_id}/{academic_sessions_id}/{lecturer_id}', AddEvaluation::class)
         ->name('student.addevaluation');
 

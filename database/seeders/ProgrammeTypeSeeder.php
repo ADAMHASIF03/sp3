@@ -14,7 +14,7 @@ class ProgrammeTypeSeeder extends Seeder
    public function run(): void
     {
         $types = [
-            ['code' => 'ASASI-FM', 'name' => 'ASASI (Sepenuh Masa)',              'upstream_code' => 3],
+            ['code' => 'ASASI-FT', 'name' => 'ASASI (Sepenuh Masa)',              'upstream_code' => 3],
             ['code' => 'DD-FT',    'name' => 'Diploma & Ijazah Sarjana Muda (Sepenuh Masa)', 'upstream_code' => 1],
             ['code' => 'DD-PT',    'name' => 'Diploma & Ijazah Sarjana Muda (Separuh Masa)', 'upstream_code' => 2],
         ];

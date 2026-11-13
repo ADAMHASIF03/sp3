@@ -4,6 +4,7 @@ namespace App\Livewire\Lecturer;
 
 use App\Models\AcademicSession;
 use App\Models\Teaching_Assigment;
+use App\Support\LecturerTeaching;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -22,6 +23,10 @@ use PowerComponents\LivewirePowerGrid\PowerGridFields;
  * request — never from a property, so the browser cannot ask for another
  * lecturer's rows. The "View results" link goes to SubjectScore, which runs
  * its own teaches-this-course check.
+ *
+ * Which courses: LecturerTeaching. In a student-selection session (262
+ * onwards) a course appears only once a student has chosen this lecturer;
+ * older sessions list every teaching assignment as before.
  *
  * Read-only: no checkboxes, bulk actions or export — a lecturer has nothing
  * to act on in bulk here. No student count either: that is on the
@@ -75,11 +80,14 @@ final class TeachingAssignmentTable extends PowerGridComponent
         $lecturerId = $this->lecturerId();
 
         // No student count here: the lecturer sees it on "View results".
-        return Teaching_Assigment::query()
+        $query = Teaching_Assigment::query()
             ->leftJoin('courses', 'courses.course_id', '=', 'teaching_assignments.course_id')
             ->leftJoin('academic_sessions', 'academic_sessions.academic_sessions_id', '=', 'teaching_assignments.academic_sessions_id')
-            ->where('teaching_assignments.lecturer_id', $lecturerId)
-            ->select(
+            ->where('teaching_assignments.lecturer_id', $lecturerId);
+
+        LecturerTeaching::constrain($query);
+
+        return $query->select(
                 'teaching_assignments.*',
                 'courses.course_code',
                 'courses.course_name',
@@ -180,7 +188,7 @@ final class TeachingAssignmentTable extends PowerGridComponent
 
     public function noDataLabel(): string
     {
-        return 'No teaching assignments. Contact the administrator if this seems incorrect.';
+        return 'No courses yet. In the current semester students choose their own lecturers, so a course appears here once a student chooses you. Contact the administrator if an older course is missing.';
     }
 
     /**
@@ -192,9 +200,10 @@ final class TeachingAssignmentTable extends PowerGridComponent
     protected function sessionOptions(): Collection
     {
         return AcademicSession::query()
-            ->whereIn('academic_sessions_id', Teaching_Assigment::query()
-                ->where('lecturer_id', $this->lecturerId())
-                ->select('academic_sessions_id'))
+            ->whereIn('academic_sessions_id', tap(
+                Teaching_Assigment::query()->where('lecturer_id', $this->lecturerId()),
+                fn ($q) => LecturerTeaching::constrain($q),
+            )->select('academic_sessions_id'))
             ->orderByDesc('academic_year')
             ->orderByDesc('term')
             ->get(['academic_sessions_id', 'term', 'academic_year'])

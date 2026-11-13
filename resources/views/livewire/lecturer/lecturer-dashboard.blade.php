@@ -37,7 +37,9 @@
                 'closed' => ['border-brand-200 bg-brand-50 dark:border-white/10 dark:bg-white/5', 'bg-brand-800', 'Evaluation is closed',
                              'Results for this session. The administrator may reopen evaluation.'],
                 default  => ['border-line bg-white dark:border-white/10 dark:bg-[#0f172a]', 'bg-zinc-400', 'Evaluation has not opened yet',
-                             'Check that the courses below are yours. Contact the administrator if one is missing or wrong.'],
+                             $session->student_selection
+                                 ? 'Students are choosing their lecturers; your courses appear below as they choose you.'
+                                 : 'Check that the courses below are yours. Contact the administrator if one is missing or wrong.'],
             };
             $dept = $session->department;
         @endphp
@@ -145,7 +147,12 @@
                     @endif
                 </div>
 
-                @if ($session->courses->isEmpty())
+                @if ($session->courses->isEmpty() && $session->student_selection)
+                    <p class="px-5 py-6 text-sm text-[var(--color-muted)]">
+                        No students have chosen you yet. This semester students choose their own lecturers for each
+                        course, so a course appears here as soon as one of your students chooses you.
+                    </p>
+                @elseif ($session->courses->isEmpty())
                     <p class="px-5 py-6 text-sm text-[var(--color-muted)]">
                         No students are paired with you for this session yet. This usually means the enrolment data
                         has not been imported. Contact the administrator if this seems incorrect.

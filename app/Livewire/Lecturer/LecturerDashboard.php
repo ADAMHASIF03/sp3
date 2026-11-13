@@ -115,12 +115,17 @@ class LecturerDashboard extends Component
     /** Active sessions this lecturer teaches in, each with phase, courses and summaries. */
     private function activeSessions(Lecturer $lecturer): Collection
     {
+        // Sessions where the lecturer is in the pool OR has been chosen. In a
+        // student-selection session they may be in the pool with no students
+        // yet — the block then explains that (see the view) instead of
+        // the session silently missing.
         $sessions = DB::table('academic_sessions as s')
-            ->join('teaching_assignments as ta', 'ta.academic_sessions_id', '=', 's.academic_sessions_id')
             ->leftJoin('programme_types as pt', 'pt.id', '=', 's.programme_type_id')
-            ->where('ta.lecturer_id', $lecturer->lecturer_id)
             ->where('s.status', 'Y')
-            ->select('s.academic_sessions_id', 's.term', 's.academic_year', 's.session_code', 's.evaluation_open', 'pt.name as programme_type')
+            ->where(fn ($q) => $q
+                ->whereIn('s.academic_sessions_id', DB::table('teaching_assignments')->where('lecturer_id', $lecturer->lecturer_id)->select('academic_sessions_id'))
+                ->orWhereIn('s.academic_sessions_id', DB::table('student_lecturer_assignments')->where('lecturer_id', $lecturer->lecturer_id)->select('academic_sessions_id')))
+            ->select('s.academic_sessions_id', 's.term', 's.academic_year', 's.session_code', 's.evaluation_open', 's.student_selection', 'pt.name as programme_type')
             ->distinct()
             ->orderBy('s.academic_sessions_id')
             ->get();

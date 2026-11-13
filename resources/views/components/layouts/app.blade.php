@@ -238,10 +238,19 @@
                 <flux:navlist.item
                     icon="arrow-up-tray"
                     :href="route('admin.import.csv')"
-                    :current="request()->routeIs('admin.import.*')"
+                    :current="request()->routeIs('admin.import.csv')"
                     wire:navigate
                 >
                     Import CSV
+                </flux:navlist.item>
+
+                <flux:navlist.item
+                    icon="circle-stack"
+                    :href="route('admin.import.clic')"
+                    :current="request()->routeIs('admin.import.clic')"
+                    wire:navigate
+                >
+                    Fetch from CLiC
                 </flux:navlist.item>
 
             </flux:navlist.group>

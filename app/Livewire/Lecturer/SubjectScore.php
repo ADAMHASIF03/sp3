@@ -5,6 +5,7 @@ namespace App\Livewire\Lecturer;
 use App\Livewire\Concerns\ExportsReportPdf;
 use App\Support\EvaluationScoring;
 use App\Support\EvaluationStats;
+use App\Support\LecturerTeaching;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Locked;
@@ -59,11 +60,9 @@ class SubjectScore extends Component
             'You are not authorized to view this evaluation.'
         );
 
-        $teaches = DB::table('teaching_assignments')
-            ->where('lecturer_id', $this->lecturer_id)
-            ->where('course_id', $this->course_id)
-            ->where('academic_sessions_id', $this->academic_sessions_id)
-            ->exists();
+        // Same rule as the course list: in a student-selection session the
+        // lecturer must have been chosen by a student, not just be in the pool.
+        $teaches = LecturerTeaching::teaches($this->lecturer_id, $this->course_id, $this->academic_sessions_id);
 
         abort_unless($teaches, 403, 'You are not authorized to view this evaluation.');
     }
