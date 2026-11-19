@@ -61,8 +61,14 @@
 	</div>
 
 	<!-- Evaluation -->
-	<div class="mx-auto max-w-7xl px-4 pb-10">
-		<form wire:submit.prevent="submitEvaluation">
+	{{--
+		Submitting goes through a confirmation that names the lecturer and the
+		course, because an evaluation cannot be changed or removed afterwards.
+		Incomplete forms skip it and go straight to the server, which lists the
+		unanswered questions. All checks still run on the server either way.
+	--}}
+	<div class="mx-auto max-w-7xl px-4 pb-10" x-data="{ submitting: false }">
+		<form x-on:submit.prevent="Object.values($wire.scores).every(v => v !== null && v !== '') ? $refs.confirmSubmit.showModal() : $wire.submitEvaluation()">
 			<div class="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm dark:border-neutral-700 dark:bg-neutral-800">
 
 				{{-- ============ DESKTOP TABLE (md and up) ============ --}}
@@ -185,6 +191,57 @@
 				</div>
 			</div>
 		</form>
+
+		{{-- wire:ignore.self: a re-render must not strip the "open" state the browser sets. --}}
+		<dialog x-ref="confirmSubmit" wire:ignore.self aria-labelledby="confirm-submit-title"
+			class="m-auto w-[calc(100%-2rem)] max-w-md rounded-xl border border-gray-200 bg-white p-0 text-left shadow-xl backdrop:bg-black/50 dark:border-neutral-700 dark:bg-neutral-800">
+			<div class="px-5 py-5 sm:px-6">
+				<h3 id="confirm-submit-title" class="text-lg font-semibold text-gray-800 dark:text-neutral-200">
+					Submit your evaluation?
+				</h3>
+				<p class="mt-1 text-sm text-gray-600 dark:text-neutral-400">You are evaluating:</p>
+
+				<dl class="mt-3 space-y-2 rounded-lg border border-gray-200 bg-gray-50 p-3 text-sm dark:border-neutral-600 dark:bg-neutral-700/50">
+					<div>
+						<dt class="text-xs text-gray-500 dark:text-neutral-400">Lecturer</dt>
+						<dd class="font-semibold text-gray-800 dark:text-neutral-100">{{ $lecturername }}</dd>
+					</div>
+					<div>
+						<dt class="text-xs text-gray-500 dark:text-neutral-400">Course</dt>
+						<dd class="font-medium text-gray-800 dark:text-neutral-200">{{ $coursescode }} — {{ $coursesname }}</dd>
+					</div>
+					<div>
+						<dt class="text-xs text-gray-500 dark:text-neutral-400">Semester</dt>
+						<dd class="text-gray-800 dark:text-neutral-200">Term {{ $currentAcademicSession->term ?? "" }}, {{ $currentAcademicSession->academic_year ?? "" }}</dd>
+					</div>
+				</dl>
+
+				<p class="mt-3 text-sm text-gray-700 dark:text-neutral-300">
+					Make sure this lecturer taught you in this course. <strong>You cannot change or delete an evaluation after you submit it.</strong>
+				</p>
+
+				@if ($currentAcademicSession?->student_selection)
+					<p class="mt-2 text-xs text-gray-500 dark:text-neutral-400">
+						Wrong lecturer? Don't submit —
+						<a href="{{ route("student.chooselecturers", ["course_id" => $course_id]) }}" wire:navigate class="underline hover:text-gray-700 dark:hover:text-neutral-200">change your lecturers for this course</a>
+						first.
+					</p>
+				@endif
+			</div>
+
+			<div class="flex flex-col-reverse gap-2 border-t border-gray-200 bg-gray-50 px-5 py-4 dark:border-neutral-700 dark:bg-neutral-700/30 sm:flex-row sm:justify-end sm:px-6">
+				<button type="button" x-on:click="$refs.confirmSubmit.close()" x-bind:disabled="submitting"
+					class="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 disabled:opacity-50 dark:border-neutral-600 dark:bg-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-600">
+					Back to the form
+				</button>
+				<button type="button" x-bind:disabled="submitting"
+					x-on:click="submitting = true; $wire.submitEvaluation().finally(() => { submitting = false; $refs.confirmSubmit.close() })"
+					class="inline-flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-5 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:opacity-60 dark:focus:ring-offset-neutral-800">
+					<span x-show="! submitting">Yes, submit evaluation</span>
+					<span x-show="submitting" x-cloak>Submitting…</span>
+				</button>
+			</div>
+		</dialog>
 
 		<!-- Progress Indicator -->
 		<div class="mt-6 rounded-xl border border-gray-200 bg-white p-4 dark:border-neutral-700 dark:bg-neutral-800">
