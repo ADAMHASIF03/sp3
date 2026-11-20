@@ -1,63 +1,47 @@
 <div>
+	{{-- Student → evaluate one lecturer for one course. Flux free components only (no Flux Pro). --}}
+
 	<!-- Course Info Header -->
 	<div class="mx-auto max-w-7xl px-4 py-6">
-		<div class="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm dark:border-neutral-700 dark:bg-neutral-800">
-			<div class="border-b border-gray-200 bg-white-50 px-4 py-4 dark:border-neutral-700 dark:bg-blue-900/20 sm:px-6">
-				<div class="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-					<div>
-						<h2 class="mb-1 text-lg font-semibold text-gray-800 dark:text-neutral-200 sm:text-xl">
-							Evaluate Courses
-						</h2>
-						<p class="text-sm text-gray-600 dark:text-neutral-400">
-							Please rate each aspect of the course and teaching
-						</p>
-					</div>
-					<div class="flex flex-col gap-2 text-sm sm:flex-row">
-						<div class="rounded-lg border border-gray-200 bg-white px-3 py-2 dark:border-neutral-600 dark:bg-neutral-700">
-							<span class="font-medium text-gray-700 dark:text-neutral-300">Course ID:</span>
-							<span class="text-gray-600 dark:text-neutral-400">{{ $coursescode }}</span>
-						</div>
-						<div class="rounded-lg border border-gray-200 bg-white px-3 py-2 dark:border-neutral-600 dark:bg-neutral-700">
-							<span class="font-medium text-gray-700 dark:text-neutral-300">Current Semester:</span>
-							<span class="text-gray-600 dark:text-neutral-400">
-								Term {{ $currentAcademicSession->term ?? "" }} Year {{ $currentAcademicSession->academic_year ?? "" }}
-							</span>
-						</div>
-					</div>
+		<flux:card>
+			<div class="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+				<div>
+					<flux:heading size="xl" level="2">Evaluate Courses</flux:heading>
+					<flux:text class="mt-1">Please rate each aspect of the course and teaching</flux:text>
 				</div>
-
-				<!-- Course Details -->
-				<div class="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
-					<div class="rounded-lg border border-gray-200 bg-white p-4 dark:border-neutral-600 dark:bg-neutral-700">
-						<div class="flex items-center gap-3">
-							<div class="flex-shrink-0">
-								<svg class="size-8 text-blue-600 dark:text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-									<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.746 0 3.332.477 4.5 1.253v13C19.832 18.477 18.246 18 16.5 18c-1.746 0-3.332.477-4.5 1.253z" />
-								</svg>
-							</div>
-							<div>
-								<h3 class="font-semibold text-gray-800 dark:text-neutral-200">Courses Name</h3>
-								<p class="text-gray-600 dark:text-neutral-400">{{ $coursesname }}</p>
-							</div>
-						</div>
+				<div class="flex flex-col gap-2 text-sm sm:flex-row">
+					<div class="rounded-lg bg-zinc-50 px-3 py-2 dark:bg-white/5">
+						<span class="font-medium text-zinc-800 dark:text-white">Course ID:</span>
+						<span class="text-zinc-500 dark:text-zinc-300">{{ $coursescode }}</span>
 					</div>
-
-					<div class="rounded-lg border border-gray-200 bg-white p-4 dark:border-neutral-600 dark:bg-neutral-700">
-						<div class="flex items-center gap-3">
-							<div class="flex-shrink-0">
-								<svg class="size-8 text-blue-600 dark:text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-									<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
-								</svg>
-							</div>
-							<div>
-								<h3 class="font-semibold text-gray-800 dark:text-neutral-200">Lecturer Name</h3>
-								<p class="text-gray-600 dark:text-neutral-400">{{ $lecturername }}</p>
-							</div>
-						</div>
+					<div class="rounded-lg bg-zinc-50 px-3 py-2 dark:bg-white/5">
+						<span class="font-medium text-zinc-800 dark:text-white">Current Semester:</span>
+						<span class="text-zinc-500 dark:text-zinc-300">
+							Term {{ $currentAcademicSession->term ?? "" }} Year {{ $currentAcademicSession->academic_year ?? "" }}
+						</span>
 					</div>
 				</div>
 			</div>
-		</div>
+
+			<!-- Course Details -->
+			<div class="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2">
+				<div class="flex items-center gap-3 rounded-lg bg-zinc-50 p-4 dark:bg-white/5">
+					<flux:icon.book-open class="size-7 shrink-0 text-[var(--color-accent-content)]" />
+					<div class="min-w-0">
+						<flux:heading>Courses Name</flux:heading>
+						<flux:text class="break-words">{{ $coursesname }}</flux:text>
+					</div>
+				</div>
+
+				<div class="flex items-center gap-3 rounded-lg bg-zinc-50 p-4 dark:bg-white/5">
+					<flux:icon.user class="size-7 shrink-0 text-[var(--color-accent-content)]" />
+					<div class="min-w-0">
+						<flux:heading>Lecturer Name</flux:heading>
+						<flux:text class="break-words">{{ $lecturername }}</flux:text>
+					</div>
+				</div>
+			</div>
+		</flux:card>
 	</div>
 
 	<!-- Evaluation -->
@@ -66,57 +50,67 @@
 		course, because an evaluation cannot be changed or removed afterwards.
 		Incomplete forms skip it and go straight to the server, which lists the
 		unanswered questions. All checks still run on the server either way.
+		The confirmation stays a native <dialog> (same open/close logic as before);
+		only its contents use Flux.
 	--}}
-	<div class="mx-auto max-w-7xl px-4 pb-10" x-data="{ submitting: false }">
+	<div class="mx-auto max-w-7xl px-4 pb-10"
+		x-data="{
+			submitting: false,
+			confirmSubmit() {
+				this.submitting = true;
+				this.$wire.submitEvaluation().finally(() => { this.submitting = false; this.$refs.confirmSubmit.close(); });
+			},
+		}">
 		<form x-on:submit.prevent="Object.values($wire.scores).every(v => v !== null && v !== '') ? $refs.confirmSubmit.showModal() : $wire.submitEvaluation()">
-			<div class="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm dark:border-neutral-700 dark:bg-neutral-800">
+			<flux:card class="overflow-hidden p-0">
 
-				{{-- ============ DESKTOP TABLE (md and up) ============ --}}
+				{{--
+					DESKTOP TABLE (md and up). A plain <table>, not flux:table: the section
+					column uses rowspan, and flux:table.cell strips the left padding from
+					every row's first cell, which would mis-align the rowspan rows.
+				--}}
 				<div class="hidden overflow-x-auto md:block">
-					<table class="min-w-full divide-y divide-gray-200 dark:divide-neutral-700">
-						<thead class="bg-gray-50 dark:bg-neutral-700">
+					<table class="min-w-full text-sm">
+						<thead class="bg-zinc-50 dark:bg-white/5">
 							<tr>
-								<th class="border-r border-gray-200 px-6 py-4 text-center text-sm font-semibold text-gray-900 dark:border-neutral-600 dark:text-neutral-200" style="width: 25%;">
+								<th class="border-b border-r border-zinc-200 px-6 py-4 text-center font-medium text-zinc-800 dark:border-white/10 dark:text-white" style="width: 25%;">
 									BAHAGIAN / PART
 								</th>
-								<th class="border-r border-gray-200 px-6 py-4 text-center text-sm font-semibold text-gray-900 dark:border-neutral-600 dark:text-neutral-200" style="width: 50%;">
+								<th class="border-b border-r border-zinc-200 px-6 py-4 text-center font-medium text-zinc-800 dark:border-white/10 dark:text-white" style="width: 50%;">
 									ASPEK PENILAIAN / EVALUATION ASPECT
 								</th>
-								<th class="px-6 py-4 text-center text-sm font-semibold text-gray-900 dark:text-neutral-200" style="width: 25%;">
+								<th class="border-b border-zinc-200 px-6 py-4 text-center font-medium text-zinc-800 dark:border-white/10 dark:text-white" style="width: 25%;">
 									<div>SKALA/MARKAH || SCALE/MARK</div>
-									<div class="mt-2 flex justify-center space-x-4">
-										<span class="flex h-8 w-8 items-center justify-center text-xs font-medium">1</span>
-										<span class="flex h-8 w-8 items-center justify-center text-xs font-medium">2</span>
-										<span class="flex h-8 w-8 items-center justify-center text-xs font-medium">3</span>
-										<span class="flex h-8 w-8 items-center justify-center text-xs font-medium">4</span>
-										<span class="flex h-8 w-8 items-center justify-center text-xs font-medium">5</span>
+									<div class="mt-2 flex justify-center space-x-4 text-zinc-500 dark:text-zinc-400">
+										@for ($n = 1; $n <= 5; $n++)
+											<span class="flex h-8 w-8 items-center justify-center text-xs font-medium">{{ $n }}</span>
+										@endfor
 									</div>
 								</th>
 							</tr>
 						</thead>
-						<tbody class="divide-y divide-gray-200 bg-white dark:divide-neutral-700 dark:bg-neutral-800">
+						<tbody>
 							@foreach ($sections as $sectionName => $questions)
 								@if (count($questions) > 0)
 									@foreach ($questions as $idx => $question)
-										<tr wire:key="row-{{ $question["id"] }}-{{ $idx }}" class="{{ $idx === 0 ? "bg-gray-50 dark:bg-neutral-700/50" : "" }}">
+										<tr wire:key="row-{{ $question["id"] }}-{{ $idx }}">
 											@if ($idx === 0)
-												<td rowspan="{{ count($questions) }}" class="border-r border-gray-200 px-6 py-4 align-top text-sm font-medium text-gray-900 dark:border-neutral-600 dark:text-neutral-200">
-													<div class="text-center">
-														<div class="text-xs font-semibold leading-tight">{{ $sectionName }}</div>
-													</div>
+												<td rowspan="{{ count($questions) }}" class="border-b border-r border-zinc-200 bg-zinc-50 px-6 py-4 align-top dark:border-white/10 dark:bg-white/5">
+													<div class="text-center text-xs font-semibold leading-tight text-zinc-800 dark:text-white">{{ $sectionName }}</div>
 												</td>
 											@endif
-											<td class="{{ $idx > 0 ? "border-t border-gray-200 dark:border-neutral-600" : "" }} border-r border-gray-200 px-6 py-4 text-sm text-gray-900 dark:border-neutral-600 dark:text-neutral-200">
+											<td class="border-b border-r border-zinc-200 px-6 py-4 text-zinc-800 dark:border-white/10 dark:text-zinc-200">
 												{!! nl2br(e($question["text"])) !!}
 											</td>
-											<td class="{{ $idx > 0 ? "border-t border-gray-200 dark:border-neutral-600" : "" }} px-6 py-4">
+											<td class="border-b border-zinc-200 px-6 py-4 dark:border-white/10">
 												<div class="flex justify-center space-x-2">
 													@for ($star = 1; $star <= 5; $star++)
 														<label class="group cursor-pointer">
+															{{-- wire:model.live: the stars and the progress bar must update on each tap. --}}
 															<input type="radio" class="sr-only" name="scores_d[{{ $question["id"] }}]"
 																wire:model.live="scores.{{ $question["id"] }}" value="{{ $star }}">
-															<svg class="{{ ($scores[$question["id"]] ?? null) >= $star ? "text-yellow-400 dark:text-yellow-300 scale-110 drop-shadow-sm" : "text-gray-300 dark:text-neutral-600 hover:text-yellow-200 dark:hover:text-yellow-400 hover:scale-105" }} h-7 w-7 transform transition-all duration-200 group-hover:scale-110"
-																xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
+															<svg class="{{ ($scores[$question["id"]] ?? null) >= $star ? "text-yellow-400 dark:text-yellow-300 scale-110 drop-shadow-sm" : "text-zinc-300 dark:text-zinc-600 hover:text-yellow-200 dark:hover:text-yellow-400 hover:scale-105" }} h-7 w-7 transform transition-all duration-200 group-hover:scale-110"
+																xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
 																<path d="M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z" />
 															</svg>
 														</label>
@@ -136,25 +130,26 @@
 					@foreach ($sections as $sectionName => $questions)
 						@if (count($questions) > 0)
 							<!-- Section header -->
-							<div class="border-b border-gray-200 bg-gray-100 px-4 py-2.5 dark:border-neutral-600 dark:bg-neutral-700">
-								<h3 class="text-xs font-semibold uppercase tracking-wide text-gray-700 dark:text-neutral-300">{{ $sectionName }}</h3>
+							<div class="border-b border-zinc-200 bg-zinc-50 px-4 py-2.5 dark:border-white/10 dark:bg-white/5">
+								<flux:heading level="3" class="text-xs uppercase tracking-wide">{{ $sectionName }}</flux:heading>
 							</div>
 
 							@foreach ($questions as $idx => $question)
-								<div wire:key="card-{{ $question["id"] }}-{{ $idx }}" class="border-b border-gray-200 px-4 py-4 dark:border-neutral-700">
-									<p class="mb-3 text-sm text-gray-900 dark:text-neutral-200">{!! nl2br(e($question["text"])) !!}</p>
+								<div wire:key="card-{{ $question["id"] }}-{{ $idx }}" class="border-b border-zinc-200 px-4 py-4 dark:border-white/10">
+									<p class="mb-3 text-sm text-zinc-800 dark:text-zinc-200">{!! nl2br(e($question["text"])) !!}</p>
 
 									<!-- Big tappable stars with number labels -->
 									<div class="flex items-center justify-between gap-1">
 										@for ($star = 1; $star <= 5; $star++)
 											<label class="group flex flex-1 cursor-pointer flex-col items-center gap-1 rounded-lg py-1 active:bg-yellow-50 dark:active:bg-yellow-900/20">
+												{{-- wire:model.live: the stars and the progress bar must update on each tap. --}}
 												<input type="radio" class="sr-only" name="scores_m[{{ $question["id"] }}]"
-													wire:model.live="scores.{{ $question["id"] }}"  value="{{ $star }}">
-												<svg class="{{ ($scores[$question["id"]] ?? null) >= $star ? "text-yellow-400 dark:text-yellow-300" : "text-gray-300 dark:text-neutral-600" }} h-9 w-9 transition-colors"
-													xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
+													wire:model.live="scores.{{ $question["id"] }}" value="{{ $star }}">
+												<svg class="{{ ($scores[$question["id"]] ?? null) >= $star ? "text-yellow-400 dark:text-yellow-300" : "text-zinc-300 dark:text-zinc-600" }} h-9 w-9 transition-colors"
+													xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
 													<path d="M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z" />
 												</svg>
-												<span class="{{ ($scores[$question["id"]] ?? null) == $star ? "font-bold text-yellow-500 dark:text-yellow-400" : "text-gray-400 dark:text-neutral-500" }} text-xs">{{ $star }}</span>
+												<span class="{{ ($scores[$question["id"]] ?? null) == $star ? "font-bold text-yellow-500 dark:text-yellow-400" : "text-zinc-400 dark:text-zinc-500" }} text-xs">{{ $star }}</span>
 											</label>
 										@endfor
 									</div>
@@ -165,131 +160,110 @@
 				</div>
 
 				<!-- Submit Section -->
-				<div class="border-t border-gray-200 bg-gray-50 px-4 py-6 dark:border-neutral-700 dark:bg-neutral-700/30 sm:px-6">
+				<div class="bg-zinc-50 px-4 py-6 sm:px-6 dark:bg-white/5">
 					<div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-						<div class="text-sm text-gray-600 dark:text-neutral-400">
-							<p>Please ensure all questions are rated before submitting.</p>
-							<p class="mt-1 text-xs">Your responses are anonymous and will help improve the course.</p>
+						<div>
+							<flux:text>Please ensure all questions are rated before submitting.</flux:text>
+							<flux:text size="sm" class="mt-1">Your responses are anonymous and will help improve the course.</flux:text>
 						</div>
 
 						<div class="flex gap-3">
-							<button type="button" wire:click="resetForm"
-								class="flex-1 rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 dark:border-neutral-600 dark:bg-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-600 sm:flex-none">
-								Reset
-							</button>
+							<flux:button wire:click="resetForm" class="flex-1 sm:flex-none">Reset</flux:button>
 
-							<button type="submit"
-								class="{{ collect($scores)->filter()->count() === 0 ? "opacity-50 cursor-not-allowed" : "" }} inline-flex flex-1 items-center justify-center gap-2 rounded-lg bg-blue-600 px-6 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 dark:focus:ring-offset-neutral-800 sm:flex-none"
-								{{ collect($scores)->filter()->count() === 0 ? "disabled" : "" }}>
-								<svg class="size-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-									<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
-								</svg>
+							<flux:button type="submit" variant="primary" icon="check" :loading="false"
+								class="flex-1 sm:flex-none"
+								:disabled="collect($scores)->filter()->count() === 0">
 								Submit Evaluation
-							</button>
+							</flux:button>
 						</div>
 					</div>
 				</div>
-			</div>
+			</flux:card>
 		</form>
 
 		{{-- wire:ignore.self: a re-render must not strip the "open" state the browser sets. --}}
 		<dialog x-ref="confirmSubmit" wire:ignore.self aria-labelledby="confirm-submit-title"
-			class="m-auto w-[calc(100%-2rem)] max-w-md rounded-xl border border-gray-200 bg-white p-0 text-left shadow-xl backdrop:bg-black/50 dark:border-neutral-700 dark:bg-neutral-800">
+			class="m-auto w-[calc(100%-2rem)] max-w-md rounded-xl border border-zinc-200 bg-white p-0 text-left shadow-xl backdrop:bg-black/50 dark:border-white/10 dark:bg-zinc-800">
 			<div class="px-5 py-5 sm:px-6">
-				<h3 id="confirm-submit-title" class="text-lg font-semibold text-gray-800 dark:text-neutral-200">
-					Submit your evaluation?
-				</h3>
-				<p class="mt-1 text-sm text-gray-600 dark:text-neutral-400">You are evaluating:</p>
+				<flux:heading size="lg" level="3" id="confirm-submit-title">Submit your evaluation?</flux:heading>
+				<flux:text class="mt-1">You are evaluating:</flux:text>
 
-				<dl class="mt-3 space-y-2 rounded-lg border border-gray-200 bg-gray-50 p-3 text-sm dark:border-neutral-600 dark:bg-neutral-700/50">
+				<dl class="mt-3 space-y-2 rounded-lg bg-zinc-50 p-3 text-sm dark:bg-white/5">
 					<div>
-						<dt class="text-xs text-gray-500 dark:text-neutral-400">Lecturer</dt>
-						<dd class="font-semibold text-gray-800 dark:text-neutral-100">{{ $lecturername }}</dd>
+						<dt class="text-xs text-zinc-500 dark:text-zinc-400">Lecturer</dt>
+						<dd class="font-semibold text-zinc-800 dark:text-white">{{ $lecturername }}</dd>
 					</div>
 					<div>
-						<dt class="text-xs text-gray-500 dark:text-neutral-400">Course</dt>
-						<dd class="font-medium text-gray-800 dark:text-neutral-200">{{ $coursescode }} — {{ $coursesname }}</dd>
+						<dt class="text-xs text-zinc-500 dark:text-zinc-400">Course</dt>
+						<dd class="font-medium text-zinc-800 dark:text-zinc-200">{{ $coursescode }} — {{ $coursesname }}</dd>
 					</div>
 					<div>
-						<dt class="text-xs text-gray-500 dark:text-neutral-400">Semester</dt>
-						<dd class="text-gray-800 dark:text-neutral-200">Term {{ $currentAcademicSession->term ?? "" }}, {{ $currentAcademicSession->academic_year ?? "" }}</dd>
+						<dt class="text-xs text-zinc-500 dark:text-zinc-400">Semester</dt>
+						<dd class="text-zinc-800 dark:text-zinc-200">Term {{ $currentAcademicSession->term ?? "" }}, {{ $currentAcademicSession->academic_year ?? "" }}</dd>
 					</div>
 				</dl>
 
-				<p class="mt-3 text-sm text-gray-700 dark:text-neutral-300">
+				<flux:text variant="strong" class="mt-3">
 					Make sure this lecturer taught you in this course. <strong>You cannot change or delete an evaluation after you submit it.</strong>
-				</p>
+				</flux:text>
 
 				@if ($currentAcademicSession?->student_selection)
-					<p class="mt-2 text-xs text-gray-500 dark:text-neutral-400">
+					<flux:text size="sm" class="mt-2">
 						Wrong lecturer? Don't submit —
-						<a href="{{ route("student.chooselecturers", ["course_id" => $course_id]) }}" wire:navigate class="underline hover:text-gray-700 dark:hover:text-neutral-200">change your lecturers for this course</a>
+						<flux:link :href="route('student.chooselecturers', ['course_id' => $course_id])" wire:navigate>change your lecturers for this course</flux:link>
 						first.
-					</p>
+					</flux:text>
 				@endif
 			</div>
 
-			<div class="flex flex-col-reverse gap-2 border-t border-gray-200 bg-gray-50 px-5 py-4 dark:border-neutral-700 dark:bg-neutral-700/30 sm:flex-row sm:justify-end sm:px-6">
-				<button type="button" x-on:click="$refs.confirmSubmit.close()" x-bind:disabled="submitting"
-					class="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 disabled:opacity-50 dark:border-neutral-600 dark:bg-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-600">
-					Back to the form
-				</button>
-				<button type="button" x-bind:disabled="submitting"
-					x-on:click="submitting = true; $wire.submitEvaluation().finally(() => { submitting = false; $refs.confirmSubmit.close() })"
-					class="inline-flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-5 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:opacity-60 dark:focus:ring-offset-neutral-800">
+			<div class="flex flex-col-reverse gap-2 border-t border-zinc-200 bg-zinc-50 px-5 py-4 sm:flex-row sm:justify-end sm:px-6 dark:border-white/10 dark:bg-white/5">
+				<flux:button x-on:click="$refs.confirmSubmit.close()" x-bind:disabled="submitting">Back to the form</flux:button>
+				<flux:button variant="primary" x-on:click="confirmSubmit()" x-bind:disabled="submitting">
 					<span x-show="! submitting">Yes, submit evaluation</span>
 					<span x-show="submitting" x-cloak>Submitting…</span>
-				</button>
+				</flux:button>
 			</div>
 		</dialog>
 
 		<!-- Progress Indicator -->
-		<div class="mt-6 rounded-xl border border-gray-200 bg-white p-4 dark:border-neutral-700 dark:bg-neutral-800">
+		@php
+			$answered = collect($scores)->filter()->count();
+			$total    = collect($scores)->count();
+			$complete = $total > 0 && $answered === $total;
+		@endphp
+		<flux:card size="sm" class="mt-6">
 			<div class="flex items-center justify-between text-sm">
-				<span class="text-gray-600 dark:text-neutral-400">Progress:</span>
-				<span class="font-medium text-gray-800 dark:text-neutral-200">
-					{{ collect($scores)->filter()->count() }} / {{ collect($scores)->count() }} done
-					@if (collect($scores)->filter()->count() === collect($scores)->count() && collect($scores)->count() > 0)
+				<flux:text>Progress:</flux:text>
+				<span class="font-medium text-zinc-800 dark:text-white">
+					{{ $answered }} / {{ $total }} done
+					@if ($complete)
 						<span class="ml-2 text-green-600 dark:text-green-400">✓ Complete!</span>
 					@endif
 				</span>
 			</div>
-			<div class="mt-2 h-3 w-full rounded-full bg-gray-200 dark:bg-neutral-700">
-				<div class="{{ collect($scores)->filter()->count() === collect($scores)->count() && collect($scores)->count() > 0 ? "from-green-500 to-green-600" : "" }} h-3 rounded-full bg-gradient-to-r from-blue-500 to-blue-600 transition-all duration-500 ease-out"
-					style="width: {{ collect($scores)->count() > 0 ? (collect($scores)->filter()->count() / collect($scores)->count()) * 100 : 0 }}%"></div>
+			{{-- A plain bar, not flux:progress: flux:progress only reads its value on
+			     page load, and this one must move on every star tap. Styled to match. --}}
+			<div class="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-white/10" role="progressbar"
+				aria-label="Questions answered" aria-valuemin="0" aria-valuemax="{{ $total }}" aria-valuenow="{{ $answered }}">
+				<div class="h-full rounded-full transition-[width] duration-300 ease-out {{ $complete ? 'bg-green-600 dark:bg-green-400' : 'bg-[var(--color-accent)]' }}"
+					style="width: {{ $total > 0 ? ($answered / $total) * 100 : 0 }}%"></div>
 			</div>
-			@if (collect($scores)->count() > 0)
-				<div class="mt-2 text-xs text-gray-500 dark:text-neutral-400">
-					{{ round((collect($scores)->filter()->count() / collect($scores)->count()) * 100) }}% completed
-				</div>
+			@if ($total > 0)
+				<flux:text size="sm" class="mt-2">{{ round(($answered / $total) * 100) }}% completed</flux:text>
 			@endif
-		</div>
+		</flux:card>
 	</div>
 
 	<!-- Success/Error Messages -->
 	@if (session()->has("success"))
 		<div class="mx-auto max-w-7xl px-4">
-			<div class="rounded-xl border border-green-200 bg-green-50 p-4 dark:border-green-800 dark:bg-green-900/20">
-				<div class="flex items-center gap-3">
-					<svg class="size-5 text-green-600 dark:text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-						<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
-					</svg>
-					<p class="font-medium text-green-800 dark:text-green-200">{{ session("success") }}</p>
-				</div>
-			</div>
+			<flux:callout color="green" icon="check-circle" :heading="session('success')" />
 		</div>
 	@endif
 
 	@if (session()->has("error"))
 		<div class="mx-auto max-w-7xl px-4">
-			<div class="rounded-xl border border-red-200 bg-red-50 p-4 dark:border-red-800 dark:bg-red-900/20">
-				<div class="flex items-center gap-3">
-					<svg class="size-5 text-red-600 dark:text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-						<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
-					</svg>
-					<p class="font-medium text-red-800 dark:text-red-200">{{ session("error") }}</p>
-				</div>
-			</div>
+			<flux:callout color="red" icon="x-circle" :heading="session('error')" />
 		</div>
 	@endif
 </div>

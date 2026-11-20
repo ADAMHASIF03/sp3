@@ -1,6 +1,6 @@
 {{--
-    Performance level pill for a 0–60 score (DESIGN.md → Pills).
-    <x-band-pill :score="54.0" />   → "Cemerlang" on success tint
+    Performance level pill for a 0–60 score (DESIGN.md → Pills). Built on flux:badge (free).
+    <x-band-pill :score="54.0" />   → "Cemerlang", green
     <x-band-pill :score="null" />   → grey "No respondent" (or :empty="…")
     Colour rule: EvaluationScoring::bandTone(); text: performanceBand().
 --}}
@@ -12,14 +12,14 @@
 @php
     $tone = $score === null ? null : \App\Support\EvaluationScoring::bandTone((float) $score);
 
-    $classes = match ($tone) {
-        'success' => 'bg-success-tint text-success',
-        'warning' => 'bg-warning-tint text-warning',
-        'danger'  => 'bg-danger-tint text-danger',
-        default   => 'bg-zinc-100 text-zinc-600 dark:bg-zinc-700 dark:text-zinc-300',
+    $color = match ($tone) {
+        'success' => 'green',
+        'warning' => 'amber',
+        'danger'  => 'red',
+        default   => 'zinc',
     };
 @endphp
 
-<span {{ $attributes->class("inline-flex rounded-full px-2.5 py-1 text-xs font-semibold {$classes}") }}>
+<flux:badge size="sm" rounded :color="$color" :attributes="$attributes">
     {{ $score === null ? $empty : \App\Support\EvaluationScoring::performanceBand((float) $score) }}
-</span>
+</flux:badge>

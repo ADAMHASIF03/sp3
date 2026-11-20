@@ -6,7 +6,6 @@
 @source "../../vendor/livewire/livewire/src";
 @source '../views';
 @source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
-@source '../../vendor/livewire/flux-pro/stubs/**/*.blade.php';
 @source '../../vendor/livewire/flux/stubs/**/*.blade.php';
 @source '../../vendor/masmerise/livewire-toaster/resources/views/*.blade.php';
 
@@ -60,14 +59,6 @@
 
 body { font-variant-numeric: tabular-nums; }
 
-@layer theme {
-    .dark {
-        --color-accent: var(--color-white);
-        --color-accent-content: var(--color-white);
-        --color-accent-foreground: var(--color-neutral-800);
-    }
-}
-
 img {
     -webkit-touch-callout: none;
 }
@@ -119,7 +110,12 @@ select:focus[data-flux-control] {
     --skydash-row-border: rgba(17, 24, 39, 0.12);
 
     --skydash-thead-bg: var(--brand-800);
+
+    /* Flux accent = brand navy (primary buttons, links, focus rings).
+       Unlayered on purpose: it must beat flux.css's zinc defaults. */
+    --color-accent: var(--brand-800);
     --color-accent-content: var(--brand-800);
+    --color-accent-foreground: var(--color-white);
 }
 
 .dark {
@@ -129,7 +125,11 @@ select:focus[data-flux-control] {
     --skydash-row-border: rgba(255, 255, 255, 0.08);
 
     --skydash-thead-bg: oklch(0.26 0.05 250);
+
+    /* Dark mode accent: light brand button with dark navy text. */
+    --color-accent: var(--brand-300);
     --color-accent-content: var(--brand-300);
+    --color-accent-foreground: var(--brand-900);
 
      /* Surface + text tokens flip here so every page follows automatically */
     --color-canvas:  oklch(0.17 0.005 250);
@@ -645,4 +645,44 @@ select:focus[data-flux-control] {
     padding: 0.25rem 1.5rem 0.75rem;
     column-gap: 2rem;
     font-size: 0.8125rem;
+}
+
+/* Flux table with the brand header bar ("table-brand").
+   Put class="table-brand" on the element that wraps <flux:table>.
+   Unlayered on purpose: it must beat Flux's own utility classes
+   (first:ps-0, text-zinc-800, ...) which live in @layer utilities. */
+.table-brand [data-flux-column] {
+    background: var(--color-brand-800);
+    color: var(--color-white);
+    border-color: transparent;
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+.dark .table-brand [data-flux-column] {
+    background: var(--color-brand-900);
+}
+
+/* Flux removes the outer cells' side padding; the header bar needs it back,
+   and the body rows keep the same indent so columns line up. */
+.table-brand :is(th, td):first-child {
+    padding-inline-start: 1.5rem;
+}
+
+.table-brand :is(th, td):last-child {
+    padding-inline-end: 1.5rem;
+}
+
+.table-brand [data-flux-row] {
+    transition: background-color 150ms ease;
+}
+
+.table-brand [data-flux-row]:hover {
+    background: var(--color-brand-50);
+}
+
+.dark .table-brand [data-flux-row]:hover {
+    background: oklch(1 0 0 / 0.04);
 }

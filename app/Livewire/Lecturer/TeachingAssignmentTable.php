@@ -8,6 +8,8 @@ use App\Support\LecturerTeaching;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Blade;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\HtmlString;
 use PowerComponents\LivewirePowerGrid\Button;
 use PowerComponents\LivewirePowerGrid\Column;
@@ -80,9 +82,16 @@ final class TeachingAssignmentTable extends PowerGridComponent
         $lecturerId = $this->lecturerId();
 
         // No student count here: the lecturer sees it on "View results".
+        // Programme type is a join too (not a relation read per row), so two
+        // sessions with the same term and year can be told apart at no extra query.
+        // Joined as a sub-select with renamed columns: programme_types has its own
+        // `id`, which would clash with this table's primary key ($primaryKey = 'id').
+        $programmeTypes = DB::table('programme_types')->select('id as pt_id', 'name as pt_name');
+
         $query = Teaching_Assigment::query()
             ->leftJoin('courses', 'courses.course_id', '=', 'teaching_assignments.course_id')
             ->leftJoin('academic_sessions', 'academic_sessions.academic_sessions_id', '=', 'teaching_assignments.academic_sessions_id')
+            ->leftJoinSub($programmeTypes, 'pt', 'pt.pt_id', '=', 'academic_sessions.programme_type_id')
             ->where('teaching_assignments.lecturer_id', $lecturerId);
 
         LecturerTeaching::constrain($query);
@@ -96,6 +105,7 @@ final class TeachingAssignmentTable extends PowerGridComponent
                 'academic_sessions.status as session_status',
                 'academic_sessions.start_date',
                 'academic_sessions.end_date',
+                'pt.pt_name as programme_type',
             );
     }
 
@@ -103,21 +113,30 @@ final class TeachingAssignmentTable extends PowerGridComponent
     {
         return PowerGrid::fields()
             ->add('id')
-            ->add('session_label', function (Teaching_Assigment $row) {
-                $title = 'Semester ' . e($row->term ?? 'N/A') . ', ' . e($row->academic_year ?? 'N/A');
-
-                $dates = $row->start_date && $row->end_date
-                    ? Carbon::parse($row->start_date)->format('M d, Y') . ' – ' . Carbon::parse($row->end_date)->format('M d, Y')
-                    : '';
-
-                return new HtmlString(
-                    '<div>' . $title . '</div>'
-                    . ($dates !== '' ? '<div class="text-xs text-[var(--color-muted)]">' . e($dates) . '</div>' : '')
-                );
-            })
-            ->add('status_badge', fn (Teaching_Assigment $row) => $row->session_status === 'Y'
-                ? new HtmlString('<span class="inline-flex items-center gap-x-1.5 rounded-full bg-success-tint px-2.5 py-1 text-xs font-semibold text-success"><span class="inline-block size-1.5 rounded-full bg-success"></span>Active</span>')
-                : new HtmlString('<span class="inline-flex items-center gap-x-1.5 rounded-full bg-zinc-100 px-2.5 py-1 text-xs font-semibold text-zinc-600 dark:bg-zinc-700 dark:text-zinc-300"><span class="inline-block size-1.5 rounded-full bg-zinc-500"></span>Inactive</span>'))
+            // Cells use Flux components (flux:badge), rendered here because PowerGrid
+            // cells are HTML strings. Blade escapes every value.
+            ->add('session_label', fn (Teaching_Assigment $row) => new HtmlString(Blade::render(<<<'BLADE'
+                <div class="flex flex-wrap items-center gap-1.5">
+                    <span>Semester {{ $term }}, {{ $year }}</span>
+                    @if ($type)
+                        <flux:badge size="sm" color="blue">{{ $type }}</flux:badge>
+                    @endif
+                </div>
+                @if ($dates)
+                    <div class="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">{{ $dates }}</div>
+                @endif
+                BLADE, [
+                    'term'  => $row->term ?? 'N/A',
+                    'year'  => $row->academic_year ?? 'N/A',
+                    'type'  => $row->programme_type,
+                    'dates' => $row->start_date && $row->end_date
+                        ? Carbon::parse($row->start_date)->format('M d, Y') . ' – ' . Carbon::parse($row->end_date)->format('M d, Y')
+                        : null,
+                ])))
+            ->add('status_badge', fn (Teaching_Assigment $row) => new HtmlString(Blade::render(
+                '<flux:badge size="sm" rounded :color="$active ? \'green\' : \'zinc\'">{{ $active ? \'Active\' : \'Inactive\' }}</flux:badge>',
+                ['active' => $row->session_status === 'Y'],
+            )))
             ->add('course_code', fn (Teaching_Assigment $row) => $row->course_code ?? 'N/A')
             ->add('course_name', fn (Teaching_Assigment $row) => $row->course_name ?? 'N/A');
     }
@@ -178,7 +197,9 @@ final class TeachingAssignmentTable extends PowerGridComponent
         return [
             Button::add('view')
                 ->slot('View results')
-                ->class('inline-flex items-center gap-x-1.5 rounded-lg bg-brand-800 px-3 py-1.5 text-sm font-medium text-white transition hover:bg-brand-900 dark:bg-brand-300 dark:text-brand-900 dark:hover:bg-brand-200')
+                // Same colours as flux:button variant="primary" (the brand accent), so it
+                // matches the rest of the app in light and dark mode.
+                ->class('inline-flex h-8 items-center rounded-md bg-[var(--color-accent)] px-3 text-sm font-medium text-[var(--color-accent-foreground)] transition hover:bg-[color-mix(in_oklab,var(--color-accent),transparent_10%)]')
                 ->route('lecturer.subjectscore', [
                     'course_id'            => $row->course_id,
                     'academic_sessions_id' => $row->academic_sessions_id,
@@ -199,17 +220,24 @@ final class TeachingAssignmentTable extends PowerGridComponent
      */
     protected function sessionOptions(): Collection
     {
+        // The programme type goes in the label: two sessions can share a term
+        // and year (e.g. Diploma and Degree), and must not look identical.
         return AcademicSession::query()
-            ->whereIn('academic_sessions_id', tap(
+            ->leftJoin('programme_types', 'programme_types.id', '=', 'academic_sessions.programme_type_id')
+            ->whereIn('academic_sessions.academic_sessions_id', tap(
                 Teaching_Assigment::query()->where('lecturer_id', $this->lecturerId()),
                 fn ($q) => LecturerTeaching::constrain($q),
             )->select('academic_sessions_id'))
-            ->orderByDesc('academic_year')
-            ->orderByDesc('term')
-            ->get(['academic_sessions_id', 'term', 'academic_year'])
+            ->orderByDesc('academic_sessions.academic_year')
+            ->orderByDesc('academic_sessions.term')
+            ->get([
+                'academic_sessions.academic_sessions_id', 'academic_sessions.term',
+                'academic_sessions.academic_year', 'programme_types.name as programme_type',
+            ])
             ->map(fn (AcademicSession $s) => [
                 'academic_sessions_id' => $s->academic_sessions_id,
-                'label'                => "Semester {$s->term}, {$s->academic_year}",
+                'label'                => "Semester {$s->term}, {$s->academic_year}"
+                    . ($s->programme_type ? " · {$s->programme_type}" : ''),
             ]);
     }
 }

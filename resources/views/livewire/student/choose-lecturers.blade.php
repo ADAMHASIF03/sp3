@@ -1,124 +1,164 @@
 <div>
 <div class="mx-auto max-w-3xl px-4 py-10 sm:px-6 lg:px-8 lg:py-14">
-    <a href="{{ route('student.evaluatelist') }}" wire:navigate class="text-sm text-gray-600 underline hover:text-gray-800 dark:text-neutral-400">
-        ← Back to courses
-    </a>
+    {{-- Student → choose lecturers for one course. Flux free components only (no Flux Pro). --}}
+    <flux:link :href="route('student.evaluatelist')" wire:navigate variant="subtle" class="text-sm">← Back to courses</flux:link>
 
-    <div class="skydash-card mt-4">
-        <div class="skydash-card-head">
-            <p class="text-xs font-semibold uppercase tracking-[0.04em] text-gray-500 dark:text-neutral-400">{{ $this->course?->course_code }}</p>
-            <h2 class="skydash-card-title text-xl">{{ $this->course?->course_name }}</h2>
-            <p class="skydash-card-sub">
-                Choose everyone who taught you this course this semester: lectures, tutorials and labs (up to {{ $max }}).
-                Your feedback helps each lecturer improve their teaching.
-            </p>
-        </div>
+    <flux:card class="mt-4">
+        <flux:text size="sm" class="font-semibold uppercase tracking-[0.04em]">{{ $this->course?->course_code }}</flux:text>
+        <flux:heading size="xl" level="2" class="mt-1">{{ $this->course?->course_name }}</flux:heading>
+        <flux:text class="mt-2">
+            Choose everyone who taught you this course this semester: lectures, tutorials and labs (up to {{ $max }}).
+            Your feedback helps each lecturer improve their teaching.
+        </flux:text>
 
         @unless ($canChange)
-            <p class="mt-4 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:bg-amber-900/20 dark:text-amber-200" role="status">
-                Choosing lecturers is closed for this semester.
-            </p>
+            <flux:callout class="mt-4" color="amber" icon="lock-closed" role="status">
+                <flux:callout.text>Choosing lecturers is closed for this semester.</flux:callout.text>
+            </flux:callout>
         @endunless
 
         {{-- ============ Your lecturers ============ --}}
         <section class="mt-6" aria-labelledby="chosen-heading">
-            <div class="flex items-center justify-between">
-                <h3 id="chosen-heading" class="text-sm font-semibold text-gray-800 dark:text-neutral-200">Your lecturers</h3>
-                <span class="inline-flex items-center rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-medium text-gray-700 ring-1 ring-inset ring-gray-500/10 dark:bg-neutral-800 dark:text-neutral-300">{{ $this->chosen->count() }} of {{ $max }}</span>
+            <div class="flex items-center justify-between gap-3">
+                <flux:heading level="3" id="chosen-heading">Your lecturers</flux:heading>
+                <flux:badge size="sm" color="zinc">{{ $this->chosen->count() }} of {{ $max }}</flux:badge>
             </div>
 
             @forelse ($this->chosen as $l)
-                <div wire:key="chosen-{{ $l->lecturer_id }}" class="mt-2 flex items-center justify-between gap-3 rounded-lg border px-4 py-3" style="border-color: var(--skydash-row-border);">
+                {{-- Phone: name on top, buttons on their own row, so they never cover the name. --}}
+                <div wire:key="chosen-{{ $l->lecturer_id }}"
+                     class="mt-2 flex flex-col gap-3 rounded-lg border border-zinc-200 px-4 py-3 sm:flex-row sm:items-center sm:justify-between dark:border-white/10">
                     <div class="min-w-0">
-                        <p class="truncate text-sm font-medium text-gray-800 dark:text-neutral-200">{{ $l->name }}</p>
+                        <flux:heading class="break-words">{{ $l->name }}</flux:heading>
                         {{-- $l->source (pool/search) is admin metadata: never shown to the student. --}}
-                        <p class="text-xs text-gray-500 dark:text-neutral-400">
-                            {{ $l->faculty_name ?: ($l->faculty_code ?? '') }}
-                        </p>
+                        <flux:text size="sm" class="break-words">{{ $l->faculty_name ?: ($l->faculty_code ?? '') }}</flux:text>
                     </div>
 
                     <div class="flex shrink-0 items-center gap-2">
                         @if ($l->evaluated)
-                            <span class="inline-flex items-center rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700 ring-1 ring-inset ring-emerald-600/20 dark:bg-emerald-900/20 dark:text-emerald-300">Evaluated</span>
-                        @else
-                            @if ($canChange)
-                                <a href="{{ route('student.addevaluation', ['course_id' => $courseId, 'academic_sessions_id' => $sessionId, 'lecturer_id' => $l->lecturer_id]) }}"
-                                   wire:navigate class="skydash-btn skydash-btn-primary">Evaluate</a>
-                                <button type="button" wire:click="remove({{ $l->lecturer_id }})"
-                                        wire:loading.attr="disabled"
-                                        class="skydash-btn skydash-btn-secondary"
-                                        aria-label="Remove {{ $l->name }}">Remove</button>
-                            @endif
+                            <flux:badge size="sm" color="green" icon="check">Evaluated</flux:badge>
+                        @elseif ($canChange)
+                            <flux:button variant="primary" size="sm" class="flex-1 sm:flex-none"
+                                :href="route('student.addevaluation', ['course_id' => $courseId, 'academic_sessions_id' => $sessionId, 'lecturer_id' => $l->lecturer_id])"
+                                wire:navigate>Evaluate</flux:button>
+                            <flux:button size="sm" class="flex-1 sm:flex-none"
+                                wire:click="remove({{ $l->lecturer_id }})"
+                                aria-label="Remove {{ $l->name }}">Remove</flux:button>
                         @endif
                     </div>
                 </div>
             @empty
-                <p class="mt-2 rounded-lg bg-gray-50 px-4 py-3 text-sm text-gray-600 dark:bg-neutral-800 dark:text-neutral-400">
-                    You have not chosen anyone yet.
-                </p>
+                <flux:text class="mt-2 rounded-lg bg-zinc-50 px-4 py-3 dark:bg-white/5">You have not chosen anyone yet.</flux:text>
             @endforelse
         </section>
 
-        @if ($canChange && $this->chosen->count() < $max)
+        @if ($canChange)
+            @if ($full)
+                <flux:callout class="mt-6" color="zinc" icon="information-circle" role="status">
+                    <flux:callout.text>
+                        You have chosen the maximum of {{ $max }} {{ Str::plural('lecturer', $max) }}. Remove one to choose someone else.
+                    </flux:callout.text>
+                </flux:callout>
+            @endif
+
+            {{--
+                Tick = choose (add), untick = remove. A ticked box whose lecturer is
+                already evaluated is locked; unticked boxes lock once the limit is
+                reached. Each card's key carries $version, so after every add/remove
+                the cards are rebuilt from the server's answer (a refused tick
+                does not stay ticked).
+            --}}
+
             {{-- ============ Suggested lecturers (pool) ============ --}}
             <section class="mt-8" aria-labelledby="pool-heading">
-                <h3 id="pool-heading" class="text-sm font-semibold text-gray-800 dark:text-neutral-200">Lecturers teaching this course</h3>
+                <flux:heading level="3" id="pool-heading">Lecturers teaching this course</flux:heading>
 
-                @forelse ($this->pool as $l)
-                    <div wire:key="pool-{{ $l->lecturer_id }}" class="mt-2 flex items-center justify-between gap-3 rounded-lg border px-4 py-3" style="border-color: var(--skydash-row-border);">
-                        <div class="min-w-0">
-                            <p class="truncate text-sm text-gray-800 dark:text-neutral-200">{{ $l->name }}</p>
-                            <p class="text-xs text-gray-500 dark:text-neutral-400">{{ $l->faculty_name ?: ($l->faculty_code ?? '') }}</p>
-                        </div>
-                        <button type="button" wire:click="add({{ $l->lecturer_id }})" wire:loading.attr="disabled"
-                                class="skydash-btn skydash-btn-primary" aria-label="Choose {{ $l->name }}">Choose</button>
-                    </div>
-                @empty
-                    {{-- An empty pool here usually means "all chosen", not "none exist" — say which. --}}
-                    <p class="mt-2 text-sm text-gray-600 dark:text-neutral-400">
-                        @if ($poolUsedUp)
+                @if ($this->pool->isNotEmpty())
+                    <flux:text size="sm" class="mt-1">Tick everyone who taught you.</flux:text>
+
+                    <flux:checkbox.group variant="cards" class="mt-3 flex-col" aria-labelledby="pool-heading">
+                        @foreach ($this->pool as $l)
+                            @php
+                                $id      = (int) $l->lecturer_id;
+                                $isChose = isset($chosenIds[$id]);
+                            @endphp
+                            <flux:checkbox wire:key="pool-{{ $id }}-{{ $version }}" value="{{ $id }}"
+                                :label="$l->name" :description="$l->faculty_name ?: ($l->faculty_code ?? '')"
+                                :checked="$isChose"
+                                :disabled="($isChose && isset($evaluatedIds[$id])) || (! $isChose && $full)"
+                                wire:change="{{ $isChose ? 'remove' : 'add' }}({{ $id }})"
+                                wire:loading.attr="disabled" wire:target="add, remove" />
+                        @endforeach
+                    </flux:checkbox.group>
+
+                    @if ($poolUsedUp)
+                        <flux:text size="sm" class="mt-2" role="status">
                             You have chosen everyone listed for this course. If someone else taught you, search below.
-                        @else
-                            No suggestions for this course. Use the search below.
-                        @endif
-                    </p>
-                @endforelse
+                        </flux:text>
+                    @endif
+                @else
+                    <flux:text class="mt-2">No suggestions for this course. Use the search below.</flux:text>
+                @endif
             </section>
 
             {{-- ============ My lecturer isn't listed ============ --}}
             <section class="mt-8" aria-labelledby="search-heading">
-                <h3 id="search-heading" class="text-sm font-semibold text-gray-800 dark:text-neutral-200">My lecturer isn't listed</h3>
-                <label for="lecturer-search" class="mt-1 block text-xs text-gray-600 dark:text-neutral-400">
-                    Search this semester's lecturers by name (at least 3 letters).
-                </label>
+                <flux:heading level="3" id="search-heading">My lecturer isn't listed</flux:heading>
+                <flux:text size="sm" class="mt-1">
+                    Search this semester's lecturers by name (at least 3 letters), or choose a faculty to see its lecturers.
+                </flux:text>
 
-                {{-- .live: results must follow the typing; debounced so it is one request per pause, not per key. --}}
-                <input id="lecturer-search" type="search" autocomplete="off"
-                       wire:model.live.debounce.400ms="search"
-                       maxlength="60" class="skydash-input mt-2 w-full" placeholder="e.g. Aminah">
+                <div class="mt-3 grid gap-2 sm:grid-cols-[1fr_15rem]">
+                    {{--
+                        .live: results must follow the typing; debounced so it is one request per pause, not per key.
+                        Shown in capitals (class:input="uppercase"), and phones open the capital-letter keyboard
+                        (autocapitalize). Matching ignores case anyway, so "aminah" still finds "AMINAH".
+                    --}}
+                    <flux:input id="lecturer-search" type="search" icon="magnifying-glass"
+                        wire:model.live.debounce.400ms="search"
+                        maxlength="60" autocomplete="off" autocapitalize="characters" spellcheck="false"
+                        class:input="uppercase" placeholder="e.g. AMINAH"
+                        aria-label="Search lecturers by name" />
 
-                @if (mb_strlen(trim($search)) >= 3)
-                    @forelse ($this->results as $l)
-                        <div wire:key="found-{{ $l->lecturer_id }}" class="mt-2 flex items-center justify-between gap-3 rounded-lg border px-4 py-3" style="border-color: var(--skydash-row-border);">
-                            <div class="min-w-0">
-                                <p class="truncate text-sm text-gray-800 dark:text-neutral-200">{{ $l->name }}</p>
-                                <p class="text-xs text-gray-500 dark:text-neutral-400">{{ $l->faculty_name ?: ($l->faculty_code ?? '') }}</p>
-                            </div>
-                            <button type="button" wire:click="add({{ $l->lecturer_id }})" wire:loading.attr="disabled"
-                                    class="skydash-btn skydash-btn-secondary" aria-label="Choose {{ $l->name }}">Choose</button>
-                        </div>
-                    @empty
-                        <p class="mt-2 text-sm text-gray-600 dark:text-neutral-400" role="status">
+                    {{-- .live: picking a faculty should show its lecturers straight away. --}}
+                    <flux:select wire:model.live="facultyId" aria-label="Filter by faculty">
+                        <flux:select.option value="">All faculties</flux:select.option>
+                        @foreach ($this->faculties as $f)
+                            <flux:select.option value="{{ $f->faculty_id }}">{{ $f->faculty_name ?: $f->faculty_code }}</flux:select.option>
+                        @endforeach
+                    </flux:select>
+                </div>
+
+                @if ($searching)
+                    @if ($this->results->isNotEmpty())
+                        <flux:checkbox.group variant="cards" class="mt-3 flex-col" aria-labelledby="search-heading">
+                            @foreach ($this->results as $l)
+                                @php
+                                    $id      = (int) $l->lecturer_id;
+                                    $isChose = isset($chosenIds[$id]);
+                                @endphp
+                                <flux:checkbox wire:key="found-{{ $id }}-{{ $version }}" value="{{ $id }}"
+                                    :label="$l->name" :description="$l->faculty_name ?: ($l->faculty_code ?? '')"
+                                    :checked="$isChose"
+                                    :disabled="($isChose && isset($evaluatedIds[$id])) || (! $isChose && $full)"
+                                    wire:change="{{ $isChose ? 'remove' : 'add' }}({{ $id }})"
+                                    wire:loading.attr="disabled" wire:target="add, remove" />
+                            @endforeach
+                        </flux:checkbox.group>
+
+                        @if ($this->results->count() >= $browseLimit)
+                            <flux:text size="sm" class="mt-2">
+                                Showing the first {{ $browseLimit }}. Type part of the name to narrow the list.
+                            </flux:text>
+                        @endif
+                    @else
+                        <flux:text class="mt-3" role="status">
                             No lecturer found. Check the spelling, or contact your faculty office.
-                        </p>
-                    @endforelse
+                        </flux:text>
+                    @endif
                 @endif
             </section>
-        @elseif ($canChange)
-            <p class="mt-6 rounded-lg bg-gray-50 px-4 py-3 text-sm text-gray-600 dark:bg-neutral-800 dark:text-neutral-400" role="status">
-                You have chosen the maximum of {{ $max }} {{ Str::plural('lecturer', $max) }}. Remove one to choose someone else.
-            </p>
         @endif
-    </div>
+    </flux:card>
 </div>
 </div>

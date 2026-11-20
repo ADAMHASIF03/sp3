@@ -1,56 +1,46 @@
 <div>
   <div class="mx-auto max-w-[85rem] px-4 py-10 sm:px-6 lg:px-8 lg:py-14">
+    {{-- Lecturer → My Teaching Assignments. Flux free components + PowerGrid only. --}}
 
     {{-- Header --}}
     <div class="mb-6">
-      <h2 class="text-xl font-semibold text-gray-800 dark:text-neutral-200">My Teaching Assignments</h2>
-      <p class="text-sm text-gray-600 dark:text-neutral-400">
-        @if ($activeSessions->isEmpty())
-          No active academic session
-        @else
-          Active:
-          {{ $activeSessions->map(fn ($s) => "Term {$s->term}, {$s->academic_year}")->join(' | ') }}
-        @endif
-      </p>
-      <p class="mt-1 text-xs text-gray-500 dark:text-neutral-500">
+      <flux:heading size="xl" level="1" class="font-serif">My Teaching Assignments</flux:heading>
+      <flux:text class="mt-1">
         Lecturer: {{ $lecturer->user?->name ?? 'Unknown' }}
         @if ($lecturer->staff_number)
           ({{ $lecturer->staff_number }})
         @endif
-      </p>
+      </flux:text>
+
+      {{-- Active sessions: one pill each, with the programme type so sessions
+           sharing a term and year (e.g. Diploma and Degree) can be told apart. --}}
+      <div class="mt-3 flex flex-wrap items-center gap-2">
+        @forelse ($activeSessions as $s)
+          <flux:badge size="sm" color="green" icon="calendar" wire:key="active-{{ $s->academic_sessions_id }}">
+            Term {{ $s->term }}, {{ $s->academic_year }}
+            @if ($s->programmeType?->name)
+              · {{ $s->programmeType->name }}
+            @endif
+          </flux:badge>
+        @empty
+          <flux:badge size="sm" color="zinc">No active academic session</flux:badge>
+        @endforelse
+      </div>
     </div>
 
-    {{-- Table (PowerGrid, SP3 theme). Search, Status / Session filters, column
+    {{-- Flash messages --}}
+    @if (session()->has("success"))
+      <flux:callout class="mb-4" color="green" icon="check-circle" :heading="session('success')" />
+    @endif
+
+    @if (session()->has("error"))
+      <flux:callout class="mb-4" color="red" icon="x-circle" :heading="session('error')" />
+    @endif
+
+    {{-- Table (PowerGrid, Flux theme). Search, Status / Session filters, column
          toggle and pagination live in TeachingAssignmentTable. Plain table, no
          expandable rows; on phones it scrolls sideways. Student numbers are on
          "View results". --}}
     <livewire:lecturer.teaching-assignment-table />
   </div>
-
-	<!-- Flash messages -->
-	@if (session()->has("success"))
-		<div class="mx-auto max-w-[85rem] px-4">
-			<div class="rounded-xl border border-green-200 bg-green-50 p-4 dark:border-green-800 dark:bg-green-900/20">
-				<div class="flex items-center gap-3">
-					<svg class="size-5 text-green-600 dark:text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-						<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
-					</svg>
-					<p class="font-medium text-green-800 dark:text-green-200">{{ session("success") }}</p>
-				</div>
-			</div>
-		</div>
-	@endif
-
-	@if (session()->has("error"))
-		<div class="mx-auto max-w-[85rem] px-4">
-			<div class="rounded-xl border border-red-200 bg-red-50 p-4 dark:border-red-800 dark:bg-red-900/20">
-				<div class="flex items-center gap-3">
-					<svg class="size-5 text-red-600 dark:text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-						<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
-					</svg>
-					<p class="font-medium text-red-800 dark:text-red-200">{{ session("error") }}</p>
-				</div>
-			</div>
-		</div>
-	@endif
 </div>

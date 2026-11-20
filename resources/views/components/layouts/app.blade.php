@@ -612,8 +612,16 @@
     </flux:main>
 
 
+    {{-- Flux toasts (Flux::toast()). @persist keeps them on screen across wire:navigate. --}}
+    @persist('toast')
+        <flux:toast.group>
+            <flux:toast />
+        </flux:toast.group>
+    @endpersist
+
     @fluxScripts
 
+    {{-- livewire-toaster: still used by pages not yet moved to Flux::toast(). Remove when none are left. --}}
     <x-toaster-hub />
 
 </body>

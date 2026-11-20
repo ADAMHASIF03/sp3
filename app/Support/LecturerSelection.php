@@ -109,37 +109,77 @@ final class LecturerSelection
             ->get(['l.lecturer_id', 'u.name', 'f.faculty_code', 'f.faculty_name']);
     }
 
+    /** Most results for a name search, and for listing a whole faculty. */
+    public const SEARCH_LIMIT = 10;
+    public const BROWSE_LIMIT = 50;
+
     /**
      * "My lecturer isn't listed": lecturers teaching in this session only,
-     * by name or staff number. At most 10 results.
+     * by name or staff number (at least 3 characters), and/or by faculty.
+     * A name search returns at most SEARCH_LIMIT; with a faculty chosen, at
+     * most BROWSE_LIMIT. Name matching follows the DB collation, which is
+     * case-insensitive, so "aminah" finds "AMINAH".
+     *
+     * $facultyId must already be checked against faculties() by the caller.
      *
      * @param  list<int> $exclude
      * @return Collection<int, object{lecturer_id: int, name: ?string, faculty_code: ?string, faculty_name: ?string}>
      */
-    public static function search(string $sessionCode, string $term, array $exclude = []): Collection
+    public static function search(string $sessionCode, string $term, array $exclude = [], ?int $facultyId = null): Collection
     {
-        $term = trim($term);
+        $term   = trim($term);
+        $byName = mb_strlen($term) >= 3;
 
-        if (mb_strlen($term) < 3) {
+        if (! $byName && $facultyId === null) {
             return collect();
         }
 
-        // The term is a LIKE pattern: escape its wildcards.
-        $like  = '%' . str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $term) . '%';
-        $staff = StaffNumber::normalize($term);
-
-        return DB::table('session_lecturers as sl')
+        $query = DB::table('session_lecturers as sl')
             ->join('lecturers as l', 'l.lecturer_id', '=', 'sl.lecturer_id')
             ->join('users as u', 'u.id', '=', 'l.users_id')
             ->leftJoin('faculty as f', 'f.faculty_id', '=', 'l.faculty_id')
             ->where('sl.session_code', $sessionCode)
             ->where('u.role', 'Lecturer')
             ->whereNull('u.deactivated_at')
-            ->where(fn ($q) => $q->where('u.name', 'like', $like)->orWhere('l.staff_number', $staff))
-            ->whereNotIn('l.lecturer_id', $exclude)
+            ->whereNotIn('l.lecturer_id', $exclude);
+
+        if ($byName) {
+            // The term is a LIKE pattern: escape its wildcards.
+            $like  = '%' . str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $term) . '%';
+            $staff = StaffNumber::normalize($term);
+
+            $query->where(fn ($q) => $q->where('u.name', 'like', $like)->orWhere('l.staff_number', $staff));
+        }
+
+        if ($facultyId !== null) {
+            $query->where('l.faculty_id', $facultyId);
+        }
+
+        return $query
             ->orderBy('u.name')
-            ->limit(10)
+            ->limit($facultyId !== null ? self::BROWSE_LIMIT : self::SEARCH_LIMIT)
             ->get(['l.lecturer_id', 'u.name', 'f.faculty_code', 'f.faculty_name']);
+    }
+
+    /**
+     * Faculties a student can filter the search by: only those with an active
+     * lecturer teaching in this session. Uses each lecturer's own faculty
+     * (lecturers.faculty_id), so nobody is listed under two faculties.
+     *
+     * @return Collection<int, object{faculty_id: int, faculty_code: ?string, faculty_name: ?string}>
+     */
+    public static function faculties(string $sessionCode): Collection
+    {
+        return DB::table('session_lecturers as sl')
+            ->join('lecturers as l', 'l.lecturer_id', '=', 'sl.lecturer_id')
+            ->join('users as u', 'u.id', '=', 'l.users_id')
+            ->join('faculty as f', 'f.faculty_id', '=', 'l.faculty_id')
+            ->where('sl.session_code', $sessionCode)
+            ->where('u.role', 'Lecturer')
+            ->whereNull('u.deactivated_at')
+            ->distinct()
+            ->orderBy('f.faculty_name')
+            ->get(['f.faculty_id', 'f.faculty_code', 'f.faculty_name']);
     }
 
     /** Add one lecturer. Returns null on success, else one of the constants. */

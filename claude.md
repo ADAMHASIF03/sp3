@@ -1,7 +1,20 @@
 # E-Soal Selidik
 
-Laravel 12 + Livewire 3 lecturer evaluation system for UIS.
+Laravel 12 + Livewire 4 lecturer evaluation system for UIS.
+(Laravel 13 upgrade planned: change this line once composer.json requires ^13.)
 Apache / PHP-FPM / MariaDB. Pest for tests.
+
+## UI stack
+- Flux **free tier only**. No Flux Pro components (tabs, date picker,
+  searchable select/combobox, autocomplete, file upload, charts, accordion).
+- Admin + lecturer tables: PowerGrid with its Flux theme, for big lists
+  (students, lecturers, courses, reports).
+- Small settings lists (a handful of rows, mostly actions, e.g. academic
+  sessions): plain `flux:table` inside `.table-brand`, with a per-row
+  `flux:dropdown` Actions menu. Filters are whitelisted like any other input.
+- Student tables, notifications (`Flux::toast()`), buttons, inputs, modals: Flux.
+- Brand colour reaches Flux through `--color-accent*` in `resources/css/app.css`.
+- Phasing out: livewire-toaster, Preline, skydash classes (migrate page by page).
 
 ## Roles
 Admin, Lecturer, Student, KJ.

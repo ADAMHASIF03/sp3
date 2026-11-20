@@ -20,7 +20,11 @@ class TeachingAssignment extends Component
     {
         return view('livewire.lecturer.teaching-assignment', [
             'lecturer'       => Lecturer::with('user')->where('users_id', Auth::id())->firstOrFail(),
-            'activeSessions' => AcademicSession::current()->get(),
+            // Eager-loaded: the header shows each session's programme type.
+            'activeSessions' => AcademicSession::current()
+                ->with('programmeType')
+                ->orderBy('term')
+                ->get(),
         ]);
     }
 }
