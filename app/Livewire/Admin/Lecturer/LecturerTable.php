@@ -29,8 +29,8 @@ use PowerComponents\LivewirePowerGrid\PowerGridFields;
  * LecturerList, which confirms where needed and makes the change with its
  * own admin checks. So the rules for each action live in one place.
  *
- * Tabs are the quick lists admins need before evaluation week (no
- * department, no email, never signed in...). Their badges count the whole
+ * Tabs are the quick lists admins need: the HODs, and the problems to fix
+ * before evaluation week (no department, no email, never signed in...). Their badges count the whole
  * university, not the current search. The dashboard and the academic session
  * warning link here with ?tagging=untagged_teaching, so the two old URL
  * values open the matching tab; anything else is ignored.
@@ -62,6 +62,7 @@ final class LecturerTable extends PowerGridComponent
     /** Tab key => label. */
     private const TABS = [
         'all'               => 'All',
+        'hod'               => 'HOD',
         'untagged_teaching' => 'No department · teaching now',
         'untagged'          => 'No department',
         'no_faculty'        => 'No faculty',
@@ -161,8 +162,9 @@ final class LecturerTable extends PowerGridComponent
             ->add('name_cell', fn (Lecturer $l) => $this->nameCell($l))
             ->add('staff_number')
             ->add('subjects_count')
+            // Plain string: PowerGrid escapes it. (Escaping here too showed "&" as "&amp;".)
             ->add('faculty_cell', fn (Lecturer $l) => $l->faculty
-                ? e($l->faculty->faculty_name)
+                ? $l->faculty->faculty_name
                 : $this->badge('No faculty', 'amber'))
             ->add('department_cell', fn (Lecturer $l) => $this->departmentCell($l))
             ->add('access_cell', fn (Lecturer $l) => $this->accessCell($l));
@@ -225,6 +227,8 @@ final class LecturerTable extends PowerGridComponent
             'untagged_teaching' => $query
                 ->whereNull('lecturers.department_id')
                 ->whereHas('teachingAssignments', fn ($t) => $t->whereIn('academic_sessions_id', $this->currentSessionIds())),
+            // HOD = appointed head of a department (departments.head_lecturer_id).
+            'hod'           => $query->whereHas('headedDepartment'),
             'untagged'      => $query->whereNull('lecturers.department_id'),
             'no_faculty'    => $query->whereNull('lecturers.faculty_id'),
             // Brackets matter: without the inner where(), the OR escapes the
@@ -274,6 +278,7 @@ final class LecturerTable extends PowerGridComponent
         $row = DB::table('lecturers')
             ->leftJoin('users', 'users.id', '=', 'lecturers.users_id')
             ->selectRaw('COUNT(*) AS all_count')
+            ->selectRaw('(SELECT COUNT(DISTINCT departments.head_lecturer_id) FROM departments WHERE departments.head_lecturer_id IS NOT NULL) AS hod')
             ->selectRaw('SUM(CASE WHEN lecturers.department_id IS NULL THEN 1 ELSE 0 END) AS untagged')
             ->selectRaw('SUM(CASE WHEN lecturers.faculty_id IS NULL THEN 1 ELSE 0 END) AS no_faculty')
             ->selectRaw("SUM(CASE WHEN users.id IS NOT NULL AND (users.email IS NULL OR users.email = '') THEN 1 ELSE 0 END) AS no_email")
@@ -282,6 +287,7 @@ final class LecturerTable extends PowerGridComponent
 
         return $this->tabCounts = [
             'all'               => (int) ($row->all_count ?? 0),
+            'hod'               => (int) ($row->hod ?? 0),
             'untagged_teaching' => DepartmentTagging::untaggedTeachingCount($this->currentSessionIds()),
             'untagged'          => (int) ($row->untagged ?? 0),
             'no_faculty'        => (int) ($row->no_faculty ?? 0),

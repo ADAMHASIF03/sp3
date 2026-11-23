@@ -40,7 +40,7 @@ beforeEach(function () {
 dataset('admin pages', [
     'admin.dashboard', 'admin.faculty.list', 'admin.programme.list', 'admin.courses.list',
     'admin.department.list', 'admin.academic-session.list', 'admin.lecturer.list',
-    'admin.student.list', 'admin.report.list', 'admin.import.csv', 'admin.help.video',
+    'admin.student.list', 'admin.report.list', 'admin.import.csv',
 ]);
 
 dataset('lecturer pages', [
@@ -60,7 +60,7 @@ dataset('shared pages', ['settings.profile', 'settings.password', 'settings.appe
 dataset('all pages', fn () => array_merge(
     ['admin.dashboard', 'admin.faculty.list', 'admin.programme.list', 'admin.courses.list',
         'admin.department.list', 'admin.academic-session.list', 'admin.lecturer.list',
-        'admin.student.list', 'admin.report.list', 'admin.import.csv', 'admin.help.video'],
+        'admin.student.list', 'admin.report.list', 'admin.import.csv'],
     ['lecturer.dashboard', 'lecturer.teaching-assignment',
         'lecturer.help.contact', 'lecturer.help.faqs', 'lecturer.help.video'],
     ['student.dashboard', 'student.evaluatelist',
@@ -71,7 +71,7 @@ dataset('all pages', fn () => array_merge(
 dataset('role pages', fn () => array_merge(
     ['admin.dashboard', 'admin.faculty.list', 'admin.programme.list', 'admin.courses.list',
         'admin.department.list', 'admin.academic-session.list', 'admin.lecturer.list',
-        'admin.student.list', 'admin.report.list', 'admin.import.csv', 'admin.help.video'],
+        'admin.student.list', 'admin.report.list', 'admin.import.csv'],
     ['lecturer.dashboard', 'lecturer.teaching-assignment',
         'lecturer.help.contact', 'lecturer.help.faqs', 'lecturer.help.video'],
     ['student.dashboard', 'student.evaluatelist',
@@ -133,3 +133,8 @@ it('shows the login page to a guest', function () {
 it('does not show the login page to someone already signed in', function (string $role) {
     $this->actingAs($this->people[$role])->get(route('home'))->assertRedirect();
 })->with(['Admin', 'Lecturer', 'Student']);
+
+it('has no admin help desk pages (one admin, no manual needed)', function (string $route) {
+    // Removed 23 Nov 2026. The lecturer and student help desks stay.
+    expect(\Illuminate\Support\Facades\Route::has($route))->toBeFalse();
+})->with(['admin.help.manual', 'admin.help.video', 'admin.help.video.stream']);

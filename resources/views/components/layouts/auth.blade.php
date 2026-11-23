@@ -15,7 +15,7 @@
                     role="img" aria-label="Universiti Islam Selangor"></span>
                     <span class="h-10 w-[110px] shrink-0 bg-contain bg-left bg-no-repeat sm:h-11 sm:w-[120px]"
                     style="background-image: url('{{ asset('images/logo-sp3.png') }}')"
-                    role="img" aria-label="Universiti Islam Selangor"></span>
+                    role="img" aria-label="e-Soal Selidik (SP3)"></span>
                 <span class="h-8 w-px shrink-0 bg-line"></span>
                 <p class="min-w-0 truncate text-[13px] font-semibold text-ink dark:text-white">
                     Universiti Islam Selangor
@@ -25,17 +25,12 @@
             <div class="flex flex-col gap-1 text-[12px] text-muted sm:items-end">
                 <a href="tel:+60355143000"
                    class="flex items-center gap-1.5 py-0.5 hover:text-ink dark:hover:text-white">
-                    <svg class="size-3.5 shrink-0 text-gold-500" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-                        <path d="M2 3.5A1.5 1.5 0 013.5 2h1.148a1.5 1.5 0 011.465 1.175l.716 3.223a1.5 1.5 0 01-1.052 1.767l-.933.267c-.41.117-.643.555-.48.95a11.5 11.5 0 006.254 6.254c.395.163.833-.07.95-.48l.267-.933a1.5 1.5 0 011.767-1.052l3.223.716A1.5 1.5 0 0118 15.352V16.5a1.5 1.5 0 01-1.5 1.5H15c-7.18 0-13-5.82-13-13V3.5z"/>
-                    </svg>
+                    <flux:icon.phone variant="micro" class="size-3.5 shrink-0 text-gold-500" />
                     +603-5514 3000
                 </a>
                 <a href="mailto:pusatpembelajaran@uis.edu.my"
                    class="flex min-w-0 items-center gap-1.5 py-0.5 hover:text-ink dark:hover:text-white">
-                    <svg class="size-3.5 shrink-0 text-gold-500" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-                        <path d="M3 4a2 2 0 00-2 2v.5l9 4.5 9-4.5V6a2 2 0 00-2-2H3z"/>
-                        <path d="M19 8.7l-8.6 4.3a1 1 0 01-.9 0L1 8.7V14a2 2 0 002 2h14a2 2 0 002-2V8.7z"/>
-                    </svg>
+                    <flux:icon.envelope variant="micro" class="size-3.5 shrink-0 text-gold-500" />
                     <span class="truncate">pusatpembelajaran@uis.edu.my</span>
                 </a>
             </div>
@@ -132,7 +127,13 @@
         </div>
     </footer>
 
+    {{-- Flux toasts (Flux::toast()), and one queued with Toast::next() before a redirect here. --}}
+    <flux:toast.group>
+        <flux:toast />
+    </flux:toast.group>
+
     @fluxScripts
-    <x-toaster-hub />
+
+    @include('partials.flash-toast')
 </body>
 </html>

@@ -15,7 +15,7 @@
 
     <button
     type="button"
-    class="group/disclosure-button mb-[2px] flex h-10 w-full items-center rounded-lg text-zinc-500 hover:bg-[var(--skydash-primary-50)] hover:text-[var(--skydash-primary-600)] lg:h-8 dark:text-white/80 dark:hover:bg-[var(--skydash-primary-50)] dark:hover:text-[var(--skydash-primary-600)]"
+    class="group/disclosure-button mb-[2px] flex h-10 w-full items-center rounded-lg text-zinc-500 hover:bg-brand-50 hover:text-brand-800 lg:h-8 dark:text-white/80 dark:hover:bg-brand-800/20 dark:hover:text-brand-300"
     >
         <div class="ps-3 pe-4">
             <flux:icon.chevron-down class="hidden size-3! group-data-open/disclosure-button:block" />

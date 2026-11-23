@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\On;
 use Livewire\Attributes\Title;
-use Masmerise\Toaster\Toaster;
+use Flux\Flux;
 
 /**
  * Department page: header counts + the HOD appoint modal.
@@ -44,12 +44,17 @@ class DepartmentList extends Component
         $this->resetValidation();
         $this->appointingDepartmentId = $department->department_id;
         $this->headLecturerId         = $department->head_lecturer_id ?? '';
+
+        $this->modal('appoint-hod')->show();
     }
 
     public function closeAppoint()
     {
         $this->reset(['appointingDepartmentId', 'headLecturerId']);
         $this->resetValidation();
+
+        // Also called by the modal's wire:close; closing a closed modal is a no-op.
+        $this->modal('appoint-hod')->close();
     }
 
     public function saveHead()
@@ -101,7 +106,7 @@ class DepartmentList extends Component
             'by_user_id'    => auth()->id(),
         ]);
 
-        Toaster::success("{$lecturer->user?->name} appointed as HOD of {$department->name}.");
+        Flux::toast(variant: 'success', text: "{$lecturer->user?->name} appointed as HOD of {$department->name}.");
 
         $this->dispatch(self::TABLE_REFRESH);
         $this->closeAppoint();
@@ -114,7 +119,7 @@ class DepartmentList extends Component
         $department = Department::with('head.user')->findOrFail((int) $departmentId);
 
         if (! $department->head_lecturer_id) {
-            Toaster::info('This department has no HOD.');
+            Flux::toast(text: 'This department has no HOD.');
             return;
         }
 
@@ -128,7 +133,7 @@ class DepartmentList extends Component
             'by_user_id'    => auth()->id(),
         ]);
 
-        Toaster::success("{$name} is no longer HOD of {$department->name}. Their report access is removed.");
+        Flux::toast(variant: 'success', text: "{$name} is no longer HOD of {$department->name}. Their report access is removed.");
 
         $this->dispatch(self::TABLE_REFRESH);
         $this->closeAppoint();

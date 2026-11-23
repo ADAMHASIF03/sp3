@@ -5,13 +5,13 @@ namespace App\PowerGrid\Themes;
 use PowerComponents\LivewirePowerGrid\Themes\Flux;
 
 /**
- * SP3's PowerGrid theme: PowerGrid's Flux theme, restyled to match the
- * existing skydash tables and brand tokens in resources/css/app.css.
+ * SP3's PowerGrid theme: PowerGrid's Flux theme, restyled with the brand
+ * colours in resources/css/app.css.
  *
- *  - card      → same look as .skydash-card (16px radius, brand-tinted shadow)
- *  - header    → navy bar from --skydash-thead-bg, white uppercase labels
- *                (same as .skydash-thead)
- *  - rows      → --skydash-row-border lines, light zebra, brand-50 hover
+ *  - card      → 16px radius, brand-tinted shadow
+ *  - header    → brand-800 navy bar (brand-900 in dark mode), white uppercase
+ *                labels, same as .table-brand on plain Flux tables
+ *  - rows      → gray-900/12 lines, light zebra, brand-50 hover
  *  - controls  → brand-800 buttons, badges, checkboxes and focus rings
  *  - font      → font-sans, i.e. IBM Plex Sans from @theme in app.css
  *
@@ -28,10 +28,10 @@ use PowerComponents\LivewirePowerGrid\Themes\Flux;
 class Sp3Theme extends Flux
 {
     /** Square icon button used by every header control (columns, filter, export). */
-    private const TRIGGER = 'relative inline-flex items-center justify-center font-medium whitespace-nowrap !w-12 !h-10 text-sm rounded-xl gap-2 border border-[var(--skydash-row-border)] bg-white text-brand-800 shadow-xs transition hover:bg-brand-50 hover:border-brand-800 focus:outline-none focus:ring-2 focus:ring-brand-200 dark:border-white/10 dark:bg-white/10 dark:text-white dark:hover:bg-white/20 dark:focus:ring-brand-300/30';
+    private const TRIGGER = 'relative inline-flex items-center justify-center font-medium whitespace-nowrap !w-12 !h-10 text-sm rounded-xl gap-2 border border-gray-900/12 bg-white text-brand-800 shadow-xs transition hover:bg-brand-50 hover:border-brand-800 focus:outline-none focus:ring-2 focus:ring-brand-200 dark:border-white/10 dark:bg-white/10 dark:text-white dark:hover:bg-white/20 dark:focus:ring-brand-300/30';
 
-    /** Filter inputs: same shape as Flux, with the brand focus ring from .skydash-input. */
-    private const INPUT = 'rounded-lg border border-[var(--skydash-row-border)] bg-white text-sm text-zinc-700 shadow-xs py-2 px-3 placeholder-zinc-400 transition-colors focus:outline-none focus:border-brand-800 focus:ring-2 focus:ring-brand-200 dark:border-white/10 dark:bg-white/10 dark:text-zinc-300 dark:placeholder-zinc-500 dark:focus:border-brand-300 dark:focus:ring-brand-300/30';
+    /** Filter inputs: same shape as Flux, with the brand focus ring. */
+    private const INPUT = 'rounded-lg border border-gray-900/12 bg-white text-sm text-zinc-700 shadow-xs py-2 px-3 placeholder-zinc-400 transition-colors focus:outline-none focus:border-brand-800 focus:ring-2 focus:ring-brand-200 dark:border-white/10 dark:bg-white/10 dark:text-zinc-300 dark:placeholder-zinc-500 dark:focus:border-brand-300 dark:focus:ring-brand-300/30';
 
     private const BADGE = 'absolute -top-1.5 -right-1.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-brand-800 px-1.5 text-xs font-semibold text-white dark:bg-brand-300 dark:text-brand-900';
 
@@ -68,12 +68,12 @@ class Sp3Theme extends Flux
         return array_replace_recursive(parent::table(), [
             'table' => [
                 'layout' => [
-                    'container'   => 'overflow-x-auto relative border-t border-[var(--skydash-row-border)] dark:bg-[#0f172a]',
-                    'thead'       => 'bg-[var(--skydash-thead-bg)]',
+                    'container'   => 'overflow-x-auto relative border-t border-gray-900/12 dark:border-white/8 dark:bg-[#0f172a]',
+                    'thead'       => 'bg-brand-800 dark:bg-brand-900',
                     'thead_tr'    => 'hover:bg-transparent! dark:hover:bg-transparent!',
                     'th'          => $th . ' text-start',
                     'th_actions'  => $th . ' text-end',
-                    'tr'          => 'border-b border-[var(--skydash-row-border)] even:bg-[rgba(2,6,23,0.015)] hover:bg-brand-50 transition-colors dark:even:bg-white/[0.03] dark:hover:bg-white/5',
+                    'tr'          => 'border-b border-gray-900/12 dark:border-white/8 even:bg-[rgba(2,6,23,0.015)] hover:bg-brand-50 transition-colors dark:even:bg-white/[0.03] dark:hover:bg-white/5',
                     'tbody'       => 'text-sm text-[#111827] dark:text-[#f9fafb]',
                     'td'          => 'px-6 py-3 align-middle whitespace-nowrap',
                     'td_actions'  => 'px-6 py-3 align-middle whitespace-nowrap text-end',
@@ -93,7 +93,7 @@ class Sp3Theme extends Flux
         return array_replace_recursive(parent::footer(), [
             'footer' => [
                 'layout' => [
-                    'container' => 'flex flex-wrap items-center gap-2 overflow-hidden rounded-b-2xl border-t border-[var(--skydash-row-border)] px-6 py-3 dark:bg-[#0f172a]',
+                    'container' => 'flex flex-wrap items-center gap-2 overflow-hidden rounded-b-2xl border-t border-gray-900/12 dark:border-white/8 px-6 py-3 dark:bg-[#0f172a]',
                 ],
             ],
             'pagination' => [

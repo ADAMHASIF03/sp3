@@ -5,7 +5,7 @@ namespace App\Livewire\Concerns;
 use App\Jobs\ExportReportPdf;
 use App\Support\ReportExport;
 use Livewire\Attributes\Locked;
-use Masmerise\Toaster\Toaster;
+use Flux\Flux;
 
 /**
  * Queue a PDF export and follow it until the file is ready.
@@ -58,7 +58,7 @@ trait QueuesReportExports
         }
 
         if (! ReportExport::attempt((int) auth()->id())) {
-            Toaster::error('Terlalu banyak permintaan laporan. Sila cuba lagi dalam seminit.');
+            Flux::toast(variant: 'danger', text: 'Terlalu banyak permintaan laporan. Sila cuba lagi dalam seminit.');
 
             return false;
         }
@@ -78,7 +78,7 @@ trait QueuesReportExports
             landscape: $landscape,
         );
 
-        Toaster::info('Laporan sedang dijana. Muat turun akan bermula sebentar lagi.');
+        Flux::toast(text: 'Laporan sedang dijana. Muat turun akan bermula sebentar lagi.');
 
         return true;
     }

@@ -2,142 +2,96 @@
 
 namespace App\Livewire\Admin\Report;
 
-use Livewire\Component;
-use Livewire\WithPagination;
-use Livewire\Attributes\Locked;
-use Livewire\Attributes\Title;
-use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Support\Facades\DB;
 use App\Livewire\Concerns\QueuesReportExports;
-use App\Support\ReportListPdf;
-use Masmerise\Toaster\Toaster;
-use App\Models\Teaching_Assigment;
-use App\Models\Evaluate;
-use App\Models\Faculty;
 use App\Models\AcademicSession;
+use App\Models\Department;
+use App\Models\Faculty;
+use App\Models\Teaching_Assigment;
+use App\Support\AdminReportQuery;
 use App\Support\EvaluationScoring;
 use App\Support\EvaluationStats;
-use App\Models\Department;
+use App\Support\ReportListPdf;
+use Flux\Flux;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\DB;
+use Livewire\Attributes\On;
+use Livewire\Attributes\Title;
+use Livewire\Attributes\Url;
+use Livewire\Component;
 
+/**
+ * Admin → Reports. Built like the HOD's DepartmentReportList.
+ *
+ * This page owns the session / faculty / department selectors, the summary
+ * cards and both PDF exports (one report, or the faculty list). The list is
+ * ReportTable (PowerGrid), remounted with the chosen scope. The table, the
+ * cards and the list PDF all read AdminReportQuery, so they always agree.
+ *
+ * Security (CLAUDE.md): every public method is an HTTP endpoint and every
+ * public property is client-writable.
+ *  - Both exports check the user is an admin.
+ *  - The three selectors are only ever read through sessionId(), facultyId()
+ *    and departmentId(), which accept only values the dropdowns offer.
+ *  - Exports stay queued (QueuesReportExports, AllExportsAreQueuedTest).
+ *
+ * Performance: the summary cards are one aggregate query. The old page loaded
+ * every teaching assignment of every session, with five relations each, on
+ * every render, just to average them.
+ */
 #[Title('Admin | Report')]
 class ReportList extends Component
 {
-    use WithPagination;
     use QueuesReportExports;
 
-    public $search = '';
-    public $sortBy = 'name';
-    public $facultyFilter = '';
-    public $departmentFilter = '';
+    /** Selected session id ('' = all). Client-writable: read through sessionId(). */
+    #[Url(as: 'session', except: '')]
     public $academicSessionFilter = '';
-    // Not user-selectable. Locked so the browser can't ask for 100,000 rows.
-    #[Locked] public $perPage = 10;
-    public $defaultSessionId = '';
 
-    public function mount()
+    /** Selected faculty id ('' = all). Client-writable: read through facultyId(). */
+    #[Url(as: 'faculty', except: '')]
+    public $facultyFilter = '';
+
+    /** Selected department id ('' = all). Client-writable: read through departmentId(). */
+    #[Url(as: 'department', except: '')]
+    public $departmentFilter = '';
+
+    public function mount(): void
     {
-        $this->academicSessionFilter = '';
-        $this->defaultSessionId = '';
+        // Open on a real session, not "All sessions": the cards mean something
+        // and the faculty PDF needs one. Active first, then the newest.
+        if (blank($this->academicSessionFilter)) {
+            $this->academicSessionFilter = (string) ($this->sessions()->first()?->academic_sessions_id ?? '');
+        }
     }
 
-    public function updatingSearch() { $this->resetPage(); }
-    public function updatingSortBy() { $this->resetPage(); }
-    public function updatingAcademicSessionFilter() { $this->resetPage(); }
-    public function updatedFacultyFilter()
+    public function updatedFacultyFilter(): void
     {
         $this->departmentFilter = '';
-        $this->resetPage();
     }
 
-    public function clearAllFilters()
+    public function clearFilters(): void
     {
-        $this->search = '';
-        $this->facultyFilter = '';
-        $this->departmentFilter = '';
-        $this->academicSessionFilter = $this->defaultSessionId;
-        $this->resetPage();
+        $this->reset(['facultyFilter', 'departmentFilter']);
     }
 
-    public function hasActiveFilters(): bool
-    {
-        return filled($this->search)
-            || filled($this->facultyFilter)
-            || filled($this->departmentFilter)
-            || $this->academicSessionFilter !== $this->defaultSessionId;
-    }
-
-    protected function buildReportQuery(): Builder
-    {
-        $scoped = fn ($q) => $q
-            ->whereColumn('evaluation.lecturer_id', 'teaching_assignments.lecturer_id')
-            ->whereColumn('evaluation.course_id', 'teaching_assignments.course_id')
-            ->whereColumn('evaluation.academic_sessions_id', 'teaching_assignments.academic_sessions_id');
-
-        return Teaching_Assigment::query()
-            ->with(['lecturer.user', 'lecturer.faculty', 'lecturer.department', 'department', 'course', 'academicSession'])
-            ->when($this->search, fn ($q) => $q->whereHas('lecturer.user',
-                fn ($sub) => $sub->where('name', 'like', "%{$this->search}%")))
-            ->when($this->facultyFilter, fn ($q) => $q->whereHas('lecturer',
-                fn ($sub) => $sub->where('faculty_id', (int) $this->facultyFilter)))
-            // Same rule as the HOD report: current department for the active session,
-            // saved department for closed sessions.
-            ->when(filter_var($this->departmentFilter, FILTER_VALIDATE_INT), fn ($q) =>
-                $q->inDepartment((int) $this->departmentFilter))
-            ->when($this->academicSessionFilter, fn ($q) =>
-                $q->where('teaching_assignments.academic_sessions_id', (int) $this->academicSessionFilter))
-            ->leftJoin('lecturers', 'teaching_assignments.lecturer_id', '=', 'lecturers.lecturer_id')
-            ->leftJoin('users', 'lecturers.users_id', '=', 'users.id')
-            ->orderBy('users.name')
-            ->select('teaching_assignments.*')
-            ->addSelect(['avg_score' => Evaluate::selectRaw('AVG(score)')->tap($scoped)])
-            ->addSelect(['respondent_count' => Evaluate::selectRaw('COUNT(DISTINCT student_id)')->tap($scoped)]);
-        }
-
-    public function normalizedScore($avgScore, $respondents): ?float
-    {
-        if ((int) $respondents === 0) {
-            return null;
-        }
-
-        return EvaluationScoring::normalize((float) $avgScore);
-    }
-
-    public function bandFor($avgScore, $respondents): string
-    {
-        if ((int) $respondents === 0) {
-            return 'No Respondent';
-        }
-
-        return EvaluationScoring::performanceBand(EvaluationScoring::normalize((float) $avgScore));
-    }
-
-    public function bandColor($avgScore, $respondents): string
-    {
-        if ((int) $respondents === 0) {
-            return 'text-gray-500 dark:text-neutral-400';
-        }
-
-        $score = (int) round(EvaluationScoring::normalize((float) $avgScore));
-
-        if ($score >= 49) return 'text-green-600 dark:text-green-400';
-        if ($score >= 37) return 'text-green-600 dark:text-green-400';
-        if ($score >= 25) return 'text-yellow-600 dark:text-yellow-400';
-        return 'text-red-600 dark:text-red-400';
-    }
+    /* ------------------------------------------------------------ exports */
 
     /**
-     * Per-row export: the full Borang Soal Selidik for one lecturer/course/session.
-     * Queued — see QueuesReportExports.
+     * One report: the full Borang Soal Selidik for one lecturer/course/session.
+     * From the table's row menu, or called directly. Queued.
      */
+    #[On('report-export-row')]
     public function exportToPdf($assignmentId): void
     {
+        $this->authorizeAdmin();
+
         $assignment = Teaching_Assigment::with(['lecturer.user', 'lecturer.faculty', 'course', 'academicSession'])
             ->findOrFail((int) $assignmentId);
 
         $data = $this->buildReportData($assignment);
 
         if ($data === null) {
-            Toaster::error('Cannot export — no students have responded to this evaluation yet.');
+            Flux::toast(text: 'Cannot export: no students have responded to this evaluation yet.', variant: 'danger');
             return;
         }
 
@@ -146,51 +100,39 @@ class ReportList extends Component
             . str($assignment->academicSession->session_code ?? '')->slug('_') . '_'
             . now()->format('d-m-Y') . '.pdf';
 
-        // Same single-lecturer artefact the detail screens export, so the same
-        // one-page layout. exportListToPdf() below is a different report and
-        // keeps pdf.faculty-report-list.
+        // Same single-lecturer artefact the detail screens export.
         $this->queueReportExport('pdf.lecturer-evaluation-report', $data, $filename);
     }
 
-    protected function summaryFrom($rows): array
-    {
-        $scored = $rows->filter(fn ($r) => (int) $r->respondent_count > 0);
-        $avg = $scored->isEmpty() ? null
-            : EvaluationScoring::normalize((float) $scored->avg('avg_score'));
-
-        return [
-            'average'        => $avg,
-            'band'           => $avg !== null ? EvaluationScoring::performanceBand($avg) : null,
-            'courses_total'  => $rows->count(),
-            'courses_scored' => $scored->count(),
-        ];
-    }
-
     /**
-     * List export: the faculty summary table. Session AND faculty both required —
-     * the paper form is headed with one faculty and one session. Queued, landscape.
+     * The faculty list. Session AND faculty both required: the paper form is
+     * headed with one faculty and one session. Queued, landscape.
      */
     public function exportListToPdf(): void
     {
-        if (blank($this->academicSessionFilter) || blank($this->facultyFilter)) {
-            Toaster::error('Please select both an academic session and a faculty before exporting.');
+        $this->authorizeAdmin();
+
+        $sessionId    = $this->sessionId();
+        $facultyId    = $this->facultyId();
+        $departmentId = $this->departmentId();
+
+        if ($sessionId === null || $facultyId === null) {
+            Flux::toast(text: 'Please select an academic session and a faculty before exporting.', variant: 'danger');
             return;
         }
 
-        $rows = $this->buildReportQuery()->get();   // all rows — NOT paginated
+        $rows = AdminReportQuery::rows($facultyId, $departmentId, $sessionId)
+            ->orderBy('users.name')
+            ->get();   // all rows, not paginated: this is the printed list
 
         if ($rows->isEmpty()) {
-            Toaster::error('No records to export for the selected filters.');
+            Flux::toast(text: 'No records to export for the selected filters.', variant: 'danger');
             return;
         }
 
-        $session = DB::table('academic_sessions')
-            ->where('academic_sessions_id', (int) $this->academicSessionFilter)
-            ->first();
-        $faculty = DB::table('faculty')->where('faculty_id', (int) $this->facultyFilter)->first();
-        $department = $this->departmentFilter
-            ? DB::table('departments')->where('department_id', (int) $this->departmentFilter)->first()
-            : null;
+        $session    = DB::table('academic_sessions')->where('academic_sessions_id', $sessionId)->first();
+        $faculty    = DB::table('faculty')->where('faculty_id', $facultyId)->first();
+        $department = $departmentId ? DB::table('departments')->where('department_id', $departmentId)->first() : null;
 
         $filename = 'LaporanFakulti_'
             . str($faculty->faculty_code ?? 'faculty')->slug('_') . '_'
@@ -198,7 +140,7 @@ class ReportList extends Component
 
         $this->queueReportExport('pdf.faculty-report-list', [
             'rows'        => ReportListPdf::rows($rows),
-            'summary'     => $this->summaryFrom($rows),
+            'summary'     => AdminReportQuery::summary($facultyId, $departmentId, $sessionId),
             'faculty'     => ReportListPdf::faculty($faculty),
             'department'  => ReportListPdf::department($department),
             'session'     => ReportListPdf::session($session),
@@ -207,10 +149,10 @@ class ReportList extends Component
     }
 
     /**
-     * Build the payload for pdf.lecturer-evaluation-report.
-     * Returns null when there are no respondents.
+     * Payload for pdf.lecturer-evaluation-report. Null when nobody responded.
+     * Plain values only: this array is serialised onto the queue.
      */
-   private function buildReportData(Teaching_Assigment $assignment): ?array
+    private function buildReportData(Teaching_Assigment $assignment): ?array
     {
         $lecturerId = $assignment->lecturer_id;
         $courseId   = $assignment->course_id;
@@ -232,38 +174,105 @@ class ReportList extends Component
             ->min('evaluated_at');
 
         return [
-            'lecturername'     => $assignment->lecturer?->user?->name ?? 'Unknown Lecturer',
-            'facultyName'      => $assignment->lecturer?->faculty?->faculty_name,
-            // Plain objects, not models: this array is serialised onto the queue.
-            'subjectInfo'      => $assignment->course ? (object) $assignment->course->getAttributes() : null,
-            'semesterInfo'     => $assignment->academicSession ? (object) $assignment->academicSession->getAttributes() : null,
-            'creditHours'      => $assignment->course?->credit_hours,
+            'lecturername'        => $assignment->lecturer?->user?->name ?? 'Unknown Lecturer',
+            'facultyName'         => $assignment->lecturer?->faculty?->faculty_name,
+            'subjectInfo'         => $assignment->course ? (object) $assignment->course->getAttributes() : null,
+            'semesterInfo'        => $assignment->academicSession ? (object) $assignment->academicSession->getAttributes() : null,
+            'creditHours'         => $assignment->course?->credit_hours,
             // Jam Pertemuan Seminggu = credit hours (same source: courses.credit_hours)
             'contactHoursPerWeek' => $assignment->course?->credit_hours,
-            'overallStats'     => $overallStats,
-            'sectionRows'      => $sections['sectionRows'],
-            'chartBars'        => $sections['chartBars'],
-            'performanceGrade' => EvaluationScoring::performanceBand($overallStats['total_score']),
-            'surveyDate'       => $surveyDate ? \Carbon\Carbon::parse($surveyDate)->format('M-y') : null,
-            'generatedAt'      => now(),
+            'overallStats'        => $overallStats,
+            'sectionRows'         => $sections['sectionRows'],
+            'chartBars'           => $sections['chartBars'],
+            'performanceGrade'    => EvaluationScoring::performanceBand($overallStats['total_score']),
+            'surveyDate'          => $surveyDate ? \Carbon\Carbon::parse($surveyDate)->format('M-y') : null,
+            'generatedAt'         => now(),
         ];
     }
 
+    /* ------------------------------------------------------------ view */
+
     public function render()
     {
-        $rows = $this->buildReportQuery()->get();
+        $sessionId    = $this->sessionId();
+        $facultyId    = $this->facultyId();
+        $departmentId = $this->departmentId();
 
         return view('livewire.admin.report.reportlist', [
-            'faculties' => Faculty::orderBy('faculty_name')->get(),
-            'departments' => $this->facultyFilter
-                ? Department::where('faculty_id', $this->facultyFilter)->orderBy('name')->get()
-                : collect(),
-            'academicSessions' => AcademicSession::with('programmeType')
-                ->orderBy('academic_year', 'desc')
-                ->orderBy('term', 'asc')
-                ->get(),
-            'reportData' => $this->buildReportQuery()->paginate($this->perPage),
-            'summary'    => $this->summaryFrom($rows),
+            'isAdmin'      => (bool) auth()->user()?->isAdmin(),
+            'sessions'     => $this->sessions(),
+            'faculties'    => $this->faculties(),
+            'departments'  => $this->departments($facultyId),
+            'sessionId'    => $sessionId,
+            'facultyId'    => $facultyId,
+            'departmentId' => $departmentId,
+            'summary'      => AdminReportQuery::summary($facultyId, $departmentId, $sessionId),
+            // A new key remounts the table with the new scope (its props are #[Locked]).
+            'tableKey'     => 'reports-' . ($sessionId ?? 'all') . '-' . ($facultyId ?? 'all') . '-' . ($departmentId ?? 'all'),
         ]);
+    }
+
+    /* ------------------------------------------------------------ helpers */
+
+    /** Active first, then newest. Memoised per request. */
+    protected function sessions(): Collection
+    {
+        return once(fn () => AcademicSession::with('programmeType:id,name')
+            ->orderByRaw("CASE WHEN status = 'Y' THEN 0 ELSE 1 END")
+            ->orderByDesc('academic_year')
+            ->orderByDesc('term')
+            ->get());
+    }
+
+    protected function faculties(): Collection
+    {
+        return once(fn () => Faculty::orderBy('faculty_name')->get(['faculty_id', 'faculty_code', 'faculty_name']));
+    }
+
+    protected function departments(?int $facultyId): Collection
+    {
+        return $facultyId === null
+            ? new Collection()
+            : Department::where('faculty_id', $facultyId)->orderBy('name')->get(['department_id', 'code', 'name']);
+    }
+
+    /** The session filter as an id the dropdown offers, or null (= all sessions). */
+    protected function sessionId(): ?int
+    {
+        $id = $this->intOrNull($this->academicSessionFilter);
+
+        return $id !== null && $this->sessions()->contains('academic_sessions_id', $id) ? $id : null;
+    }
+
+    protected function facultyId(): ?int
+    {
+        $id = $this->intOrNull($this->facultyFilter);
+
+        return $id !== null && $this->faculties()->contains('faculty_id', $id) ? $id : null;
+    }
+
+    /** Only a department of the chosen faculty (the dropdown is empty until one is chosen). */
+    protected function departmentId(): ?int
+    {
+        $id        = $this->intOrNull($this->departmentFilter);
+        $facultyId = $this->facultyId();
+
+        if ($id === null || $facultyId === null) {
+            return null;
+        }
+
+        return Department::where('department_id', $id)->where('faculty_id', $facultyId)->exists() ? $id : null;
+    }
+
+    private function intOrNull(mixed $value): ?int
+    {
+        $id = is_scalar($value) ? filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) : false;
+
+        return $id === false ? null : $id;
+    }
+
+    private function authorizeAdmin(): void
+    {
+        abort_unless(auth()->user()?->isAdmin(), 403);
     }
 }

@@ -27,7 +27,7 @@ jobs:
 
     services:
       mariadb:
-        image: mariadb:11
+        image: mariadb:11.4   # same as docker-compose.yml
         env:
           MARIADB_ROOT_PASSWORD: root
           MARIADB_DATABASE: esoal_selidik_test
@@ -67,11 +67,15 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '26'
           cache: 'npm'
 
+      # npm ci: install exactly package-lock.json, as Docker does (npm i may rewrite it).
+      # Puppeteer's own Chrome is not needed here: the tests never render a PDF.
       - name: Install Node Dependencies
-        run: npm i
+        run: npm ci
+        env:
+          PUPPETEER_SKIP_DOWNLOAD: 'true'
 
       - name: Add Flux Credentials Loaded From ENV
         run: composer config http-basic.composer.fluxui.dev "${{ secrets.FLUX_USERNAME }}" "${{ secrets.FLUX_LICENSE_KEY }}"
@@ -90,4 +94,3 @@ jobs:
 
       - name: Run Tests
         run: ./vendor/bin/pest --exclude-group=clic
-        

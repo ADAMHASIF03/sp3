@@ -21,12 +21,14 @@ class FacultyViewReport extends Component
     #[Locked] public $lecturer_id;
     #[Locked] public $course_id;
     #[Locked] public $academic_sessions_id;
-    public $lecturer_name;
-    public $staff_number;
-    public $subjectInfo;
-    public $semesterInfo;
-    public $evaluationSummary;
-    public $overallStats;
+    // Display copies of the figures. #[Locked]: the browser can't rewrite them
+    // (a forged PDF), and the export re-reads them anyway (ExportsReportPdf).
+    #[Locked] public $lecturer_name;
+    #[Locked] public $staff_number;
+    #[Locked] public $subjectInfo;
+    #[Locked] public $semesterInfo;
+    #[Locked] public $evaluationSummary;
+    #[Locked] public $overallStats;
 
     public function mount($lecturer_id, $course_id, $academic_sessions_id)
     {
@@ -73,7 +75,7 @@ class FacultyViewReport extends Component
         abort_unless($teaches, 403, 'You are not authorized to view this evaluation.');
     }
 
-    public function loadData()
+    protected function loadData(): void
     {
         $this->lecturer_name = DB::table('lecturers')
             ->join('users', 'lecturers.users_id', '=', 'users.id')
@@ -99,9 +101,9 @@ class FacultyViewReport extends Component
 
     public function getScoreColor($score)
     {
-        if ($score >= 4.0) return 'text-green-600 dark:text-green-400';
-        if ($score >= 3.0) return 'text-yellow-600 dark:text-yellow-400';
-        return 'text-red-600 dark:text-red-400';
+        if ($score >= 4.0) return 'text-success';
+        if ($score >= 3.0) return 'text-warning';
+        return 'text-danger';
     }
 
     public function getScoreBar($score)
@@ -147,11 +149,12 @@ class FacultyViewReport extends Component
     {
         $score = (int) round($normalized);
 
-        if ($score >= 49) return 'text-green-600 dark:text-green-400';
-        if ($score >= 37) return 'text-green-600 dark:text-green-400';
-        if ($score >= 25) return 'text-yellow-600 dark:text-yellow-400';
-        if ($score >= 13) return 'text-orange-600';
-        return 'text-red-600 dark:text-red-400';
+        // Same colours as the lecturer's own report (SubjectScore).
+        if ($score >= 49) return 'text-teal-600';   // Cemerlang
+        if ($score >= 37) return 'text-success';    // Amat Baik
+        if ($score >= 25) return 'text-warning';    // Baik
+        if ($score >= 13) return 'text-orange-600'; // Sederhana
+        return 'text-danger';
     }
 
     public function getResponseRate()

@@ -305,8 +305,12 @@ it('applies students and enrolment so a fresh preview has nothing left to add', 
 
     $after = ClicPreview::fromConfig()->run(CLIC_TEST_SESSION)['sections'];
 
-    expect($after['student']['new'])->toBe(0)
-        ->and($after['enrolment']['new'])->toBe(0)
+    // On failure, list what is still "new", so it can be looked up in CLiC.
+    $leftover = fn (string $section) => collect($after[$section]['changes'] ?? [])
+        ->where('action', 'new')->pluck('key')->take(20)->implode(', ');
+
+    expect($after['student']['new'])->toBe(0, 'students still new: ' . $leftover('student'))
+        ->and($after['enrolment']['new'])->toBe(0, 'enrolments still new: ' . $leftover('enrolment'))
         ->and($after['enrolment']['removed'])->toBe(0)
         ->and($after['account']['updated'])->toBe(0)
         ->and($after['lecturer']['new'])->toBe(0)

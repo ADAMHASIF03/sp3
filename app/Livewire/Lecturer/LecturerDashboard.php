@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Title;
 use Livewire\Component;
-use Masmerise\Toaster\Toaster;
+use Flux\Flux;
 
 /**
  * Lecturer dashboard.
@@ -73,7 +73,7 @@ class LecturerDashboard extends Component
         $lecturer = $this->lecturer();
 
         if ($reason = $lecturer->departmentChangeBlockedReason()) {
-            Toaster::error($reason);
+            Flux::toast(variant: 'danger', text: $reason);
             return;
         }
 
@@ -90,7 +90,7 @@ class LecturerDashboard extends Component
         ]);
 
         if ((int) $lecturer->department_id === (int) $this->departmentId) {
-            Toaster::info('Tiada perubahan.');
+            Flux::toast(text: 'Tiada perubahan.');
             return;
         }
 
@@ -107,7 +107,7 @@ class LecturerDashboard extends Component
             'first_time'    => $isFirstTime,
         ]);
 
-        Toaster::success($isFirstTime ? 'Jabatan disimpan. Terima kasih!' : 'Jabatan dikemas kini.');
+        Flux::toast(variant: 'success', text: $isFirstTime ? 'Jabatan disimpan. Terima kasih!' : 'Jabatan dikemas kini.');
     }
 
     /* ---------- Sessions ---------- */

@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\DB;
 use Livewire\Component;
 use Livewire\WithFileUploads;
 use Livewire\Attributes\Title;
-use Masmerise\Toaster\Toaster;
+use Flux\Flux;
 use App\Models\Programme;
 use App\Models\ProgrammeType;
 use App\Models\Course;
@@ -236,17 +236,17 @@ class ImportCsv extends Component
 
         if (count($this->facultyRows) > 0) {
             $this->facultyShowPreview = true;
-            Toaster::success(count($this->facultyRows) . ' valid faculty rows found.' . $this->repeatNote($repeats));
+            Flux::toast(variant: 'success', text: count($this->facultyRows) . ' valid faculty rows found.' . $this->repeatNote($repeats));
         }
         if (count($this->facultyErrors) > 0) {
-            Toaster::warning(count($this->facultyErrors) . ' rows have errors.');
+            Flux::toast(variant: 'warning', text: count($this->facultyErrors) . ' rows have errors.');
         }
     }
 
     public function importFaculty()
     {
         if (empty($this->facultyRows)) {
-            Toaster::error('No valid rows to import.');
+            Flux::toast(variant: 'danger', text: 'No valid rows to import.');
             return;
         }
 
@@ -266,11 +266,11 @@ class ImportCsv extends Component
             });
         } catch (\Illuminate\Database\QueryException $e) {
             logger()->warning('Faculty import rolled back', ['error' => $e->getMessage()]);
-            Toaster::error('Import cancelled and nothing was saved: a faculty code clashes with an existing record. Re-upload the file to see the current data.');
+            Flux::toast(variant: 'danger', text: 'Import cancelled and nothing was saved: a faculty code clashes with an existing record. Re-upload the file to see the current data.');
             return;
         }
 
-        Toaster::success("Faculty import done: {$created} created, {$updated} updated.");
+        Flux::toast(variant: 'success', text: "Faculty import done: {$created} created, {$updated} updated.");
         $this->reset(['facultyFile', 'facultyRows', 'facultyErrors', 'facultyShowPreview']);
     }
 
@@ -352,17 +352,17 @@ class ImportCsv extends Component
 
         if (count($this->programmeRows) > 0) {
             $this->programmeShowPreview = true;
-            Toaster::success(count($this->programmeRows) . ' valid programme rows found.' . $this->repeatNote($repeats));
+            Flux::toast(variant: 'success', text: count($this->programmeRows) . ' valid programme rows found.' . $this->repeatNote($repeats));
         }
         if (count($this->programmeErrors) > 0) {
-            Toaster::warning(count($this->programmeErrors) . ' rows have errors.');
+            Flux::toast(variant: 'warning', text: count($this->programmeErrors) . ' rows have errors.');
         }
     }
 
     public function importProgramme()
     {
         if (empty($this->programmeRows)) {
-            Toaster::error('No valid rows to import.');
+            Flux::toast(variant: 'danger', text: 'No valid rows to import.');
             return;
         }
 
@@ -383,7 +383,7 @@ class ImportCsv extends Component
             }
         });
 
-        Toaster::success("Programme import done: {$created} created, {$updated} updated.");
+        Flux::toast(variant: 'success', text: "Programme import done: {$created} created, {$updated} updated.");
         $this->reset(['programmeFile', 'programmeRows', 'programmeErrors', 'programmeShowPreview']);
     }
 
@@ -470,25 +470,25 @@ class ImportCsv extends Component
             $this->courseNewCount   = count(array_filter($rows, fn ($r) => $r['is_new']));
 
             $this->courseShowPreview = true;
-            Toaster::success(count($rows) . ' valid course rows found.' . $this->repeatNote($repeats));
+            Flux::toast(variant: 'success', text: count($rows) . ' valid course rows found.' . $this->repeatNote($repeats));
         }
 
         if (count($this->courseErrors) > 0) {
-            Toaster::warning(count($this->courseErrors) . ' rows have errors.');
+            Flux::toast(variant: 'warning', text: count($this->courseErrors) . ' rows have errors.');
         }
     }
 
     public function importCourse()
     {
         if (! $this->courseCacheKey) {
-            Toaster::error('No valid rows to import.');
+            Flux::toast(variant: 'danger', text: 'No valid rows to import.');
             return;
         }
 
         $rows = Cache::get($this->courseCacheKey);
 
         if (! $rows) {
-            Toaster::error('Preview expired. Please re-upload the file.');
+            Flux::toast(variant: 'danger', text: 'Preview expired. Please re-upload the file.');
             return;
         }
 
@@ -509,7 +509,7 @@ class ImportCsv extends Component
 
         Cache::forget($this->courseCacheKey);
 
-        Toaster::success("Course import done: {$newCount} created, {$updateCount} updated.");
+        Flux::toast(variant: 'success', text: "Course import done: {$newCount} created, {$updateCount} updated.");
 
         $this->reset([
             'courseFile', 'coursePreview', 'courseCacheKey',
@@ -629,11 +629,11 @@ class ImportCsv extends Component
             $this->linkNewCount   = count(array_filter($rows, fn ($r) => $r['is_new']));
 
             $this->linkShowPreview = true;
-            Toaster::success(count($rows) . ' valid links found.');
+            Flux::toast(variant: 'success', text: count($rows) . ' valid links found.');
         }
 
         if (count($this->linkErrors) > 0) {
-            Toaster::warning(count($this->linkErrors) . ' rows have errors.');
+            Flux::toast(variant: 'warning', text: count($this->linkErrors) . ' rows have errors.');
         }
 
         logger()->info('LINK 8 TOTAL', [
@@ -645,14 +645,14 @@ class ImportCsv extends Component
     public function importLink()
     {
         if (! $this->linkCacheKey) {
-            Toaster::error('No valid rows to import.');
+            Flux::toast(variant: 'danger', text: 'No valid rows to import.');
             return;
         }
 
         $rows = Cache::get($this->linkCacheKey);
 
         if (! $rows) {
-            Toaster::error('Preview expired. Please re-upload the file.');
+            Flux::toast(variant: 'danger', text: 'Preview expired. Please re-upload the file.');
             return;
         }
 
@@ -676,7 +676,7 @@ class ImportCsv extends Component
 
         Cache::forget($this->linkCacheKey);
 
-        Toaster::success("Links: {$newCount} created, {$existingCount} already existed.");
+        Flux::toast(variant: 'success', text: "Links: {$newCount} created, {$existingCount} already existed.");
 
         $this->reset([
             'linkFile', 'linkPreview', 'linkCacheKey',
@@ -776,17 +776,17 @@ private function parseSession()
 
     if (count($this->sessionRows) > 0) {
         $this->sessionShowPreview = true;
-        Toaster::success(count($this->sessionRows) . ' valid session rows found.' . $this->repeatNote($repeats));
+        Flux::toast(variant: 'success', text: count($this->sessionRows) . ' valid session rows found.' . $this->repeatNote($repeats));
     }
     if (count($this->sessionErrors) > 0) {
-        Toaster::warning(count($this->sessionErrors) . ' rows have errors.');
+        Flux::toast(variant: 'warning', text: count($this->sessionErrors) . ' rows have errors.');
     }
 }
 
 public function importSession()
 {
     if (empty($this->sessionRows)) {
-        Toaster::error('No valid rows to import.');
+        Flux::toast(variant: 'danger', text: 'No valid rows to import.');
         return;
     }
 
@@ -812,7 +812,7 @@ public function importSession()
         }
     });
 
-    Toaster::success("Session import done: {$created} created, {$updated} updated.");
+    Flux::toast(variant: 'success', text: "Session import done: {$created} created, {$updated} updated.");
     $this->reset(['sessionFile', 'sessionRows', 'sessionErrors', 'sessionShowPreview']);
 }
 
@@ -896,17 +896,17 @@ private function parseDepartment()
 
     if (count($this->departmentRows) > 0) {
         $this->departmentShowPreview = true;
-        Toaster::success(count($this->departmentRows) . ' valid department rows found.' . $this->repeatNote($repeats));
+        Flux::toast(variant: 'success', text: count($this->departmentRows) . ' valid department rows found.' . $this->repeatNote($repeats));
     }
     if (count($this->departmentErrors) > 0) {
-        Toaster::warning(count($this->departmentErrors) . ' rows have errors.');
+        Flux::toast(variant: 'warning', text: count($this->departmentErrors) . ' rows have errors.');
     }
 }
 
 public function importDepartment()
 {
     if (empty($this->departmentRows)) {
-        Toaster::error('No valid rows to import.');
+        Flux::toast(variant: 'danger', text: 'No valid rows to import.');
         return;
     }
 
@@ -928,11 +928,11 @@ public function importDepartment()
     } catch (\Illuminate\Database\QueryException $e) {
         // Unique (faculty_id, name) or code — data changed between preview and import.
         logger()->warning('Department import rolled back', ['error' => $e->getMessage()]);
-        Toaster::error('Import cancelled and nothing was saved: a department code or name clashes with an existing department. Re-upload the file to see which rows.');
+        Flux::toast(variant: 'danger', text: 'Import cancelled and nothing was saved: a department code or name clashes with an existing department. Re-upload the file to see which rows.');
         return;
     }
 
-    Toaster::success("Department import done: {$created} created, {$updated} updated.");
+    Flux::toast(variant: 'success', text: "Department import done: {$created} created, {$updated} updated.");
     $this->reset(['departmentFile', 'departmentRows', 'departmentErrors', 'departmentShowPreview']);
 }
 
@@ -982,7 +982,7 @@ private function parseEmail(): void
         if ($headerOk === null) {
             $headerOk = isset($idx['type'], $idx['identifier'], $idx['email']);
             if (! $headerOk) {
-                Toaster::error('Header must contain: type, identifier, email. Found: ' . implode(', ', array_keys($idx)));
+                Flux::toast(variant: 'danger', text: 'Header must contain: type, identifier, email. Found: ' . implode(', ', array_keys($idx)));
                 return;
             }
         }
@@ -1069,7 +1069,7 @@ private function parseEmail(): void
 
     $this->emailShowPreview = true;
 
-    Toaster::info("{$this->emailUpdateCount} to update · {$this->emailUnchangedCount} unchanged · {$this->emailErrorCount} rejected.");
+    Flux::toast(text: "{$this->emailUpdateCount} to update · {$this->emailUnchangedCount} unchanged · {$this->emailErrorCount} rejected.");
 }
 
 public function importEmail()
@@ -1078,7 +1078,7 @@ public function importEmail()
     $this->assertSafeEmailKey($this->emailCacheKey);
 
     if (! Storage::disk('local')->exists($this->emailCacheKey)) {
-        Toaster::error('Preview expired. Please re-upload the file.');
+        Flux::toast(variant: 'danger', text: 'Preview expired. Please re-upload the file.');
         return;
     }
 
@@ -1096,13 +1096,13 @@ public function importEmail()
     } catch (\Illuminate\Database\QueryException $e) {
         // Unique index on users.email — data changed between preview and import.
         logger()->warning('Email import rolled back', ['error' => $e->getMessage()]);
-        Toaster::error('Import cancelled: an email is already used by another account. Re-upload the file to see which rows.');
+        Flux::toast(variant: 'danger', text: 'Import cancelled: an email is already used by another account. Re-upload the file to see which rows.');
         return;
     }
 
     logger()->info('Email import done', ['updated' => $updated, 'by_user_id' => auth()->id()]);
 
-    Toaster::success("Email import done: {$updated} account(s) updated.");
+    Flux::toast(variant: 'success', text: "Email import done: {$updated} account(s) updated.");
     $this->cancelEmail();
 }
 
@@ -1150,7 +1150,7 @@ private function assertSafeEmailKey(?string $key): void
         try {
             $this->validate(['enrollFile' => 'required|file|extensions:csv,txt|max:20480']);
         } catch (\Illuminate\Validation\ValidationException $e) {
-            Toaster::error(collect($e->errors())->flatten()->implode(' | '));
+            Flux::toast(variant: 'danger', text: collect($e->errors())->flatten()->implode(' | '));
             throw $e;
         }
 
@@ -1299,7 +1299,7 @@ private function assertSafeEmailKey(?string $key): void
             'peak_mb' => round(memory_get_peak_usage(true) / 1048576, 1),
         ]);
 
-        Toaster::info("{$this->enrollNewRowCount} to add · {$this->enrollUnchangedRowCount} already up to date · {$this->enrollErrorCount} rejected.");
+        Flux::toast(text: "{$this->enrollNewRowCount} to add · {$this->enrollUnchangedRowCount} already up to date · {$this->enrollErrorCount} rejected.");
     }
 
     /**
@@ -1529,14 +1529,14 @@ private function assertSafeEmailKey(?string $key): void
         $this->assertSafeEnrollKey($this->enrollCacheKey);
 
         if (! Storage::disk('local')->exists($this->enrollCacheKey)) {
-            Toaster::error('Preview expired. Please re-upload the file.');
+            Flux::toast(variant: 'danger', text: 'Preview expired. Please re-upload the file.');
             return;
         }
 
         $rows = json_decode(Storage::disk('local')->get($this->enrollCacheKey), true) ?: [];
 
         if ($rows === []) {
-            Toaster::error('Nothing to import.');
+            Flux::toast(variant: 'danger', text: 'Nothing to import.');
             return;
         }
 
@@ -1649,7 +1649,7 @@ private function assertSafeEmailKey(?string $key): void
         } catch (\Illuminate\Database\QueryException $e) {
             // Unique keys — someone else imported the same rows between preview and import.
             logger()->warning('Enrollment import rolled back', ['error' => $e->getMessage()]);
-            Toaster::error('Import cancelled and nothing was saved: the data changed while you were previewing. Re-upload the file to see the current numbers.');
+            Flux::toast(variant: 'danger', text: 'Import cancelled and nothing was saved: the data changed while you were previewing. Re-upload the file to see the current numbers.');
             return;
         }
 
@@ -1659,7 +1659,7 @@ private function assertSafeEmailKey(?string $key): void
             'peak_mb'    => round(memory_get_peak_usage(true) / 1048576, 1),
         ]);
 
-        Toaster::success(
+        Flux::toast(variant: 'success', text: 
             "Import done — {$stats['students']} new students, {$stats['lecturers']} new lecturers"
             . ($stats['lecturers_updated'] ? ", {$stats['lecturers_updated']} lecturers updated" : '')
             . ', ' . number_format($stats['assignments']) . ' teaching assignments, '

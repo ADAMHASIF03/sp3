@@ -11,7 +11,7 @@ use Livewire\Attributes\Locked;
 use Livewire\Attributes\Title;
 use App\Models\Evaluate;
 use App\Support\EvaluationScoring;
-use Masmerise\Toaster\Toaster;
+use Flux\Flux;
 use Illuminate\Support\Facades\DB;
 use App\Livewire\Concerns\QueuesReportExports;
 use App\Support\ReportListPdf;
@@ -123,7 +123,7 @@ class FacultyReportList extends Component
     public function exportListToPdf(): void
     {
         if (blank($this->academicSessionFilter)) {
-            Toaster::error('Please select an academic session before exporting.');
+            Flux::toast(variant: 'danger', text: 'Please select an academic session before exporting.');
             return;
         }
 
@@ -131,7 +131,7 @@ class FacultyReportList extends Component
         $rows   = $this->buildReportQuery()->get();
 
         if ($rows->isEmpty()) {
-            Toaster::error('No records to export for the selected filters.');
+            Flux::toast(variant: 'danger', text: 'No records to export for the selected filters.');
             return;
         }
 

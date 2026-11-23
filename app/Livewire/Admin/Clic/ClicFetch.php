@@ -13,7 +13,7 @@ use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Title;
 use Livewire\Component;
-use Masmerise\Toaster\Toaster;
+use Flux\Flux;
 use Throwable;
 
 /**
@@ -129,7 +129,7 @@ class ClicFetch extends Component
         });
 
         if (! $run instanceof ClicFetchRun) {
-            Toaster::warning('A CLiC fetch is already running. Wait for it to finish.');
+            Flux::toast(variant: 'warning', text: 'A CLiC fetch is already running. Wait for it to finish.');
 
             return;
         }
@@ -173,13 +173,13 @@ class ClicFetch extends Component
         });
 
         if ($queued === null) {
-            Toaster::warning('A CLiC fetch is already running. Wait for it to finish.');
+            Flux::toast(variant: 'warning', text: 'A CLiC fetch is already running. Wait for it to finish.');
 
             return;
         }
 
         if ($queued === false) {
-            Toaster::warning('This run has nothing to apply, or was already applied.');
+            Flux::toast(variant: 'warning', text: 'This run has nothing to apply, or was already applied.');
 
             return;
         }
@@ -231,19 +231,19 @@ class ClicFetch extends Component
         });
 
         if ($queued === 'confirm') {
-            Toaster::warning('This preview crossed a safety limit. Tick the box to confirm you checked the numbers.');
+            Flux::toast(variant: 'warning', text: 'This preview crossed a safety limit. Tick the box to confirm you checked the numbers.');
 
             return;
         }
 
         if ($queued === null) {
-            Toaster::warning('A CLiC fetch is already running. Wait for it to finish.');
+            Flux::toast(variant: 'warning', text: 'A CLiC fetch is already running. Wait for it to finish.');
 
             return;
         }
 
         if ($queued === false) {
-            Toaster::warning('Apply reference data first, or this run has nothing to apply.');
+            Flux::toast(variant: 'warning', text: 'Apply reference data first, or this run has nothing to apply.');
 
             return;
         }

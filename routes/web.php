@@ -23,7 +23,6 @@ use App\Livewire\Admin\Student\StudentShow;
 use App\Livewire\Admin\Import\ImportCsv;
 use App\Livewire\Admin\Clic\ClicFetch;
 use App\Livewire\Admin\Department\DepartmentList;
-use App\Livewire\Admin\AdminHelpVideo;
 
 
 //roles lecturer
@@ -133,30 +132,6 @@ Route::middleware(['auth','admin'])->group(function(){
     Route::get('/admin/import/csv', ImportCsv::class)->name('admin.import.csv');
     Route::get('/admin/import/clic', ClicFetch::class)->name('admin.import.clic');
 
-    //help desk
-    Route::get('/admin/help/manual', function () {
-    $path = storage_path('app/manual-book/admin-manual.pdf'); // atau nama file admin punya
-
-        abort_unless(file_exists($path), 404, 'Manual belum dimuat naik.');
-
-        return response()->file($path, [
-            'Content-Type' => 'application/pdf',
-            'Content-Disposition' => 'inline; filename="admin-manual.pdf"',
-        ]);
-
-    })->name('admin.help.manual');
-
-    Route::get('/admin/help/video', AdminHelpVideo::class)->name('admin.help.video');
-
-    Route::get('/admin/help/video/stream', function () {
-        $path = storage_path('app/manual-video/admin-manual.mp4');
-
-        abort_unless(file_exists($path), 404, 'Video belum dimuat naik.');
-
-        return response()->file($path, [
-            'Content-Type' => 'video/mp4',
-        ]);
-    })->name('admin.help.video.stream');
 });
 
 // lecturer.department: a lecturer with no department is sent to the dashboard to

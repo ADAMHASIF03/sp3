@@ -12,7 +12,8 @@ use App\Models\Student;
 use App\Models\Subject_Enrollment;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Component;
-use Masmerise\Toaster\Toaster;
+use Flux\Flux;
+use App\Support\Toast;
 use Livewire\Attributes\Title;
 use App\Support\EvaluationScoring;
 use Livewire\Attributes\Locked;
@@ -50,7 +51,7 @@ class AddEvaluation extends Component
         $student = Student::where('users_id', Auth::user()->id)->first();
 
         if (!$student) {
-            session()->flash('error', 'Student profile not found. Please contact administrator.');
+            Toast::next('Student profile not found. Please contact administrator.', 'danger');
             return redirect()->route('student.evaluatelist');
         }
 
@@ -61,23 +62,23 @@ class AddEvaluation extends Component
         $this->currentAcademicSession = $currentAcademicSession;
 
         if (!$currentAcademicSession) {
-            session()->flash('error', 'No active semester found. Please contact administrator.');
+            Toast::next('No active semester found. Please contact administrator.', 'danger');
             return redirect()->route('student.evaluatelist');
         }
 
         if ($currentAcademicSession->academic_sessions_id !== $this->academic_sessions_id) {
-            session()->flash('error', 'Evaluation is only allowed for the current active semester.');
+            Toast::next('Evaluation is only allowed for the current active semester.', 'danger');
             return redirect()->route('student.evaluatelist');
         }
 
         if ((int) $currentAcademicSession->academic_sessions_id !== (int) $this->academic_sessions_id) {
-            session()->flash('error', 'Evaluation is only allowed for the current active semester.');
+            Toast::next('Evaluation is only allowed for the current active semester.', 'danger');
             return redirect()->route('student.evaluatelist');
         }
 
         // 🔒 Evaluation window must be open
         if (! $currentAcademicSession->isEvaluationOpen()) {
-            session()->flash('error', 'The evaluation period for this semester has not opened yet.');
+            Toast::next('The evaluation period for this semester has not opened yet.', 'danger');
             return redirect()->route('student.evaluatelist');
         }
 
@@ -88,7 +89,7 @@ class AddEvaluation extends Component
             ->first();
 
         if (!$enrollment) {
-            session()->flash('error', 'You are not enrolled in this courses for the current semester.');
+            Toast::next('You are not enrolled in this courses for the current semester.', 'danger');
             return redirect()->route('student.evaluatelist');
         }
 
@@ -100,7 +101,7 @@ class AddEvaluation extends Component
         ->first();
 
         if (! $pairing) {
-            session()->flash('error', 'This lecturer does not teach you in this course.');
+            Toast::next('This lecturer does not teach you in this course.', 'danger');
             return redirect()->route('student.evaluatelist');
         }
 
@@ -112,7 +113,7 @@ class AddEvaluation extends Component
             ->exists();
 
         if ($existingEvaluation) {
-            session()->flash('error', 'You have already evaluated this lecturer for this courses.');
+            Toast::next('You have already evaluated this lecturer for this courses.', 'danger');
             return redirect()->route('student.evaluatelist');
         }
 
@@ -268,7 +269,7 @@ class AddEvaluation extends Component
         $user = Auth::user();
 
         if (!$user) {
-            session()->flash('error', 'Session expired. Please login again.');
+            Toast::next('Session expired. Please login again.', 'danger');
             return redirect()->route('login');
         }
 
@@ -287,7 +288,7 @@ class AddEvaluation extends Component
         $session = AcademicSession::find($this->academic_sessions_id);
 
         if (! $session?->isEvaluationOpen()) {
-            session()->flash('error', 'The evaluation period for this semester has closed.');
+            Toast::next('The evaluation period for this semester has closed.', 'danger');
             return redirect()->route('student.evaluatelist');
         }
 
@@ -296,7 +297,7 @@ class AddEvaluation extends Component
         // in the user's session — and the pairing can be removed by a re-import
         // while the form is open. Same rule as mount(): no pairing, no save.
         if (! $this->studentMayEvaluate($student->student_id)) {
-            session()->flash('error', 'This lecturer does not teach you in this course.');
+            Toast::next('This lecturer does not teach you in this course.', 'danger');
             return redirect()->route('student.evaluatelist');
         }
 
@@ -312,7 +313,7 @@ class AddEvaluation extends Component
         sort($expected);
 
         if ($submittedIds !== $expected) {
-            Toaster::error('Your evaluation form is out of date. Please reload the page and try again.');
+            Toast::next('Your evaluation form is out of date. Please reload the page and try again.', 'danger');
             return redirect()->route('student.evaluatelist');
         }
 
@@ -328,14 +329,14 @@ class AddEvaluation extends Component
             }
 
             if (! is_numeric($score) || (int) $score < 1 || (int) $score > EvaluationScoring::MAX_PER_ANSWER) {
-                Toaster::error('Invalid rating submitted. Please choose a rating between 1 and 5.');
+                Flux::toast(variant: 'danger', text: 'Invalid rating submitted. Please choose a rating between 1 and 5.');
                 return;
             }
         }
 
         if ($unanswered > 0) {
             session()->flash('error', "You must answer all questions. You have {$unanswered} unanswered questions remaining.");
-            Toaster::error("Please complete all " . count($expected) . " questions before submitting.");
+            Flux::toast(variant: 'danger', text: "Please complete all " . count($expected) . " questions before submitting.");
             return;
         }
 
@@ -351,7 +352,7 @@ class AddEvaluation extends Component
             ->exists();
 
         if ($existingEvaluation) {
-            session()->flash('error', 'You have already evaluated this lecturer for this courses.');
+            Toast::next('You have already evaluated this lecturer for this courses.', 'danger');
             return redirect()->route('student.evaluatelist');
         }
 
@@ -377,12 +378,12 @@ class AddEvaluation extends Component
                 Evaluate::insert($rows);
             });
         } catch (UniqueConstraintViolationException) {
-            session()->flash('error', 'You have already evaluated this lecturer for this courses.');
+            Toast::next('You have already evaluated this lecturer for this courses.', 'danger');
             return redirect()->route('student.evaluatelist');
         }
 
-        session()->flash('success', "Evaluation submitted successfully! Thank you, {$user->name}.");
-        Toaster::success('Evaluation submitted successfully!');
+        // Toast::next(): the toast has to survive the redirect to the list.
+        Toast::next("Evaluation submitted successfully! Thank you, {$user->name}.", 'success');
         return redirect()->route('student.evaluatelist');
     }
 }

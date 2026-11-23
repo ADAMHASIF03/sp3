@@ -48,12 +48,22 @@ final class DepartmentReportQuery
      */
     public static function rows(Department $department, ?int $sessionId = null): Builder
     {
+        return self::withReportColumns(self::scope($department, $sessionId));
+    }
+
+    /**
+     * Adds the report-row columns to any teaching-assignment scope. Shared
+     * with AdminReportQuery, so the admin list and the HOD list compute the
+     * score and respondents the same way.
+     */
+    public static function withReportColumns(Builder $scope): Builder
+    {
         $sameReport = fn ($q) => $q
             ->whereColumn('evaluation.lecturer_id', 'teaching_assignments.lecturer_id')
             ->whereColumn('evaluation.course_id', 'teaching_assignments.course_id')
             ->whereColumn('evaluation.academic_sessions_id', 'teaching_assignments.academic_sessions_id');
 
-        return self::scope($department, $sessionId)
+        return $scope
             ->leftJoin('lecturers', 'lecturers.lecturer_id', '=', 'teaching_assignments.lecturer_id')
             ->leftJoin('users', 'users.id', '=', 'lecturers.users_id')
             ->leftJoin('courses', 'courses.course_id', '=', 'teaching_assignments.course_id')

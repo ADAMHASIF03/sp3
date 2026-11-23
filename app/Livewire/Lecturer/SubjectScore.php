@@ -23,11 +23,13 @@ class SubjectScore extends Component
     #[Locked] public $course_id;
     #[Locked] public $academic_sessions_id;
     #[Locked] public $lecturer_id;
-    public $lecturer_name;
-    public $subjectInfo;
-    public $semesterInfo;
-    public $evaluationSummary;
-    public $overallStats;
+    // Display copies of the figures. #[Locked]: the browser can't rewrite them
+    // (a forged PDF), and the export re-reads them anyway (ExportsReportPdf).
+    #[Locked] public $lecturer_name;
+    #[Locked] public $subjectInfo;
+    #[Locked] public $semesterInfo;
+    #[Locked] public $evaluationSummary;
+    #[Locked] public $overallStats;
 
     public function mount($course_id, $academic_sessions_id)
     {

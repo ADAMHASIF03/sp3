@@ -14,40 +14,32 @@
          the table's own search and filters only narrow what is on screen. --}}
     <div class="mb-6 flex flex-col gap-3 lg:flex-row lg:items-end">
       <div class="min-w-0 flex-1">
-        <label for="dept-report-session" class="mb-1.5 block text-xs font-semibold uppercase tracking-[0.02em] text-brand-800 dark:text-brand-200">
-          Sesi akademik
-        </label>
-        {{-- Full width so the long programme-type names are readable. Only
-             sessions this department taught in; active first. --}}
-        <select id="dept-report-session" wire:model.live="academicSessionFilter" class="skydash-select h-11 w-full text-sm">
-          <option value="">All sessions</option>
+        {{-- .live: the session drives the cards, table and PDF, so they update as
+             soon as one is picked (a select, nothing to debounce). Full width so the
+             long programme-type names are readable. Only sessions this department
+             taught in; active first. --}}
+        <flux:select wire:model.live="academicSessionFilter" label="Sesi akademik">
+          <flux:select.option value="">All sessions</flux:select.option>
           @foreach ($academicSessions as $session)
-            <option value="{{ $session->academic_sessions_id }}">
+            <flux:select.option value="{{ $session->academic_sessions_id }}">
               @if ($session->status === 'Y')● Aktif · @endif{{ $session->academic_year }} · Sem {{ $session->term }} · {{ $session->programmeType->name ?? 'No type' }} ({{ $session->session_code }})
-            </option>
+            </flux:select.option>
           @endforeach
-        </select>
+        </flux:select>
         @if ($sessionId === null)
-          <p class="mt-1.5 text-xs text-[var(--color-muted)]">Select an academic session to enable PDF export.</p>
+          <flux:text class="mt-1.5 text-xs">Select an academic session to enable PDF export.</flux:text>
         @endif
       </div>
 
       {{-- Official department report (formatted, queued). The table's own
-           export button gives the raw rows as Excel/CSV. h-11 on both this
-           button and the select keeps them the same height. --}}
-      <button type="button" wire:click="exportListToPdf"
-        wire:loading.attr="disabled" wire:target="exportListToPdf"
+           export button gives the raw rows as Excel/CSV. Flux shows its own
+           spinner while exportListToPdf() runs. --}}
+      <flux:button variant="primary" icon="arrow-down-tray" class="shrink-0"
+        wire:click="exportListToPdf"
         title="Laporan jabatan rasmi (PDF) bagi sesi yang dipilih"
-        @disabled($exportStatus === 'queued' || $sessionId === null)
-        class="inline-flex h-11 shrink-0 items-center justify-center gap-x-2 rounded-lg bg-brand-800 px-5 text-sm font-semibold text-white transition hover:bg-brand-900 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-brand-300 dark:text-brand-900 dark:hover:bg-brand-200">
-        <svg wire:loading wire:target="exportListToPdf" class="size-4 animate-spin" viewBox="0 0 24 24" fill="none">
-          <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-          <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
-        </svg>
-        <flux:icon.arrow-down-tray wire:loading.remove wire:target="exportListToPdf" variant="mini" class="size-4" />
-        <span wire:loading.remove wire:target="exportListToPdf">Export PDF</span>
-        <span wire:loading wire:target="exportListToPdf">Generating...</span>
-      </button>
+        :disabled="$exportStatus === 'queued' || $sessionId === null">
+        Export PDF
+      </flux:button>
     </div>
 
     {{-- Stat cards (same style as Admin → Department). Replace the old table
@@ -98,12 +90,10 @@
         @if ($summary['courses_unscored'] > 0)
           <p class="mt-1 text-xs text-warning">{{ $summary['courses_unscored'] }} course(s) with no respondent yet</p>
           {{-- Client-side event: DepartmentReportTable::applyQuickFilter() whitelists the key. --}}
-          <button type="button"
-            wire:click="$dispatch('department-report-quick-filter', { filter: 'no-respondent' })"
-            class="mt-4 inline-flex w-fit items-center gap-1.5 rounded-lg border border-brand-800 px-3 py-1.5 text-sm font-medium text-brand-800 transition hover:bg-brand-800 hover:text-white dark:border-brand-300 dark:text-brand-300 dark:hover:bg-brand-300 dark:hover:text-brand-900">
+          <flux:button size="sm" variant="outline" icon:trailing="arrow-down" class="mt-4"
+            wire:click="$dispatch('department-report-quick-filter', { filter: 'no-respondent' })">
             Show these
-            <flux:icon.arrow-down variant="micro" class="size-3.5" />
-          </button>
+          </flux:button>
         @else
           <p class="mt-1 text-xs text-[var(--color-muted)]">Courses with at least one respondent</p>
         @endif

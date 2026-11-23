@@ -11,7 +11,7 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Title;
 use Livewire\Component;
-use Masmerise\Toaster\Toaster;
+use Flux\Flux;
 
 /**
  * Department report page for the appointed Head of Department (KJ).
@@ -94,7 +94,7 @@ class DepartmentReportList extends Component
         $sessionId  = $this->sessionId();
 
         if ($sessionId === null) {
-            Toaster::error('Please select an academic session before exporting.');
+            Flux::toast(variant: 'danger', text: 'Please select an academic session before exporting.');
             return;
         }
 
@@ -103,7 +103,7 @@ class DepartmentReportList extends Component
             ->get();
 
         if ($rows->isEmpty()) {
-            Toaster::error('No records to export for the selected filters.');
+            Flux::toast(variant: 'danger', text: 'No records to export for the selected filters.');
             return;
         }
 

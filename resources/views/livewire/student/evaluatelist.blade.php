@@ -27,7 +27,8 @@
 			</div>
 
 			@if ($currentAcademicSession && ! $evaluationOpen)
-				<div class="px-6 pt-4">
+				{{-- py-4 (not pt-4): space below too, so the notice doesn't sit on the table's navy header. --}}
+				<div class="px-6 py-4">
 					<flux:callout color="amber" icon="exclamation-circle">
 						<flux:callout.text>
 							The evaluation period for this semester is not currently open.

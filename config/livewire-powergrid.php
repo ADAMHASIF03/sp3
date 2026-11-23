@@ -13,7 +13,7 @@ return [
     | choice by registered name ('tailwind', 'daisyui', 'flux') or by FQCN.
     */
 
-    // SP3 theme: PowerGrid's Flux theme restyled with the skydash/brand tokens
+    // SP3 theme: PowerGrid's Flux theme restyled with the brand tokens
     // from resources/css/app.css (navy header bar, brand buttons, IBM Plex Sans).
     // See app/PowerGrid/Themes/Sp3Theme.php. Switch back to 'flux' to compare.
     'theme' => \App\PowerGrid\Themes\Sp3Theme::class,

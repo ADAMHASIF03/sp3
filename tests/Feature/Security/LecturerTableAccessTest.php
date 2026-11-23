@@ -67,6 +67,18 @@ it('lists lecturers with a link to their page, faculty and department', function
         ->assertSeeHtml(route('admin.lecturer.show', $l->lecturer_id));
 });
 
+it('shows names with & once, not as &amp;', function () {
+    // Regression: the faculty cell escaped the name itself and PowerGrid
+    // escaped it again, so "&" showed on screen as "&amp;".
+    $fmk = Faculty::create(['faculty_code' => 'FMK', 'faculty_name' => 'FAKULTI MULTIMEDIA KREATIF & KOMPUTERAN']);
+    ltLecturer(['faculty_id' => $fmk->faculty_id]);
+
+    Livewire::actingAs($this->admin)
+        ->test(LecturerTable::class)
+        ->assertSee('FAKULTI MULTIMEDIA KREATIF & KOMPUTERAN')
+        ->assertDontSeeHtml('&amp;amp;');
+});
+
 it('flags lecturers with no email, no department or no faculty', function () {
     ltLecturer([], email: '');
     ltLecturer(['faculty_id' => $this->fepp->faculty_id]);
@@ -172,6 +184,21 @@ it('lists only lecturers with no faculty on that tab', function () {
         ->call('selectTab', 'no_faculty')
         ->assertSee($orphan->user->name)
         ->assertDontSee($placed->user->name);
+});
+
+it('lists only HODs on that tab', function () {
+    $hod   = ltLecturer(['faculty_id' => $this->fepp->faculty_id, 'department_id' => $this->jpa->department_id]);
+    $other = ltLecturer(['faculty_id' => $this->fepp->faculty_id, 'department_id' => $this->jpa->department_id]);
+    $dean  = ltLecturer(['faculty_id' => $this->fepp->faculty_id, 'can_view_faculty_reports' => true]);
+    $this->jpa->forceFill(['head_lecturer_id' => $hod->lecturer_id])->save();
+
+    Livewire::actingAs($this->admin)
+        ->test(LecturerTable::class)
+        ->call('selectTab', 'hod')
+        ->assertSet('activeTab', 'hod')
+        ->assertSee($hod->user->name)
+        ->assertDontSee($other->user->name)
+        ->assertDontSee($dean->user->name);   // faculty access is not HOD
 });
 
 it('ignores link values it does not offer', function (string $param, string $value) {

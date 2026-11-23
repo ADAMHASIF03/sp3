@@ -3,6 +3,7 @@
 namespace App\Livewire\Admin\Report;
 
 use Livewire\Component;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Title;
 use Illuminate\Support\Facades\DB;
 use App\Livewire\Concerns\ExportsReportPdf;
@@ -10,6 +11,13 @@ use App\Support\EvaluationScoring;
 use App\Support\EvaluationStats;
 
 
+/**
+ * Admin → Reports → one report (lecturer × course × session).
+ *
+ * Security (CLAUDE.md): admin only, checked on every request (boot), not just
+ * on the route. The three ids are #[Locked]: the browser can't switch which
+ * report this page shows or exports. The report must exist (loadData()).
+ */
 #[Title('Admin | View Report')]
 class ViewReport extends Component
 {
@@ -18,17 +26,24 @@ class ViewReport extends Component
     // CLAUDE.md: "Browsershot NEVER runs in a web request."
     use ExportsReportPdf;
 
-    public $lecturer_id;
-    public $course_id;
-    public $academic_sessions_id;
+    #[Locked] public $lecturer_id;
+    #[Locked] public $course_id;
+    #[Locked] public $academic_sessions_id;
 
-    public $lecturer_name;
-    public $staff_number;
-    public $facultyName;
-    public $subjectInfo;
-    public $semesterInfo;
-    public $evaluationSummary;
-    public $overallStats;
+    // Display copies of the figures. #[Locked]: the browser can't rewrite them
+    // (a forged PDF), and the export re-reads them anyway (ExportsReportPdf).
+    #[Locked] public $lecturer_name;
+    #[Locked] public $staff_number;
+    #[Locked] public $facultyName;
+    #[Locked] public $subjectInfo;
+    #[Locked] public $semesterInfo;
+    #[Locked] public $evaluationSummary;
+    #[Locked] public $overallStats;
+
+    public function boot(): void
+    {
+        abort_unless(auth()->user()?->isAdmin(), 403);
+    }
 
     public function mount($lecturer_id, $course_id, $academic_sessions_id)
     {
@@ -39,7 +54,7 @@ class ViewReport extends Component
         $this->loadData();
     }
 
-    public function loadData()
+    protected function loadData(): void
     {
         $teaches = DB::table('teaching_assignments')
             ->where('lecturer_id', $this->lecturer_id)
@@ -66,8 +81,11 @@ class ViewReport extends Component
             ->where('course_id', $this->course_id)
             ->first();
 
+        // With the programme type: two sessions can share a semester and year.
         $this->semesterInfo = DB::table('academic_sessions')
-            ->where('academic_sessions_id', $this->academic_sessions_id)
+            ->leftJoin('programme_types', 'programme_types.id', '=', 'academic_sessions.programme_type_id')
+            ->where('academic_sessions.academic_sessions_id', $this->academic_sessions_id)
+            ->select('academic_sessions.*', 'programme_types.name as programme_type_name')
             ->first();
 
         $this->evaluationSummary = EvaluationStats::perQuestion(
@@ -81,9 +99,9 @@ class ViewReport extends Component
 
     public function getScoreColor($score)
     {
-        if ($score >= 4.0) return 'text-green-600 dark:text-green-400';
-        if ($score >= 3.0) return 'text-yellow-600 dark:text-yellow-400';
-        return 'text-red-600 dark:text-red-400';
+        if ($score >= 4.0) return 'text-success';
+        if ($score >= 3.0) return 'text-warning';
+        return 'text-danger';
     }
 
     public function getPerformanceBand(): string
@@ -99,10 +117,12 @@ class ViewReport extends Component
     {
         $score = (int) round($normalized);
 
-        if ($score >= 49) return 'text-green-600 dark:text-green-400';
-        if ($score >= 37) return 'text-green-600 dark:text-green-400';
-        if ($score >= 25) return 'text-yellow-600 dark:text-yellow-400';
-        return 'text-red-600 dark:text-red-400';
+        // Same colours as the lecturer's own report (SubjectScore).
+        if ($score >= 49) return 'text-teal-600';   // Cemerlang
+        if ($score >= 37) return 'text-success';    // Amat Baik
+        if ($score >= 25) return 'text-warning';    // Baik
+        if ($score >= 13) return 'text-orange-600'; // Sederhana
+        return 'text-danger';
     }
 
     public function getScoreBar($score)
