@@ -114,7 +114,7 @@
                             @if ($i === 0)
                                 <td class="num" rowspan="{{ $span }}">{{ $bil }}</td>
                                 <td rowspan="{{ $span }}">{{ $row->lecturer?->user?->name ?? '—' }}</td>
-                                <td class="staf" rowspan="{{ $span }}">{{ $row->lecturer?->staff_number ?? '—' }}</td>
+                                <td class="staf" rowspan="{{ $span }}">{{ \App\Support\StaffNumber::display($row->lecturer?->staff_number) ?: '—' }}</td>
                             @endif
 
                             <td class="kod">{{ $row->course?->course_code ?? '—' }}</td>

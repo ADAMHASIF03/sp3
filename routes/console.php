@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\ClicFetchRun;
 use App\Models\LoginCode;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
@@ -22,7 +23,11 @@ Artisan::command('inspire', function () {
 |
 */
 
-Schedule::command('model:prune', ['--model' => [LoginCode::class]])
+/*
+| Same run also clears old "Fetch from CLiC" runs — see ClicFetchRun::prunable()
+| and config/evaluation.php (clic_run_retention_days).
+*/
+Schedule::command('model:prune', ['--model' => [LoginCode::class, ClicFetchRun::class]])
     ->dailyAt('03:15');
 
 /*

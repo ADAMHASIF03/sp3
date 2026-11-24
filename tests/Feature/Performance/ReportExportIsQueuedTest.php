@@ -26,6 +26,8 @@ use App\Models\AcademicSession;
 use App\Models\Course;
 use App\Models\Faculty;
 use App\Models\Lecturer;
+use App\Models\Question;
+use App\Models\Student;
 use App\Models\Teaching_Assigment;
 use App\Models\User;
 use App\Support\ReportExport;
@@ -84,22 +86,34 @@ beforeEach(function () {
 
 /**
  * The component refuses to export with no respondents, so every test that
- * expects a dispatch needs the guard satisfied. Rather than seed a full
- * evaluation set, set overallStats directly — this test is about the queue
- * boundary, not about scoring (EvaluationScoringTest covers that).
+ * expects a dispatch needs one real submission. (Until 23 Nov 2026 this set
+ * overallStats from the "browser" instead; those figures are now #[Locked] and
+ * re-read from the database on export — ReportFiguresIntegrityTest.)
  */
 function reportComponentWithRespondents(object $test)
 {
+    Question::firstOrCreate(['question_id' => 1], ['question_text' => "1. Soalan\n1. Question", 'order_no' => 1]);
+
+    $studentUser = User::create(['name' => 'Student ' . uniqid(), 'email' => uniqid() . '@t.local', 'password' => 'x']);
+    $studentUser->forceFill(['role' => 'Student'])->save();
+    $student = Student::create(['users_id' => $studentUser->id, 'matric_number' => uniqid('M')]);
+
+    // Raw insert: the evaluation table has no created_at/updated_at columns.
+    DB::table('evaluation')->insert([
+        'student_id'           => $student->student_id,
+        'question_id'          => 1,
+        'course_id'            => $test->course->course_id,
+        'lecturer_id'          => $test->lecturer->lecturer_id,
+        'academic_sessions_id' => $test->session->academic_sessions_id,
+        'score'                => 4,
+        'evaluated_at'         => now(),
+    ]);
+
     return Livewire::actingAs($test->admin)
         ->test(ViewReport::class, [
             'lecturer_id'          => $test->lecturer->lecturer_id,
             'course_id'            => $test->course->course_id,
             'academic_sessions_id' => $test->session->academic_sessions_id,
-        ])
-        ->set('overallStats', [
-            'total_students'    => 12,
-            'enrolled_students' => 20,
-            'total_score'       => 42,
         ]);
 }
 
@@ -142,7 +156,7 @@ it('refuses to export when nobody has responded', function () {
             'course_id'            => $this->course->course_id,
             'academic_sessions_id' => $this->session->academic_sessions_id,
         ])
-        ->set('overallStats', ['total_students' => 0, 'enrolled_students' => 20])
+        // Nobody has submitted: no evaluation rows at all.
         ->call('exportToPdf')
         ->assertSet('exportId', null);
 

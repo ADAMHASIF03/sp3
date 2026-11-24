@@ -1,7 +1,48 @@
 # E-Soal Selidik
 
-Laravel 12 + Livewire 3 lecturer evaluation system for UIS.
+Laravel 12 + Livewire 4 lecturer evaluation system for UIS.
+(Laravel 13 upgrade planned: change this line once composer.json requires ^13.)
 Apache / PHP-FPM / MariaDB. Pest for tests.
+
+## Versions
+Majors are pinned on purpose; patches float. Local (Herd), CI and Docker must
+use the same major. To change one, edit every place listed, on a branch, and
+let CI pass before merging.
+
+| What       | Version | Where it is set |
+|------------|---------|-----------------|
+| PHP        | 8.4     | Herd · `composer.json` (`require.php`, `config.platform.php`) · `docker/Dockerfile` `PHP_VERSION` · `tests.yml` + `lint.yml` `php-version` |
+| Node       | 26 LTS  | Herd · `docker/Dockerfile` `NODE_VERSION` · `tests.yml` `node-version` |
+| MariaDB    | 11.4    | `docker-compose.yml` · `tests.yml` service image |
+| Redis      | 7       | `docker-compose.yml` · `tests.yml` service image |
+| Laravel    | 12      | `composer.json` (`^12.0`) — security fixes end 24 Feb 2027 |
+| Puppeteer  | exact   | `package.json` version + matching `allowScripts` entry |
+
+- PHP packages: `composer.json` is the allowed range, `composer.lock` the exact
+  tested versions. `composer update` (local) rewrites the lock; everywhere else
+  runs `composer install` / `npm ci` from the lock. Always commit a lock file
+  together with its manifest.
+- After hand-editing `composer.json` without upgrading: `composer update --lock`.
+- Never `npm audit fix --force` (it ignores package.json ranges).
+- Upgrading Puppeteer locally: bump the version and its `allowScripts` entry,
+  then `npx puppeteer browsers install chrome-headless-shell`. Production uses
+  the distro Chromium instead (`PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium`).
+
+## UI stack
+- Flux **free tier only**. No Flux Pro components (tabs, date picker,
+  searchable select/combobox, autocomplete, file upload, charts, accordion).
+- Admin + lecturer tables: PowerGrid with its Flux theme, for big lists
+  (students, lecturers, courses, reports).
+- Small settings lists (a handful of rows, mostly actions, e.g. academic
+  sessions): plain `flux:table` inside `.table-brand`, with a per-row
+  `flux:dropdown` Actions menu. Filters are whitelisted like any other input.
+- Student tables, notifications (`Flux::toast()`), buttons, inputs, modals: Flux.
+- Brand colour reaches Flux through `--color-accent*` in `resources/css/app.css`.
+- Notifications: Flux toasts only. `Flux::toast()`; before a full redirect use
+  `App\Support\Toast::next()` (shown on the next page). livewire-toaster is removed.
+- Preline is removed: no hs-* markup or HSStaticMethods. Alpine (bundled with Livewire)
+  covers small interactions. Skydash classes are removed too:
+  use Flux components, Tailwind utilities and the brand-* colours.
 
 ## Roles
 Admin, Lecturer, Student, KJ.
@@ -55,3 +96,9 @@ When fixing a security or performance finding:
 4. Commit test and fix together
 
 Never commit a fix without a test that would have caught it.
+
+What needs a test: security, performance (query budgets), logic (scoring,
+imports, department scoping) and bugs that could quietly come back.
+What doesn't: UI-only changes (layout, colour, copy, swapping markup for
+Flux components with the same wire bindings) and removing unused code or
+packages. Check those by opening the page.

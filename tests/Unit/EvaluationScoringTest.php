@@ -91,3 +91,31 @@ it('returns null for an order_no outside every section', function () {
         ->and(EvaluationScoring::sectionFor(13))->toBeNull()
         ->and(EvaluationScoring::sectionFor(-1))->toBeNull();
 });
+
+/*
+|--------------------------------------------------------------------------
+| bandTone() — colour role for a /60 score (same cut-offs as the bands)
+|--------------------------------------------------------------------------
+*/
+
+it('maps a score to its colour role', function (float $score, string $tone) {
+    expect(EvaluationScoring::bandTone($score))->toBe($tone);
+})->with([
+    [60.0,  'success'],
+    [37.0,  'success'], // Amat Baik starts here
+    [36.4,  'warning'], // rounds to 36 → Baik
+    [36.5,  'success'], // rounds to 37, same as performanceBand()
+    [25.0,  'warning'],
+    [24.49, 'danger'],
+    [0.0,   'danger'],
+]);
+
+it('agrees with performanceBand() on every whole score', function () {
+    foreach (range(0, 60) as $score) {
+        $band     = EvaluationScoring::performanceBand($score);
+        $expected = in_array($band, ['Cemerlang', 'Amat Baik'], true) ? 'success'
+            : ($band === 'Baik' ? 'warning' : 'danger');
+
+        expect(EvaluationScoring::bandTone($score))->toBe($expected, "score {$score}");
+    }
+});

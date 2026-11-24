@@ -133,12 +133,16 @@ class AdminDashboard extends Component
     {
         // v2: faculty now resolved via lecturers.faculty_id (was via departments,
         // which silently dropped every lecturer without a department).
-        $key = 'dashboard.faculty_rates.v2.' . implode('-', $ids);
+        // v3: cached as plain arrays, never objects. Laravel 13's cache config
+        // refuses to turn cached text back into objects (serializable_classes),
+        // so an object here would come back broken. The new key also skips any
+        // old v2 entry still holding objects.
+        $key = 'dashboard.faculty_rates.v3.' . implode('-', $ids);
 
         $rows = Cache::remember($key, now()->addMinutes(10), function () use ($ids) {
             $in = implode(',', array_fill(0, count($ids), '?'));
 
-            return DB::select("
+            $rows = DB::select("
             SELECT
                 sla.academic_sessions_id,
                 f.faculty_id,
@@ -161,11 +165,15 @@ class AdminDashboard extends Component
             AND UPPER(c.course_code) NOT LIKE 'J%'
             GROUP BY sla.academic_sessions_id, f.faculty_id, f.faculty_name
         ", array_merge($ids, $ids));
-        
+
+            return array_map(fn ($r) => (array) $r, $rows);
         });
 
+        // Back to objects here, so the rest of the page ($row->faculty_name,
+        // $row->rate, ...) is unchanged.
         return collect($rows)
-            ->map(function ($r) {
+            ->map(function (array $r) {
+                $r = (object) $r;
                 $r->rate = $r->expected > 0
                     ? round($r->completed / $r->expected * 100, 1) : 0;
                 return $r;

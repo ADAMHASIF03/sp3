@@ -2,55 +2,62 @@
 
 namespace App\Livewire\Lecturer;
 
+use App\Models\Department;
 use App\Models\Lecturer;
+use App\Support\DepartmentReportQuery;
 use App\Support\EvaluationScoring;
-use Illuminate\Validation\Rule;
-use Masmerise\Toaster\Toaster;
-use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Livewire\Attributes\Title;
 use Livewire\Component;
+use Flux\Flux;
 
+/**
+ * Lecturer dashboard.
+ *
+ * One block per ACTIVE session the lecturer teaches in, driven by the
+ * evaluation phase (not by dates — admin opens and closes evaluation by hand):
+ *
+ *   pending  evaluation_open = N, no evaluations yet  → check your course list
+ *   open     evaluation_open = Y                      → live scores + responses so far
+ *   closed   evaluation_open = N, evaluations exist   → final scores
+ *
+ * No response-rate target: stakeholders set none, so response numbers are
+ * shown as plain counts. The only thresholds are privacy rules (below).
+ *
+ * The page polls every 60 s (see the view), so when admin opens or closes
+ * evaluation, or new responses arrive, the banner and numbers update.
+ *
+ * Security: nothing here reads a client-writable property to decide WHOSE data
+ * to show or WHAT to reveal. The lecturer comes from auth() on every request;
+ * the thresholds are class constants. (They used to be public properties, so
+ * the browser could lower the 5-respondent minimum and un-withhold scores.)
+ */
 #[Title('Lecturer | Dashboard')]
 class LecturerDashboard extends Component
 {
-    public string $lecturerName = '';
-    public ?int $lecturerId = null;
-    public Collection $sessions;
+    /** Below this many respondents a course score is withheld (student anonymity). */
+    public const MIN_RESPONDENTS = 5;
 
-    public int $targetGood = 70;
-    public int $targetFair = 50;
+    /** Department average only when built from at least this many lecturers (colleague privacy). */
+    public const MIN_DEPT_LECTURERS = 3;
 
-    /** Below this many respondents, scores are withheld. */
-    public int $minRespondents = 5;
+    /** Department average cache lifetime; matches the 60 s poll. */
+    public const DEPT_CACHE_SECONDS = 60;
 
-    /** "My department" card. Client-writable — validated against the lecturer's own faculty on save. */
+    /** "My department" form. Client-writable — validated against the lecturer's own faculty on save. */
     public $departmentId = '';
 
     public function mount(): void
     {
-        $lecturer = DB::table('lecturers')
-            ->join('users', 'users.id', '=', 'lecturers.users_id')
-            ->where('lecturers.users_id', Auth::id())
-            ->select('lecturers.lecturer_id', 'users.name')
-            ->first();
-
-        if (! $lecturer) {
-            abort(403, 'Lecturer profile not found.');
-        }
-
-        $this->lecturerId   = $lecturer->lecturer_id;
-        $this->lecturerName = $lecturer->name;
-        $this->sessions     = $this->activeSessions();
-        $this->departmentId = $this->lecturerModel()->department_id ?? '';
+        $this->departmentId = $this->lecturer()->department_id ?? '';
     }
 
-    /* ---------- My department ---------- */
-
-    /** Always re-read from the logged-in user — never trust $lecturerId from the client. */
-    private function lecturerModel(): Lecturer
+    /** Always re-read from the logged-in user — never from a property. */
+    private function lecturer(): Lecturer
     {
         $lecturer = Auth::user()?->lecturer;
 
@@ -59,12 +66,14 @@ class LecturerDashboard extends Component
         return $lecturer;
     }
 
+    /* ---------- My department ---------- */
+
     public function saveDepartment()
     {
-        $lecturer = $this->lecturerModel();
+        $lecturer = $this->lecturer();
 
         if ($reason = $lecturer->departmentChangeBlockedReason()) {
-            Toaster::error($reason);
+            Flux::toast(variant: 'danger', text: $reason);
             return;
         }
 
@@ -81,7 +90,7 @@ class LecturerDashboard extends Component
         ]);
 
         if ((int) $lecturer->department_id === (int) $this->departmentId) {
-            Toaster::info('Tiada perubahan.');
+            Flux::toast(text: 'Tiada perubahan.');
             return;
         }
 
@@ -98,19 +107,26 @@ class LecturerDashboard extends Component
             'first_time'    => $isFirstTime,
         ]);
 
-        Toaster::success($isFirstTime ? 'Jabatan disimpan. Terima kasih!' : 'Jabatan dikemas kini.');
+        Flux::toast(variant: 'success', text: $isFirstTime ? 'Jabatan disimpan. Terima kasih!' : 'Jabatan dikemas kini.');
     }
 
-    private function activeSessions(): Collection
+    /* ---------- Sessions ---------- */
+
+    /** Active sessions this lecturer teaches in, each with phase, courses and summaries. */
+    private function activeSessions(Lecturer $lecturer): Collection
     {
+        // Sessions where the lecturer is in the pool OR has been chosen. In a
+        // student-selection session they may be in the pool with no students
+        // yet — the block then explains that (see the view) instead of
+        // the session silently missing.
         $sessions = DB::table('academic_sessions as s')
-            ->join('teaching_assignments as ta', 'ta.academic_sessions_id', '=', 's.academic_sessions_id')
             ->leftJoin('programme_types as pt', 'pt.id', '=', 's.programme_type_id')
-            ->where('ta.lecturer_id', $this->lecturerId)
             ->where('s.status', 'Y')
-            ->select('s.*', 'pt.name as programme_type')
+            ->where(fn ($q) => $q
+                ->whereIn('s.academic_sessions_id', DB::table('teaching_assignments')->where('lecturer_id', $lecturer->lecturer_id)->select('academic_sessions_id'))
+                ->orWhereIn('s.academic_sessions_id', DB::table('student_lecturer_assignments')->where('lecturer_id', $lecturer->lecturer_id)->select('academic_sessions_id')))
+            ->select('s.academic_sessions_id', 's.term', 's.academic_year', 's.session_code', 's.evaluation_open', 's.student_selection', 'pt.name as programme_type')
             ->distinct()
-            ->orderByRaw('s.programme_type_id IS NULL, s.programme_type_id')
             ->orderBy('s.academic_sessions_id')
             ->get();
 
@@ -119,44 +135,57 @@ class LecturerDashboard extends Component
         }
 
         $ids     = $sessions->pluck('academic_sessions_id')->all();
-        $courses = $this->courseRates($ids);
-        $today   = now()->startOfDay();
+        $courses = $this->courseRates($lecturer->lecturer_id, $ids);
 
-        return $sessions->map(function ($s) use ($courses, $today) {
+        // Sessions where evaluation has already run (any student, any lecturer):
+        // tells "closed" apart from "not opened yet" without dates.
+        $hasEvaluations = DB::table('evaluation')
+            ->whereIn('academic_sessions_id', $ids)
+            ->distinct()
+            ->pluck('academic_sessions_id')
+            ->flip();
+
+        $department = $lecturer->department;
+
+        return $sessions->map(function ($s) use ($courses, $hasEvaluations, $department) {
             $id = $s->academic_sessions_id;
 
-            $end = $s->end_date ? Carbon::parse($s->end_date)->startOfDay() : null;
-            $s->days_left = $end ? (int) $today->diffInDays($end, false) : null;
-
-            $lecStart = $s->pdp_start_date ? Carbon::parse($s->pdp_start_date)->startOfDay() : null;
-            $lecEnd   = $s->pdp_end_date   ? Carbon::parse($s->pdp_end_date)->startOfDay()   : null;
-
-            $s->total_weeks = ($lecStart && $lecEnd && $lecEnd->gt($lecStart))
-                ? (int) ceil($lecStart->diffInDays($lecEnd) / 7) : null;
-            $s->current_week = ($lecStart && $today->gte($lecStart))
-                ? (int) floor($lecStart->diffInDays($today) / 7) + 1 : 0;
-
-            $s->state = match (true) {
-                $s->days_left === null => 'unknown',
-                $s->days_left < 0      => 'overdue',
-                $s->days_left <= 14    => 'closing',
-                default                => 'open',
+            $s->phase = match (true) {
+                $s->evaluation_open === 'Y'      => 'open',
+                $hasEvaluations->has($id)        => 'closed',
+                default                          => 'pending',
             };
 
             $rows = $courses->get($id, collect());
-            $s->courses       = $rows;
-            $s->course_count  = $rows->count();
-            $s->expected      = (int) $rows->sum('expected');
-            $s->completed     = (int) $rows->sum('completed');
-            $s->students      = (int) $rows->sum('students');
-            $s->response_rate = $s->expected > 0
-                ? round($s->completed / $s->expected * 100, 1) : null;
+
+            $s->courses      = $rows;
+            $s->course_count = $rows->count();
+            $s->students     = (int) $rows->sum('students');
+            $s->expected     = (int) $rows->sum('expected');
+            $s->completed    = (int) $rows->sum('completed');
+            $s->response_rate = $s->expected > 0 ? round($s->completed / $s->expected * 100, 1) : null;
+
+            // My average: only courses whose score is shown (≥ MIN_RESPONDENTS).
+            $shown = $rows->filter(fn ($r) => $r->show_score);
+            $s->my_average     = $shown->isEmpty() ? null : round((float) $shown->avg('normalized'), 2);
+            $s->courses_scored = $shown->count();
+
+            $s->department = $department ? $this->departmentAverage($department, $id) : null;
+
+            // My average minus the department's, when both are shown.
+            $s->vs_department = $s->my_average !== null && $s->department && $s->department['visible']
+                ? round($s->my_average - $s->department['average'], 2)
+                : null;
 
             return $s;
         });
     }
 
-    private function courseRates(array $ids): Collection
+    /**
+     * Per course: paired students (expected), students who evaluated
+     * (completed), and the average score. Only this lecturer's own pairings.
+     */
+    private function courseRates(int $lecturerId, array $ids): Collection
     {
         $in = implode(',', array_fill(0, count($ids), '?'));
 
@@ -195,33 +224,58 @@ class LecturerDashboard extends Component
             GROUP BY sla.academic_sessions_id, c.course_id, c.course_code, c.course_name
             ORDER BY c.course_code
         ", array_merge(
-            [$this->lecturerId], $ids,
-            [$this->lecturerId], $ids,
-            [$this->lecturerId], $ids
+            [$lecturerId], $ids,
+            [$lecturerId], $ids,
+            [$lecturerId], $ids
         ));
 
         return collect($rows)
             ->map(function ($r) {
-                $r->rate = $r->expected > 0
-                    ? round($r->completed / $r->expected * 100, 1) : 0;
-                $r->normalized = $r->avg_score !== null
-                    ? EvaluationScoring::normalize((float) $r->avg_score) : null;
+                $r->expected   = (int) $r->expected;
+                $r->completed  = (int) $r->completed;
+                $r->rate       = $r->expected > 0 ? round($r->completed / $r->expected * 100, 1) : 0;
+                $r->normalized = $r->avg_score !== null ? EvaluationScoring::normalize((float) $r->avg_score) : null;
+                $r->show_score = $r->completed >= self::MIN_RESPONDENTS && $r->normalized !== null;
+
                 return $r;
             })
             ->groupBy('academic_sessions_id');
     }
 
+    /**
+     * The same number the KJ sees on Laporan Jabatan for this session
+     * (DepartmentReportQuery::summary over the same rows). Cached briefly so a
+     * room full of lecturers polling does not re-run it every minute each.
+     */
+    private function departmentAverage(Department $department, int $sessionId): array
+    {
+        $summary = Cache::remember(
+            "sp3:dept-avg:{$department->department_id}:{$sessionId}",
+            self::DEPT_CACHE_SECONDS,
+            fn () => DepartmentReportQuery::summary(DepartmentReportQuery::rows($department, $sessionId)->get()),
+        );
+
+        return $summary + [
+            'name'    => $department->name,
+            'visible' => $summary['average'] !== null && $summary['lecturers_scored'] >= self::MIN_DEPT_LECTURERS,
+        ];
+    }
+
     public function render()
     {
-        $lecturer = $this->lecturerModel()->loadMissing(['faculty', 'department']);
+        $lecturer = $this->lecturer()->loadMissing(['faculty', 'department', 'user']);
 
         return view('livewire.lecturer.lecturer-dashboard', [
-            'me'                  => $lecturer,
-            'departments'         => filled($lecturer->faculty_id)
+            'me'                => $lecturer,
+            'lecturerName'      => $lecturer->user?->name ?? '',
+            'sessions'          => $this->activeSessions($lecturer),
+            'departments'       => filled($lecturer->faculty_id)
                 ? $lecturer->selectableDepartments()->get(['department_id', 'code', 'name'])
                 : collect(),
-            'departmentBlocked'   => $lecturer->departmentChangeBlockedReason(),
-            'needsDepartment'     => filled($lecturer->faculty_id) && blank($lecturer->department_id),
+            'departmentBlocked' => $lecturer->departmentChangeBlockedReason(),
+            'needsDepartment'   => filled($lecturer->faculty_id) && blank($lecturer->department_id),
+            'minRespondents'    => self::MIN_RESPONDENTS,
+            'minDeptLecturers'  => self::MIN_DEPT_LECTURERS,
         ]);
     }
 }

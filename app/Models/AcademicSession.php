@@ -24,6 +24,14 @@ class AcademicSession extends Model
         'programme_type_id',
     ];
 
+    /**
+     * student_selection is NOT fillable: only the CLiC fetch sets it (every
+     * session it brings in uses student lecturer selection).
+     */
+    protected $casts = [
+        'student_selection' => 'boolean',
+    ];
+
     public function teachingAssignments(): HasMany
     {
         return $this->hasMany(Teaching_Assigment::class, 'academic_sessions_id', 'academic_sessions_id');

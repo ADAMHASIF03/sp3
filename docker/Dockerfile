@@ -8,12 +8,17 @@
 #   Build:    docker compose build
 # ---------------------------------------------------------------------------
 
-# Must match the PHP that composer.lock was resolved on. Herd and CI both run
-# 8.4, and the lock requires >= 8.4.1 — on 8.3 the app refuses to boot with
-# "Composer detected issues in your platform". 8.3 is also security-fixes-only
-# from 2026, so a new production system belongs on 8.4 regardless.
+# Versions: see "Versions" in CLAUDE.md. Change a major version there, here and
+# in .github/workflows/tests.yml together.
+#
+# PHP must match the PHP that composer.lock was resolved on (composer.json pins
+# the platform to 8.4.1). Herd and CI both run 8.4; on 8.3 the app refuses to
+# boot with "Composer detected issues in your platform".
+# Node 26 (LTS) is the same major as Herd and CI. Both images are bookworm,
+# so the node binary copied into the PHP image below runs on the same libc.
+# Patch releases need no edit: deploy builds with --pull.
 ARG PHP_VERSION=8.4
-ARG NODE_VERSION=22
+ARG NODE_VERSION=26
 
 
 # ---------------------------------------------------------------------------
@@ -63,8 +68,9 @@ COPY . .
 # resources/css/app.css reaches into it:
 #
 #   @import "../../vendor/livewire/flux/dist/flux.css";
+#   @import "../../vendor/power-components/livewire-powergrid/resources/css/base.css";
 #   @source "../../vendor/livewire/livewire/src";
-#   @source "../../vendor/masmerise/livewire-toaster/resources/views/*.blade.php";
+#   @source "../../vendor/livewire/flux/stubs/**/*.blade.php";
 #
 # The @source lines fail quietly — a glob that matches nothing just means those
 # classes get tree-shaken out, so the build passes and the UI is subtly wrong.
@@ -161,7 +167,8 @@ COPY docker/php/php.ini  /usr/local/etc/php/conf.d/zz-app.ini
 COPY docker/php/www.conf /usr/local/etc/php-fpm.d/zz-www.conf
 
 # Runtime JS deps. Production deps only — that's puppeteer (which Browsershot
-# require()s), chart.js and preline. Chromium download is skipped above.
+# require()s) and chart.js. Chromium download is skipped above: production uses
+# the distro chromium (PUPPETEER_EXECUTABLE_PATH), not Puppeteer's own copy.
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --no-audit --no-fund && npm cache clean --force
 

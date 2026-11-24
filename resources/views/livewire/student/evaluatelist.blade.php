@@ -1,205 +1,287 @@
 <div>
-	<!-- Table Section -->
+	{{--
+		Student → Courses to evaluate. (Flux free components only, no Flux Pro.)
+		Desktop (md+): one row per course; the course's lecturers are stacked
+		inside the Lecturer / Status / Actions cells. Every stacked line is a fixed
+		h-9 and every flux:table.cell has the same padding, so a lecturer's name,
+		status and button stay level across the three cells.
+		Phone: one card per course. Both read $courses from EvaluateList.
+	--}}
 	<div class="mx-auto max-w-[85rem] px-4 py-10 sm:px-6 lg:px-8 lg:py-14">
-		<div class="flex flex-col">
-			<div class="w-full">
-				<div class="w-full">
-					<div class="skydash-card overflow-hidden">
+		<flux:card class="overflow-hidden p-0">
 
-						<!-- Header -->
-                        <div class="grid gap-3 border-b px-6 py-4 md:flex md:items-center md:justify-between"
-                            style="border-color: var(--skydash-row-border);">
-                            <div>
-                                <h2 class="text-xl font-semibold text-gray-800 dark:text-neutral-200">Courses to Evaluate</h2>
-                                <p class="text-sm text-gray-600 dark:text-neutral-400">
-                                    Current Semester
-                                    {{ $currentAcademicSession ? "(Term {$currentAcademicSession->term}, {$currentAcademicSession->academic_year})" : "— no current Academic Session" }}
-                                </p>
-                            </div>
+			<!-- Header -->
+			<div class="grid gap-3 border-b border-zinc-200 px-6 py-4 md:flex md:items-center md:justify-between dark:border-white/10">
+				<div>
+					<flux:heading size="xl" level="2">Courses to Evaluate</flux:heading>
+					<flux:text class="mt-1">
+						Current Semester
+						{{ $currentAcademicSession ? "(Term {$currentAcademicSession->term}, {$currentAcademicSession->academic_year})" : "— no current Academic Session" }}
+					</flux:text>
+				</div>
 
-                            @if ($rows->isNotEmpty())
-                                @php $done = $rows->where('has_evaluated', true)->count(); @endphp
-                                <span class="pill pill-muted">{{ $done }} of {{ $rows->count() }} done</span>
-                            @endif
-                        </div>
+				@if ($courses->isNotEmpty())
+					{{-- Counted per course, so choosing another lecturer never adds to the total. --}}
+					<flux:badge color="zinc">{{ $doneCount }} of {{ $courses->count() }} {{ Str::plural('course', $courses->count()) }} done</flux:badge>
+				@endif
+			</div>
 
-                        @if ($currentAcademicSession && ! $evaluationOpen)
-                            <div class="border-b bg-amber-50 px-6 py-3 dark:bg-amber-900/20" style="border-color: var(--skydash-row-border);">
-                                <div class="flex items-start gap-x-2">
-                                    <svg class="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m9-.75a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9 3.75h.008v.008H12v-.008Z" />
-                                    </svg>
-                                    <p class="text-sm text-amber-800 dark:text-amber-200">
-                                        The evaluation period for this semester is not currently open.
-                                        Please check back later, or contact your faculty office if you think this is a mistake.
-                                    </p>
-                                </div>
-                            </div>
-                        @endif
+			@if ($currentAcademicSession && ! $evaluationOpen)
+				{{-- py-4 (not pt-4): space below too, so the notice doesn't sit on the table's navy header. --}}
+				<div class="px-6 py-4">
+					<flux:callout color="amber" icon="exclamation-circle">
+						<flux:callout.text>
+							The evaluation period for this semester is not currently open.
+							Please check back later, or contact your faculty office if you think this is a mistake.
+						</flux:callout.text>
+					</flux:callout>
+				</div>
+			@endif
 
-						@if ($rows && $rows->count() > 0)
+			@if ($courses->isNotEmpty())
 
-							<!-- ============ DESKTOP TABLE (md and up) ============ -->
-							<div class="hidden overflow-x-auto md:block">
-								<table class="skydash-table">
-									<thead class="skydash-thead">
-										<tr>
-											<th scope="col" class="text-left">Courses Code</th>
-											<th scope="col" class="text-left">Courses Name</th>
-											<th scope="col" class="text-left">Lecturer</th>
-											<th scope="col" class="text-left">Status</th>
-											<th scope="col" class="text-left">Actions</th>
-										</tr>
-									</thead>
+				<!-- ============ DESKTOP TABLE (md and up): one row per course ============ -->
+				<div class="table-brand hidden md:block">
+					<flux:table>
+						<flux:table.columns>
+							<flux:table.column>Course Code</flux:table.column>
+							<flux:table.column>Course Name</flux:table.column>
+							<flux:table.column>Lecturer</flux:table.column>
+							<flux:table.column>Status</flux:table.column>
+							<flux:table.column>Actions</flux:table.column>
+						</flux:table.columns>
 
-									<tbody class="skydash-tbody">
-										@foreach ($rows as $row)
-											<tr wire:key="row-{{ $row['enrollment']->course_id }}-{{ $row['lecturer_id'] ?? 'none' }}">
+						<flux:table.rows>
+							@foreach ($courses as $course)
+								@php
+									$chooseUrl = route('student.chooselecturers', ['course_id' => $course['course_id']]);
+								@endphp
+								<flux:table.row wire:key="row-{{ $course['course_id'] }}">
 
-												<td class="h-px w-auto whitespace-nowrap">
-													<span class="text-sm font-semibold text-gray-800 dark:text-neutral-200">
-														{{ $row['enrollment']->course->course_code ?? 'N/A' }}
-													</span>
-												</td>
+									<flux:table.cell variant="strong" class="align-top">
+										<div class="flex min-h-9 items-center">{{ $course['code'] }}</div>
+									</flux:table.cell>
 
-												<td class="skydash-td--wrap h-px max-w-[28rem]">
-													<span class="text-sm font-semibold text-gray-800 dark:text-neutral-200">
-														{{ $row['enrollment']->course->course_name ?? 'N/A' }}
-													</span>
-												</td>
+									<flux:table.cell variant="strong" class="max-w-[28rem] whitespace-normal align-top">
+										<div class="flex min-h-9 items-center">{{ $course['name'] }}</div>
 
-												<td class="skydash-td--wrap h-px max-w-[20rem]">
-													<span class="text-sm text-gray-800 dark:text-neutral-200">
-														{{ $row['lecturer_name'] ?? 'No lecturer assigned' }}
-													</span>
-												</td>
+										{{-- Course-level action: belongs to the course, not to any one lecturer. --}}
+										@if ($course['can_change'])
+											<flux:link :href="$chooseUrl" wire:navigate class="text-xs">Add or change lecturers</flux:link>
+										@endif
+									</flux:table.cell>
 
-												<td class="h-px w-auto whitespace-nowrap">
-													@if (! $row['assignment'])
-                                                        <span class="pill pill-warning">No lecturer assigned</span>
-                                                    @elseif ($row['has_evaluated'])
-                                                        <span class="pill pill-success">Completed</span>
-                                                    @elseif (! $evaluationOpen)
-                                                        <span class="pill pill-muted">Evaluation closed</span>
-                                                    @else
-                                                        <span class="pill pill-muted">Pending</span>
-                                                    @endif
-												</td>
-
-												<td class="h-px w-auto whitespace-nowrap">
-													@if (! $row['assignment'])
-                                                    <span class="text-sm text-gray-500 dark:text-neutral-400">Not available yet</span>
-                                                    @elseif ($row['has_evaluated'])
-                                                    <span class="text-sm text-gray-500 dark:text-neutral-400">Thank you</span>
-                                                    @elseif (! $evaluationOpen)
-                                                    <span class="text-sm text-gray-500 dark:text-neutral-400">Evaluation closed</span>
-                                                    @else
-                                                    <a href="{{ route('student.addevaluation', [
-                                                        'course_id'            => $row['enrollment']->course_id,
-                                                        'academic_sessions_id' => $row['enrollment']->academic_sessions_id,
-                                                        'lecturer_id'          => $row['lecturer_id'],
-                                                    ]) }}" wire:navigate
-                                                    class="inline-flex items-center gap-x-1.5 rounded-lg bg-brand-800 px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-900 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2">
-                                                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5"
-                                                        stroke="currentColor" class="size-4">
-                                                        <path stroke-linecap="round" stroke-linejoin="round"
-                                                        d="M16.862 4.487l1.687-1.688a1.875 1.875 0 1 1 2.652 2.652L10.582 16.07a4.5 4.5 0 0 1-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 0 1 1.13-1.897l8.932-8.931Z" />
-                                                    </svg>
-                                                    Evaluate
-                                                    </a>
-                                                    @endif
-												</td>
-											</tr>
-										@endforeach
-									</tbody>
-								</table>
-							</div>
-
-							<!-- ============ MOBILE CARDS (below md) ============ -->
-							<div class="divide-y divide-line md:hidden">
-								@foreach ($rows as $row)
-									<div class="p-4" wire:key="card-{{ $row['enrollment']->course_id }}-{{ $row['lecturer_id'] ?? 'none' }}">
-										<div class="flex items-start justify-between gap-3">
-											<div class="min-w-0">
-												<p class="text-[13.5px] font-semibold text-ink dark:text-neutral-200">
-													{{ $row['enrollment']->course->course_name ?? 'N/A' }}
-												</p>
-												<p class="mt-0.5 text-xs text-muted">
-													{{ $row['enrollment']->course->course_code ?? 'N/A' }}
-												</p>
+									@if ($course['total'] === 0)
+										{{-- Nobody chosen / assigned yet: a single line. --}}
+										<flux:table.cell class="align-top">
+											<div class="flex h-9 items-center">
+												{{ $course['state'] === 'choose' ? 'No lecturer chosen yet' : 'No lecturer assigned' }}
 											</div>
+										</flux:table.cell>
 
-											@if (! $row['assignment'])
-                                            <span class="pill pill-warning">Pending</span>
-                                            @elseif ($row['has_evaluated'])
-                                            <span class="pill pill-success">Done</span>
-                                            @elseif (! $evaluationOpen)
-                                            <span class="pill pill-muted">Closed</span>
-                                            @else
-                                            <span class="pill pill-muted">To do</span>
-                                            @endif
-										</div>
+										<flux:table.cell class="align-top">
+											<div class="flex h-9 items-center">
+												@if ($course['state'] === 'waiting')
+													<flux:badge size="sm" color="zinc">No lecturer assigned</flux:badge>
+												@elseif ($evaluationOpen)
+													<flux:badge size="sm" color="blue">Choose your lecturers</flux:badge>
+												@else
+													<flux:badge size="sm" color="zinc">Evaluation closed</flux:badge>
+												@endif
+											</div>
+										</flux:table.cell>
 
-										<div class="mt-3">
-											<p class="text-xs font-semibold uppercase leading-4 tracking-[0.04em] text-muted">Lecturer</p>
-											<p class="mt-0.5 text-[13.5px] text-ink dark:text-neutral-300">
-												{{ $row['lecturer_name'] ?? 'Not assigned' }}
-											</p>
-										</div>
+										<flux:table.cell class="align-top">
+											<div class="flex h-9 items-center">
+												@if ($course['state'] === 'choose' && $evaluationOpen)
+													<flux:button variant="primary" size="sm" :href="$chooseUrl" wire:navigate>Choose lecturers</flux:button>
+												@elseif ($course['state'] === 'waiting')
+													Not available yet
+												@else
+													Evaluation closed
+												@endif
+											</div>
+										</flux:table.cell>
+									@else
+										{{-- One stacked line per lecturer, same height in all three cells. --}}
+										<flux:table.cell variant="strong" class="align-top">
+											<ul class="flex flex-col gap-1">
+												@foreach ($course['lecturers'] as $lecturer)
+													<li wire:key="row-{{ $course['course_id'] }}-name-{{ $lecturer['lecturer_id'] }}"
+														class="flex h-9 items-center font-normal">
+														{{ $lecturer['name'] }}
+													</li>
+												@endforeach
+											</ul>
+										</flux:table.cell>
 
-										<div class="mt-4">
-											@if (! $row['assignment'])
-                                            <p class="rounded-lg bg-canvas px-3.5 py-2.5 text-[13.5px] leading-[1.4] text-muted dark:bg-neutral-800">
-                                                No lecturer has been assigned to this course yet. Check back later, or contact the administrator if this seems wrong.
-                                            </p>
-                                            @elseif ($row['has_evaluated'])
-                                            <p class="rounded-lg bg-canvas px-3.5 py-2.5 text-[13.5px] text-muted dark:bg-neutral-800">
-                                                You have submitted this evaluation. Thank you for your feedback.
-                                            </p>
-                                            @elseif (! $evaluationOpen)
-                                            <p class="rounded-lg bg-canvas px-3.5 py-2.5 text-[13.5px] text-muted dark:bg-neutral-800">
-                                                The evaluation period is not currently open for this semester.
-                                            </p>
-                                            @else
-                                            <a href="{{ route('student.addevaluation', [
-                                                    'course_id'            => $row['enrollment']->course_id,
-                                                    'academic_sessions_id' => $row['enrollment']->academic_sessions_id,
-                                                    'lecturer_id'          => $row['lecturer_id'],
-                                                ]) }}" wire:navigate class="inline-flex w-full items-center justify-center rounded-lg bg-brand-800 px-4 py-2.5 text-[13.5px] font-semibold text-white transition hover:bg-brand-900 sm:w-auto">
-                                                Evaluate
-                                            </a>
-                                            @endif
-										</div>
-									</div>
-								@endforeach
+										<flux:table.cell class="align-top">
+											<ul class="flex flex-col gap-1">
+												@foreach ($course['lecturers'] as $lecturer)
+													<li wire:key="row-{{ $course['course_id'] }}-status-{{ $lecturer['lecturer_id'] }}"
+														class="flex h-9 items-center">
+														@if ($lecturer['evaluated'])
+															<flux:badge size="sm" color="green">Completed</flux:badge>
+														@elseif (! $evaluationOpen)
+															<flux:badge size="sm" color="zinc">Evaluation closed</flux:badge>
+														@else
+															<flux:badge size="sm" color="amber">Pending</flux:badge>
+														@endif
+													</li>
+												@endforeach
+											</ul>
+										</flux:table.cell>
+
+										<flux:table.cell class="align-top">
+											<ul class="flex flex-col gap-1">
+												@foreach ($course['lecturers'] as $lecturer)
+													@php
+														$evaluateUrl = route('student.addevaluation', [
+															'course_id'            => $course['course_id'],
+															'academic_sessions_id' => $course['session_id'],
+															'lecturer_id'          => $lecturer['lecturer_id'],
+														]);
+													@endphp
+													<li wire:key="row-{{ $course['course_id'] }}-action-{{ $lecturer['lecturer_id'] }}"
+														class="flex h-9 items-center">
+														@if ($lecturer['evaluated'])
+															Thank you
+														@elseif (! $evaluationOpen)
+															Evaluation closed
+														@else
+															<flux:button variant="primary" size="sm" icon="pencil-square"
+																:href="$evaluateUrl" wire:navigate
+																aria-label="Evaluate {{ $lecturer['name'] }}">Evaluate</flux:button>
+														@endif
+													</li>
+												@endforeach
+											</ul>
+										</flux:table.cell>
+									@endif
+								</flux:table.row>
+							@endforeach
+						</flux:table.rows>
+					</flux:table>
+				</div>
+
+				<!-- Footer (desktop) -->
+				<div class="hidden border-t border-zinc-200 px-6 py-4 md:block dark:border-white/10">
+					<flux:text>
+						Showing
+						<span class="ml-1 font-semibold text-zinc-800 dark:text-white">{{ $courses->count() }}</span>
+						<span class="ml-1">{{ Str::plural('course', $courses->count()) }}</span>
+					</flux:text>
+				</div>
+
+			@else
+				<!-- Empty State -->
+				<div class="p-8 text-center">
+					<flux:icon.book-open class="mx-auto mb-4 size-12 text-zinc-300 dark:text-zinc-600" />
+					<flux:heading size="lg">No courses to evaluate</flux:heading>
+					<flux:text class="mx-auto mt-1 max-w-md">
+						You have no course enrolments for the current academic session. Contact the administrator if this seems incorrect.
+					</flux:text>
+				</div>
+			@endif
+		</flux:card>
+
+		<!-- ============ PHONE: one card per course (below md) ============ -->
+		@if ($courses->isNotEmpty())
+			<div class="md:hidden">
+				@foreach ($courses as $course)
+					@php
+						$chooseUrl = route('student.chooselecturers', ['course_id' => $course['course_id']]);
+					@endphp
+					<flux:card wire:key="card-course-{{ $course['course_id'] }}" class="mt-4"
+						role="region" aria-labelledby="card-course-{{ $course['course_id'] }}-name">
+
+						<div class="flex items-start justify-between gap-3">
+							<div class="min-w-0">
+								<flux:text size="sm" class="font-semibold uppercase tracking-[0.04em]">{{ $course['code'] }}</flux:text>
+								<flux:heading size="lg" level="3" id="card-course-{{ $course['course_id'] }}-name">{{ $course['name'] }}</flux:heading>
 							</div>
+
+							<div class="shrink-0">
+								@switch ($course['state'])
+									@case ('choose')
+										@if ($evaluationOpen)
+											<flux:badge size="sm" color="amber">To choose</flux:badge>
+										@else
+											<flux:badge size="sm" color="zinc">Closed</flux:badge>
+										@endif
+										@break
+									@case ('waiting')
+										<flux:badge size="sm" color="amber">No lecturer yet</flux:badge>
+										@break
+									@case ('todo')
+										@if ($evaluationOpen)
+											<flux:badge size="sm" color="zinc">{{ $course['done'] }} of {{ $course['total'] }} evaluated</flux:badge>
+										@else
+											<flux:badge size="sm" color="zinc">Closed</flux:badge>
+										@endif
+										@break
+									@default
+										<flux:badge size="sm" color="green">Completed</flux:badge>
+								@endswitch
+							</div>
+						</div>
+
+						@if ($course['state'] === 'choose')
+							@if ($evaluationOpen)
+								<div class="mt-3 flex flex-col gap-3">
+									<flux:text>Who taught you this course?</flux:text>
+									<flux:button variant="primary" class="w-full" :href="$chooseUrl" wire:navigate>Choose lecturers</flux:button>
+								</div>
+							@else
+								<flux:text class="mt-3">The evaluation period is not currently open.</flux:text>
+							@endif
+
+						@elseif ($course['state'] === 'waiting')
+							<flux:text class="mt-3">
+								No lecturer has been assigned to this course yet. Check back later, or contact the administrator if this seems wrong.
+							</flux:text>
 
 						@else
-							<!-- Empty State -->
-							<div class="p-8 text-center">
-								<svg class="mx-auto mb-4 size-12 text-line" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-									<path stroke-linecap="round" stroke-linejoin="round"
-										d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.746 0 3.332.477 4.5 1.253v13C19.832 18.477 18.246 18 16.5 18c-1.746 0-3.332.477-4.5 1.253z"/>
-								</svg>
-								<p class="text-[15px] font-semibold text-ink dark:text-white">No courses to evaluate</p>
-								<p class="mx-auto mt-1 max-w-md text-[13.5px] text-muted">
-									You have no course enrolments for the current academic session. Contact the administrator if this seems incorrect.
-								</p>
-							</div>
-                        @endif
-						<!-- Footer -->
-						<div class="grid gap-3 border-t px-6 py-4 md:flex md:items-center md:justify-between"
-							style="border-color: var(--skydash-row-border);">
-							<p class="text-sm text-gray-600 dark:text-neutral-400">
-								Showing
-								<span class="ml-1 font-semibold text-gray-800 dark:text-neutral-200">{{ $rows->count() }}</span>
-								<span class="ml-1">{{ Str::plural('result', $rows->count()) }}</span>
-							</p>
-						</div>
-						<!-- End Footer -->
-					</div>
-				</div>
+							<ul class="mt-3 divide-y divide-zinc-200 dark:divide-white/10">
+								@foreach ($course['lecturers'] as $lecturer)
+									@php
+										$evaluateUrl = route('student.addevaluation', [
+											'course_id'            => $course['course_id'],
+											'academic_sessions_id' => $course['session_id'],
+											'lecturer_id'          => $lecturer['lecturer_id'],
+										]);
+									@endphp
+									<li wire:key="card-course-{{ $course['course_id'] }}-lecturer-{{ $lecturer['lecturer_id'] }}"
+										class="flex items-center justify-between gap-3 py-2.5">
+										<flux:text variant="strong" class="min-w-0 break-words">{{ $lecturer['name'] }}</flux:text>
+
+										<span class="shrink-0">
+											@if ($lecturer['evaluated'])
+												<flux:text color="green" inline class="inline-flex items-center gap-1">
+													<flux:icon.check variant="micro" />
+													Evaluated
+												</flux:text>
+											@elseif ($evaluationOpen)
+												<flux:button variant="primary" size="sm" :href="$evaluateUrl" wire:navigate
+													aria-label="Evaluate {{ $lecturer['name'] }}">Evaluate</flux:button>
+											@else
+												<flux:text inline>Closed</flux:text>
+											@endif
+										</span>
+									</li>
+								@endforeach
+							</ul>
+
+							{{-- Course-level action: belongs to the course, not to any one lecturer. --}}
+							@if ($course['can_change'])
+								<div class="mt-2 border-t border-zinc-200 pt-3 dark:border-white/10">
+									<flux:button class="w-full" :href="$chooseUrl" wire:navigate>Add or change lecturers</flux:button>
+								</div>
+							@endif
+						@endif
+					</flux:card>
+				@endforeach
 			</div>
-		</div>
+		@endif
 	</div>
 </div>

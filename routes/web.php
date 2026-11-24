@@ -21,8 +21,8 @@ use App\Livewire\Admin\Report\ViewReport;
 use App\Livewire\Admin\Student\StudentList;
 use App\Livewire\Admin\Student\StudentShow;
 use App\Livewire\Admin\Import\ImportCsv;
+use App\Livewire\Admin\Clic\ClicFetch;
 use App\Livewire\Admin\Department\DepartmentList;
-use App\Livewire\Admin\AdminHelpVideo;
 
 
 //roles lecturer
@@ -41,6 +41,7 @@ use App\Livewire\Lecturer\DepartmentViewReport;
 use App\Livewire\Student\StudentDashboard;
 use App\Livewire\Student\AddEvaluation;
 use App\Livewire\Student\EvaluateList;
+use App\Livewire\Student\ChooseLecturers;
 use App\Livewire\Student\StudentHelpContact;
 use App\Livewire\Student\StudentHelpQuestion;
 use App\Livewire\Student\StudentHelpVideo;
@@ -119,8 +120,7 @@ Route::middleware(['auth','admin'])->group(function(){
     Route::get('/admin/faculty/facultylist', FacultyList::class)->name('admin.faculty.list');
     Route::get('/admin/programme/programmelist', ProgrammeList::class)->name('admin.programme.list');
     Route::get('/admin/courses/courseslist', CoursesList::class)->name('admin.courses.list');
-    Route::get('/admin/department/departmentlist', DepartmentList::class)
-    ->name('admin.department.list');
+    Route::get('/admin/department/departmentlist', DepartmentList::class)->name('admin.department.list');
     Route::get('/admin/academic-session/academicsessionlist', AcademicSessionList::class)->name('admin.academic-session.list');
     Route::get('/admin/lecturer/lecturerlist', LecturerList::class)->name('admin.lecturer.list');
     Route::get('/admin/lecturer/{lecturer:lecturer_id}', LecturerShow::class)->name('admin.lecturer.show');
@@ -129,31 +129,8 @@ Route::middleware(['auth','admin'])->group(function(){
     Route::get('/admin/report/reportlist', ReportList::class)->name('admin.report.list');
     Route::get('/admin/report/viewreport/{lecturer_id}/{course_id}/{academic_sessions_id}', ViewReport::class)->name('admin.report.view');
     Route::get('/admin/import/csv', ImportCsv::class)->name('admin.import.csv');
+    Route::get('/admin/import/clic', ClicFetch::class)->name('admin.import.clic');
 
-    //help desk
-    Route::get('/admin/help/manual', function () {
-    $path = storage_path('app/manual-book/admin-manual.pdf'); // atau nama file admin punya
-
-        abort_unless(file_exists($path), 404, 'Manual belum dimuat naik.');
-
-        return response()->file($path, [
-            'Content-Type' => 'application/pdf',
-            'Content-Disposition' => 'inline; filename="admin-manual.pdf"',
-        ]);
-
-    })->name('admin.help.manual');
-
-    Route::get('/admin/help/video', AdminHelpVideo::class)->name('admin.help.video');
-
-    Route::get('/admin/help/video/stream', function () {
-        $path = storage_path('app/manual-video/admin-manual.mp4');
-
-        abort_unless(file_exists($path), 404, 'Video belum dimuat naik.');
-
-        return response()->file($path, [
-            'Content-Type' => 'video/mp4',
-        ]);
-    })->name('admin.help.video.stream');
 });
 
 // lecturer.department: a lecturer with no department is sent to the dashboard to
@@ -204,6 +181,9 @@ Route::middleware(['auth','student'])->group(function(){
 
     Route::get('/student/dashboard',StudentDashboard::class)->name('student.dashboard');
     Route::get('/student/evaluatelist',Evaluatelist::class)->name('student.evaluatelist');
+    Route::get('/student/choose-lecturers/{course_id}', ChooseLecturers::class)
+        ->whereNumber('course_id')
+        ->name('student.chooselecturers');
     Route::get('/student/addevaluation/{course_id}/{academic_sessions_id}/{lecturer_id}', AddEvaluation::class)
         ->name('student.addevaluation');
 

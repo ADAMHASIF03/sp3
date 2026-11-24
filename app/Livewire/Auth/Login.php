@@ -104,6 +104,15 @@ class Login extends Component
             ]);
         }
 
+        if ($user->isDeactivated()) {
+            // No code is sent and no step is unlocked for a switched-off account.
+            $this->hitRateLimiter();
+
+            throw ValidationException::withMessages([
+                'identifier' => __('This account is no longer active. Contact the SP3 administrator if you think this is a mistake.'),
+            ]);
+        }
+
         $this->resolvedUserId = $user->id;
         $this->maskedEmail    = LoginCodeService::maskEmail($user->email);
         $this->notice         = '';
@@ -126,6 +135,9 @@ class Login extends Component
 
         $this->validate(['password' => 'required|string']);
         $this->ensureIsNotRateLimited();
+
+        // Deactivated between "identify" and here → 403 (resolvedUser()).
+        $this->resolvedUser();
 
         if (! Auth::attempt(['id' => $this->resolvedUserId, 'password' => $this->password], $this->remember)) {
             $this->hitRateLimiter();
@@ -280,12 +292,24 @@ class Login extends Component
             : $issue->message();
     }
 
-    /** The account this component is working on. 403 if it vanished mid-flow. */
+    /**
+     * The account this component is working on. 403 if it vanished or was
+     * switched off mid-flow.
+     *
+     * Every step after identify() resolves the account through here — login(),
+     * forgotPassword(), resendCode(), verifyCode(), setPassword() — so the
+     * deactivation check belongs here rather than repeated in each of them.
+     *
+     * identify() raises a friendly validation message instead, because there
+     * the account was already off when the user arrived. By this point it was
+     * live when the flow started, so being switched off mid-flow is an abort
+     * rather than something to explain on the form.
+     */
     protected function resolvedUser(): User
     {
         $user = User::find($this->resolvedUserId);
 
-        abort_unless($user, 403);
+        abort_unless($user && ! $user->isDeactivated(), 403);
 
         return $user;
     }

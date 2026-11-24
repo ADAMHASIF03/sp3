@@ -22,200 +22,153 @@
         'verify'       => __('Enter the code we emailed you'),
         'set-password' => __('Choose a password'),
     };
-
-    $field = 'w-full min-h-11 rounded-lg border-[1.5px] border-line bg-white px-3.5 py-3 text-[15px] text-ink outline-none transition focus:border-brand-500 focus:ring-[3px] focus:ring-brand-500/25 dark:border-neutral-700 dark:bg-neutral-800 dark:text-white';
-    $label = 'text-[13px] font-semibold text-text-2 dark:text-neutral-300';
-    $primary = 'min-h-12 w-full rounded-lg bg-brand-800 px-4 py-3.5 text-[15px] font-semibold text-white transition hover:bg-brand-900 disabled:opacity-60';
 @endphp
 
+{{-- Sign-in card. Flux free components; every wire:model / wire:submit /
+     wire:click target is the same as before the redesign. Flux buttons show
+     their own spinner while their action runs. --}}
 <div>
     {{-- ============ CARD HEADER ============ --}}
     <div class="px-7 pt-6">
         <div class="flex items-center justify-between gap-4">
-            <h1 class="font-serif text-[21px] font-semibold text-ink dark:text-white">
-                {{ $heading }}
-            </h1>
+            <flux:heading size="xl" level="1" class="font-serif">{{ $heading }}</flux:heading>
 
-            <div class="flex items-center gap-1.5">
+            {{-- Step dots (no Flux equivalent). --}}
+            <div class="flex items-center gap-1.5" aria-hidden="true">
                 @for ($i = 1; $i <= $totalSteps; $i++)
                     @if ($i > 1)
                         <span class="h-0.5 w-4 bg-line"></span>
                     @endif
-                    <span class="flex size-[22px] items-center justify-center rounded-full text-[11px] font-semibold
-                        @if ($i < $currentStep) bg-success text-white
-                        @elseif ($i === $currentStep) bg-brand-800 text-white
-                        @else border-[1.5px] border-line text-muted @endif">
-                        {{ $i < $currentStep ? '✓' : $i }}
+                    <span @class([
+                        'flex size-[22px] items-center justify-center rounded-full text-[11px] font-semibold',
+                        'bg-success text-white' => $i < $currentStep,
+                        'bg-brand-800 text-white' => $i === $currentStep,
+                        'border-[1.5px] border-line text-muted' => $i > $currentStep,
+                    ])>
+                        @if ($i < $currentStep)
+                            <flux:icon.check variant="micro" class="size-3" />
+                        @else
+                            {{ $i }}
+                        @endif
                     </span>
                 @endfor
             </div>
         </div>
 
-        <p class="mt-1 text-[13px] text-muted">
+        <flux:text class="mt-1">
             {{ __('Step :current of :total', ['current' => $currentStep, 'total' => $totalSteps]) }} — {{ $subheading }}
-        </p>
+        </flux:text>
     </div>
 
-    <div class="flex flex-col gap-[18px] px-7 pb-7 pt-[22px]">
+    <div class="flex flex-col gap-5 px-7 pb-7 pt-5">
 
         {{-- Non-error feedback, e.g. "we sent a code to ab•••@uis.edu.my". --}}
         @if ($notice)
-            <p class="rounded-lg border border-brand-500/30 bg-brand-500/5 px-3.5 py-3 text-[13.5px] leading-[1.5] text-text-2 dark:border-brand-300/30 dark:text-neutral-300">
-                {{ $notice }}
-            </p>
+            <flux:callout icon="information-circle" color="blue">
+                <flux:callout.text>{{ $notice }}</flux:callout.text>
+            </flux:callout>
         @endif
 
         {{-- ===== STEP 1: IDENTIFY ===== --}}
         @if ($step === 'identify')
-            <form wire:submit="identify" class="flex flex-col gap-[18px]">
-                <div class="flex flex-col gap-2">
-                    <label for="identifier" class="{{ $label }}">
-                        {{ __('Matric number, staff number, or university email') }}
-                    </label>
-                    <input id="identifier" wire:model="identifier" type="text" required autofocus autocomplete="username"
-                           placeholder="{{ __('e.g. 23BE02223') }}" class="{{ $field }}" />
-                    <p class="text-xs text-muted">{{ __('As printed on your student or staff card.') }}</p>
-                    @error('identifier')
-                        <p class="text-sm text-danger">{{ $message }}</p>
-                    @enderror
-                </div>
+            <form wire:submit="identify" class="flex flex-col gap-5">
+                <flux:input wire:model="identifier" type="text" required autofocus autocomplete="username"
+                    :label="__('Matric number, staff number, or university email')"
+                    :placeholder="__('e.g. 23BE02223')"
+                    :description:trailing="__('As printed on your student or staff card.')" />
 
-                <button type="submit" wire:loading.attr="disabled" wire:target="identify" class="{{ $primary }}">
-                    <span wire:loading.remove wire:target="identify">{{ __('Continue') }}</span>
-                    <span wire:loading wire:target="identify">{{ __('Checking…') }}</span>
-                </button>
+                <flux:button type="submit" variant="primary" class="w-full">{{ __('Continue') }}</flux:button>
             </form>
         @endif
 
         {{-- ===== IDENTITY CHIP (every step after the first) ===== --}}
         @if ($step !== 'identify' && $maskedEmail)
-            <div class="flex items-center gap-2.5 rounded-lg border border-line bg-canvas px-3.5 py-2.5 dark:border-neutral-700 dark:bg-neutral-800">
-                <span class="flex size-[30px] shrink-0 items-center justify-center rounded-full bg-brand-800 text-xs font-semibold text-white">
-                    &#9993;
+            <div class="flex items-center gap-3 rounded-lg border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 dark:border-white/10 dark:bg-white/5">
+                <span class="flex size-8 shrink-0 items-center justify-center rounded-full bg-brand-800 text-white">
+                    <flux:icon.envelope variant="micro" class="size-4" />
                 </span>
                 <div class="min-w-0">
-                    <p class="truncate text-[13.5px] font-semibold text-ink dark:text-white">{{ $maskedEmail }}</p>
-                    <p class="text-xs text-muted">{{ __('University email on file') }}</p>
+                    <flux:heading class="truncate">{{ $maskedEmail }}</flux:heading>
+                    <flux:text class="text-xs">{{ __('University email on file') }}</flux:text>
                 </div>
             </div>
         @endif
 
         {{-- ===== STEP 2a: PASSWORD ===== --}}
         @if ($step === 'password')
-            <form wire:submit="login" class="flex flex-col gap-[18px]">
-                <div class="flex flex-col gap-2">
-                    <label for="password" class="{{ $label }}">{{ __('Password') }}</label>
-                    <input id="password" wire:model="password" type="password" required autofocus autocomplete="current-password"
-                           placeholder="{{ __('Your e-Soal Selidik password') }}" class="{{ $field }}" />
-                    @error('password')
-                        <p class="text-sm text-danger">{{ $message }}</p>
-                    @enderror
-                </div>
+            <form wire:submit="login" class="flex flex-col gap-5">
+                <flux:input wire:model="password" type="password" viewable required autofocus autocomplete="current-password"
+                    :label="__('Password')"
+                    :placeholder="__('Your e-Soal Selidik password')" />
 
-                <label class="flex items-center gap-2 text-sm text-text-2 dark:text-neutral-300">
-                    <input wire:model="remember" type="checkbox" class="size-4 rounded accent-brand-800" />
-                    {{ __('Remember me') }}
-                </label>
+                <flux:checkbox wire:model="remember" :label="__('Remember me')" />
 
-                <button type="submit" wire:loading.attr="disabled" wire:target="login" class="{{ $primary }}">
-                    <span wire:loading.remove wire:target="login">{{ __('Sign in') }}</span>
-                    <span wire:loading wire:target="login">{{ __('Signing in…') }}</span>
-                </button>
+                <flux:button type="submit" variant="primary" class="w-full">{{ __('Sign in') }}</flux:button>
 
-                <div class="flex items-center justify-between gap-3 text-[12.5px]">
-                    <button type="button" wire:click="back" class="text-brand-800 hover:underline dark:text-brand-300">
-                        &larr; {{ __('Not you?') }}
-                    </button>
-                    <button type="button" wire:click="forgotPassword" wire:loading.attr="disabled" wire:target="forgotPassword"
-                            class="text-brand-800 hover:underline disabled:opacity-60 dark:text-brand-300">
-                        <span wire:loading.remove wire:target="forgotPassword">{{ __('Forgot your password?') }}</span>
-                        <span wire:loading wire:target="forgotPassword">{{ __('Sending…') }}</span>
-                    </button>
+                <div class="flex items-center justify-between gap-3">
+                    <flux:button size="sm" variant="ghost" icon="arrow-left" wire:click="back">{{ __('Not you?') }}</flux:button>
+                    <flux:button size="sm" variant="ghost" wire:click="forgotPassword">{{ __('Forgot your password?') }}</flux:button>
                 </div>
             </form>
         @endif
 
         {{-- ===== STEP 2b: VERIFY CODE ===== --}}
         @if ($step === 'verify')
-            <form wire:submit="verifyCode" class="flex flex-col gap-[18px]">
-                <p class="rounded-lg border border-line bg-canvas px-3.5 py-3 text-[13.5px] leading-[1.5] text-text-2 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-300">
-                    @if ($intent === 'reset')
-                        {{ __('To reset your password, enter the 6-digit code we just emailed you.') }}
-                    @else
-                        {{ __('This account has not been activated yet. Enter the 6-digit code we just emailed you to continue.') }}
-                    @endif
-                </p>
+            <form wire:submit="verifyCode" class="flex flex-col gap-5">
+                <flux:callout icon="envelope">
+                    <flux:callout.text>
+                        @if ($intent === 'reset')
+                            {{ __('To reset your password, enter the 6-digit code we just emailed you.') }}
+                        @else
+                            {{ __('This account has not been activated yet. Enter the 6-digit code we just emailed you to continue.') }}
+                        @endif
+                    </flux:callout.text>
+                </flux:callout>
 
-                <div class="flex flex-col gap-2">
-                    <label for="code" class="{{ $label }}">{{ __('Verification code') }}</label>
-                    <input id="code" wire:model="code" type="text" required autofocus
-                           inputmode="numeric" autocomplete="one-time-code" maxlength="10"
-                           placeholder="000000"
-                           class="{{ $field }} text-center font-mono text-[22px] tracking-[0.5em]" />
-                    @error('code')
-                        <p class="text-sm text-danger">{{ $message }}</p>
-                    @enderror
-                </div>
+                <flux:input wire:model="code" type="text" required autofocus
+                    inputmode="numeric" autocomplete="one-time-code" maxlength="10"
+                    placeholder="000000"
+                    :label="__('Verification code')"
+                    class:input="text-center font-mono text-xl tracking-[0.5em]" />
 
-                <button type="submit" wire:loading.attr="disabled" wire:target="verifyCode" class="{{ $primary }}">
-                    <span wire:loading.remove wire:target="verifyCode">{{ __('Verify') }}</span>
-                    <span wire:loading wire:target="verifyCode">{{ __('Verifying…') }}</span>
-                </button>
+                <flux:button type="submit" variant="primary" class="w-full">{{ __('Verify') }}</flux:button>
 
-                <div class="flex items-center justify-between gap-3 text-[12.5px]"
+                {{-- Resend countdown: $resendIn comes from the server (locked),
+                     Alpine only counts it down for display. --}}
+                <div class="flex items-center justify-between gap-3"
                      x-data="{ left: @js($resendIn) }"
                      x-init="setInterval(() => { if (left > 0) left-- }, 1000)">
-                    <button type="button" wire:click="back" class="text-brand-800 hover:underline dark:text-brand-300">
-                        &larr; {{ __('Start over') }}
-                    </button>
-                    <button type="button" wire:click="resendCode" x-bind:disabled="left > 0"
-                            wire:loading.attr="disabled" wire:target="resendCode"
-                            class="text-brand-800 hover:underline disabled:cursor-not-allowed disabled:text-muted disabled:no-underline dark:text-brand-300">
+                    <flux:button size="sm" variant="ghost" icon="arrow-left" wire:click="back">{{ __('Start over') }}</flux:button>
+                    <flux:button size="sm" variant="ghost" icon="arrow-path" wire:click="resendCode" x-bind:disabled="left > 0">
                         <span x-show="left > 0" x-cloak>{{ __('Resend in') }} <span x-text="left"></span>s</span>
                         <span x-show="left === 0">{{ __('Resend code') }}</span>
-                    </button>
+                    </flux:button>
                 </div>
 
-                <p class="text-xs text-muted">
+                <flux:text class="text-xs">
                     {{ __('Not in your inbox? Check spam or junk. The code expires in 10 minutes.') }}
-                </p>
+                </flux:text>
             </form>
         @endif
 
         {{-- ===== STEP 3: SET PASSWORD ===== --}}
         @if ($step === 'set-password')
-            <form wire:submit="setPassword" class="flex flex-col gap-[18px]">
-                <p class="rounded-lg border border-success/30 bg-success/5 px-3.5 py-3 text-[13.5px] leading-[1.5] text-text-2 dark:text-neutral-300">
-                    {{ __('Email verified. Choose a password to finish.') }}
-                </p>
+            <form wire:submit="setPassword" class="flex flex-col gap-5">
+                <flux:callout variant="success" icon="check-circle">
+                    <flux:callout.text>{{ __('Email verified. Choose a password to finish.') }}</flux:callout.text>
+                </flux:callout>
 
-                <div class="flex flex-col gap-2">
-                    <label for="new_password" class="{{ $label }}">{{ __('New password') }}</label>
-                    <input id="new_password" wire:model="password" type="password" required autofocus autocomplete="new-password"
-                           class="{{ $field }}" />
-                    <p class="text-xs text-muted">
-                        {{ __('At least 8 characters, including one uppercase letter and one number.') }}
-                    </p>
-                    @error('password')
-                        <p class="text-sm text-danger">{{ $message }}</p>
-                    @enderror
-                </div>
+                <flux:input wire:model="password" type="password" viewable required autofocus autocomplete="new-password"
+                    :label="__('New password')"
+                    :description:trailing="__('At least 8 characters, including one uppercase letter and one number.')" />
 
-                <div class="flex flex-col gap-2">
-                    <label for="password_confirmation" class="{{ $label }}">{{ __('Confirm password') }}</label>
-                    <input id="password_confirmation" wire:model="password_confirmation" type="password" required autocomplete="new-password"
-                           placeholder="{{ __('Re-enter your password') }}" class="{{ $field }}" />
-                </div>
+                <flux:input wire:model="password_confirmation" type="password" viewable required autocomplete="new-password"
+                    :label="__('Confirm password')"
+                    :placeholder="__('Re-enter your password')" />
 
-                <label class="flex items-center gap-2 text-sm text-text-2 dark:text-neutral-300">
-                    <input wire:model="remember" type="checkbox" class="size-4 rounded accent-brand-800" />
-                    {{ __('Remember me') }}
-                </label>
+                <flux:checkbox wire:model="remember" :label="__('Remember me')" />
 
-                <button type="submit" wire:loading.attr="disabled" wire:target="setPassword" class="{{ $primary }}">
-                    <span wire:loading.remove wire:target="setPassword">{{ __('Save & sign in') }}</span>
-                    <span wire:loading wire:target="setPassword">{{ __('Saving…') }}</span>
-                </button>
+                <flux:button type="submit" variant="primary" class="w-full">{{ __('Save & sign in') }}</flux:button>
             </form>
         @endif
     </div>

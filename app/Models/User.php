@@ -46,8 +46,19 @@ class User extends Authenticatable
     protected function casts(): array
     {
         return [
-            'password' => 'hashed',
+            'password'       => 'hashed',
+            'deactivated_at' => 'datetime',
         ];
+    }
+
+    /**
+     * Switched off by the CLiC fetch (student quit, deferred, graduated…).
+     * Cannot sign in or stay signed in. deactivated_at / deactivated_reason
+     * are NOT fillable: only the fetch sets them, with forceFill() / a query.
+     */
+    public function isDeactivated(): bool
+    {
+        return $this->deactivated_at !== null;
     }
 
     /**

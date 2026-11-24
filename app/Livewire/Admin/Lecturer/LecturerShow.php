@@ -12,6 +12,18 @@ use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithPagination;
 
+/**
+ * Admin → Lecturers → one lecturer.
+ *
+ * Profile (faculty, department, report access, account state), progress per
+ * course this session, and the students paired with this lecturer
+ * (student_lecturer_assignments, the authoritative pairing).
+ *
+ * Security (CLAUDE.md): admin only, checked on every request (boot), not just
+ * on the route. $lecturer is a model property, so Livewire locks its id. The
+ * filters are client-writable: courseId() only accepts a course this lecturer
+ * has students in this session, statusValue() only 'pending' / 'done'.
+ */
 #[Title('Admin | Lecturer Detail')]
 class LecturerShow extends Component
 {
@@ -29,10 +41,16 @@ class LecturerShow extends Component
     #[Url(as: 'course', except: '')]
     public string $courseFilter = '';
 
+    private const STATUSES = ['pending', 'done'];
+
+    public function boot(): void
+    {
+        abort_unless(auth()->user()?->isAdmin(), 403);
+    }
+
     public function mount(Lecturer $lecturer): void
     {
-        abort_unless(auth()->user()->isAdmin(), 403);
-        $this->lecturer = $lecturer->load(['user', 'department.faculty']);
+        $this->lecturer = $lecturer->load(['user', 'faculty', 'department', 'headedDepartment']);
     }
 
     public function updating($name): void
@@ -83,7 +101,9 @@ class LecturerShow extends Component
 
     public function render()
     {
-        $sessions   = AcademicSession::current()->get();
+        // With the programme type: two sessions can share a semester and year
+        // (e.g. Semester 2 · 2026/2027 for DIPLOMA and for ASASI).
+        $sessions   = AcademicSession::current()->with('programmeType:id,name')->get();
         $sessionIds = $sessions->pluck('academic_sessions_id');
 
         $courses = Course::whereHas('teachingAssignments', function ($q) use ($sessionIds) {
@@ -109,6 +129,10 @@ class LecturerShow extends Component
             ->count('sla.student_id');
 
         // ---- Student list (filtered + paginated) ----
+        // Filters: only values the page offers (a course in $courseStats, a known status).
+        $courseId = $this->courseId($courseStats->pluck('course_id'));
+        $status   = in_array($this->statusFilter, self::STATUSES, true) ? $this->statusFilter : null;
+
         $students = $this->pairingsQuery($sessionIds)
             ->join('student as s', 's.student_id', '=', 'sla.student_id')
             ->leftJoin('users as u', 'u.id', '=', 's.users_id')
@@ -129,9 +153,9 @@ class LecturerShow extends Component
                 $q->where(fn ($w) => $w->where('u.name', 'like', $term)
                                        ->orWhere('s.matric_number', 'like', $term));
             })
-            ->when($this->courseFilter !== '', fn ($q) => $q->where('sla.course_id', (int) $this->courseFilter))
-            ->when($this->statusFilter === 'pending', fn ($q) => $q->whereRaw('NOT ' . self::EVALUATED))
-            ->when($this->statusFilter === 'done', fn ($q) => $q->whereRaw(self::EVALUATED))
+            ->when($courseId !== null, fn ($q) => $q->where('sla.course_id', $courseId))
+            ->when($status === 'pending', fn ($q) => $q->whereRaw('NOT ' . self::EVALUATED))
+            ->when($status === 'done', fn ($q) => $q->whereRaw(self::EVALUATED))
             ->orderBy('c.course_code')
             ->orderBy('u.name')
             ->paginate(20, pageName: 'studentsPage');
@@ -145,6 +169,15 @@ class LecturerShow extends Component
             'pendingCount'   => $pendingCount,
             'uniqueStudents' => $uniqueStudents,
             'students'       => $students,
+            'filtering'      => $this->search !== '' || $courseId !== null || $status !== null,
         ]);
+    }
+
+    /** The course filter as an id this lecturer has students in, or null (= all). */
+    private function courseId($offered): ?int
+    {
+        $id = filter_var($this->courseFilter, FILTER_VALIDATE_INT);
+
+        return $id !== false && $offered->contains($id) ? $id : null;
     }
 }

@@ -6,7 +6,6 @@
  */
 
 use App\Livewire\Lecturer\FacultyReportList;
-use App\Livewire\Admin\Report\ReportList;
 use App\Livewire\Student\AddEvaluation;
 use App\Models\AcademicSession;
 use App\Models\Course;
@@ -126,13 +125,29 @@ it('still saves a valid evaluation', function () {
     expect(Evaluate::where('student_id', $s['student']->student_id)->count())->toBe(1);
 });
 
+it('tells the student on the next page that the evaluation was saved', function () {
+    // Flux::toast() is lost on a full redirect, so the message travels in the
+    // session (App\Support\Toast::next) and the layout shows it.
+    $s = hardenedEvaluationSetup();
+
+    Livewire::actingAs($s['studentUser'])->test(AddEvaluation::class, [
+        'course_id'            => $s['course']->course_id,
+        'academic_sessions_id' => $s['session']->academic_sessions_id,
+        'lecturer_id'          => $s['lecturer']->lecturer_id,
+    ])->set('scores.1', 5)->call('submitEvaluation')->assertRedirect(route('student.evaluatelist'));
+
+    expect(session(\App\Support\Toast::SESSION_KEY)['slots']['text'] ?? null)
+        ->toContain('Evaluation submitted');
+});
+
 /* =====================================================================
  | #9 — no raw exception messages shown to users
  * ===================================================================== */
 
 it('never puts an exception message into a toast', function () {
     $offenders = collect(\Illuminate\Support\Facades\File::allFiles(app_path('Livewire')))
-        ->filter(fn ($f) => preg_match('/Toaster::\w+\([^;]*getMessage\(\)/s', $f->getContents()))
+        // Flux toasts since 23 Nov 2026 (Toast::next for the next page).
+        ->filter(fn ($f) => preg_match('/(Flux::toast|Toast::next)\([^;]*getMessage\(\)/s', $f->getContents()))
         ->map(fn ($f) => $f->getRelativePathname())
         ->values()
         ->all();
@@ -152,8 +167,6 @@ it('locks the faculty scope on the faculty report list', function () {
     Livewire::actingAs($user->fresh())->test(FacultyReportList::class)->set('facultyId', 999);
 })->throws(CannotUpdateLockedPropertyException::class);
 
-it('locks the page size on the admin report list', function () {
-    Livewire::actingAs(User::factory()->admin()->create())
-        ->test(ReportList::class)
-        ->set('perPage', 100000);
-})->throws(CannotUpdateLockedPropertyException::class);
+// 'locks the page size on the admin report list' moved to ReportPagesTest
+// ('caps the page size to the sizes the table offers'): since 23 Nov 2026 the
+// admin report list is a PowerGrid table, which only accepts 10 / 25 / 50.

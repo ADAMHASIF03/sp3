@@ -62,6 +62,35 @@ return [
             ]) : [],
         ],
 
+        /*
+        | UIS CLiC (db_clic) — READ ONLY. Used by the admin "Fetch from CLiC"
+        | page (App\Support\Clic\ClicReader). Never write through this
+        | connection: the account must be a reader account from BTM, and the
+        | session is also put in read-only mode below as a second guard.
+        |
+        | Leave CLIC_DB_HOST empty to switch the feature off (CI does this).
+        */
+        'clic' => [
+            'driver' => 'mysql',
+            'host' => env('CLIC_DB_HOST'),
+            'port' => env('CLIC_DB_PORT', '3306'),
+            'database' => env('CLIC_DB_DATABASE', 'db_clic'),
+            'username' => env('CLIC_DB_USERNAME'),
+            'password' => env('CLIC_DB_PASSWORD', ''),
+            'charset' => 'utf8mb4',
+            'collation' => 'utf8mb4_unicode_ci',
+            'prefix' => '',
+            // The vendor's schema was not built for strict mode; we only read.
+            'strict' => false,
+            'engine' => null,
+            'options' => extension_loaded('pdo_mysql') ? [
+                // Fail fast when CLiC is unreachable instead of hanging the page.
+                PDO::ATTR_TIMEOUT => (int) env('CLIC_DB_TIMEOUT', 5),
+                // Any INSERT/UPDATE/DELETE on this connection errors out.
+                PDO::MYSQL_ATTR_INIT_COMMAND => 'SET SESSION TRANSACTION READ ONLY',
+            ] : [],
+        ],
+
         'mariadb' => [
             'driver' => 'mariadb',
             'url' => env('DB_URL'),

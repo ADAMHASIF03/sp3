@@ -10,9 +10,9 @@ const valueLabels = {
             if (v == null) return;
             ctx.save();
             ctx.fillStyle = bandColour(v);
-            ctx.font = '600 11px "IBM Plex Sans", sans-serif';
+            ctx.font = '600 13px "IBM Plex Sans", sans-serif';
             ctx.textAlign = 'center';
-            ctx.fillText(v.toFixed(1), bar.x, bar.y - 7);
+            ctx.fillText(v.toFixed(1), bar.x, bar.y - 8);
             ctx.restore();
         });
     }
@@ -31,7 +31,7 @@ const barTrack = {
             ctx.fillStyle = opts.color;
             ctx.beginPath();
             if (ctx.roundRect) {
-                ctx.roundRect(x, chartArea.top, w, h, 3);
+                ctx.roundRect(x, chartArea.top, w, h, 8);
             } else {
                 ctx.rect(x, chartArea.top, w, h);
             }
@@ -68,14 +68,19 @@ const renderQuestionsChart = () => {
                 data: scores,
                 backgroundColor: scores.map(bandColour),
                 borderWidth: 0,
-                borderRadius: 3,
-                maxBarThickness: 44,
+                // Wider bars with rounded tops (pill-like); the track behind
+                // each bar uses the same radius.
+                borderRadius: { topLeft: 8, topRight: 8 },
+                borderSkipped: 'bottom',
+                barPercentage: 0.75,
+                categoryPercentage: 0.85,
+                maxBarThickness: 72,
             }]
         },
         options: {
             responsive: true,
             maintainAspectRatio: false,
-            layout: { padding: { top: 20 } },
+            layout: { padding: { top: 24 } },
             plugins: {
                 legend: { display: false },
                 barTrack: { color: track },
@@ -94,7 +99,7 @@ const renderQuestionsChart = () => {
                 y: {
                     beginAtZero: true,
                     max: 5,
-                    ticks: { stepSize: 1, color: text, font: { size: 11 }, padding: 8 },
+                    ticks: { stepSize: 1, color: text, font: { size: 12 }, padding: 8 },
                     grid: {
                         color: grid,
                         lineWidth: 1.5,
@@ -105,7 +110,7 @@ const renderQuestionsChart = () => {
                 },
                 x: {
                     offset: true,
-                    ticks: { color: text, font: { size: 11 }, padding: 4 },
+                    ticks: { color: text, font: { size: 12, weight: '600' }, padding: 6 },
                     grid: {
                         display: true,
                         color: grid,

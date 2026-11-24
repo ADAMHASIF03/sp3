@@ -13,9 +13,18 @@ class Faculty extends Model
     protected $primaryKey = 'faculty_id';
     protected $fillable = ['faculty_name', 'faculty_code'];
 
-      public function lecturers(): HasMany
+    public function lecturers(): HasMany
     {
         return $this->hasMany(Lecturer::class, 'faculty_id', 'faculty_id');
     }
 
+    public function departments(): HasMany
+    {
+        return $this->hasMany(Department::class, 'faculty_id', 'faculty_id');
+    }
+
+    public function programmes(): HasMany
+    {
+        return $this->hasMany(Programme::class, 'faculty_id', 'faculty_id');
+    }
 }

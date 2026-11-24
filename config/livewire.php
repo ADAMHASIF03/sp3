@@ -36,9 +36,13 @@ return [
     | as an entire page via `Route::get('/post/create', CreatePost::class);`.
     | In this case, the view returned by CreatePost will render into $slot.
     |
+    | Livewire 4 renamed this key from 'layout' and changed its default to
+    | 'layouts::app'. SP3's layout lives at components/layouts/app.blade.php,
+    | so it is set explicitly here.
+    |
     */
 
-    'layout' => 'components.layouts.app',
+    'component_layout' => 'components.layouts.app',
 
     /*
     |---------------------------------------------------------------------------
@@ -50,7 +54,8 @@ return [
     |
     */
 
-    'lazy_placeholder' => null,
+    // Livewire 4 renamed this key from 'lazy_placeholder'.
+    'component_placeholder' => null,
 
     /*
     |---------------------------------------------------------------------------

@@ -2,63 +2,29 @@
 
 namespace App\Livewire\Lecturer;
 
-use App\Models\Lecturer;
 use App\Models\AcademicSession;
-use App\Models\Teaching_Assigment;
+use App\Models\Lecturer;
 use Illuminate\Support\Facades\Auth;
-use Livewire\Component;
-use Livewire\WithPagination;
 use Livewire\Attributes\Title;
-use Illuminate\Database\Eloquent\Builder;
+use Livewire\Component;
 
+/**
+ * "My Teaching Assignments" page: header only. The list itself is
+ * TeachingAssignmentTable (PowerGrid), which scopes every query to the
+ * logged-in lecturer.
+ */
 #[Title('Lecturer | SubjectList ')]
 class TeachingAssignment extends Component
 {
-    use WithPagination;
-
-    public $statusFilter = '';
-
-    private function getCurrentLecturer()
-    {
-        return Lecturer::where('users_id', Auth::id())->firstOrFail();
-    }
-
-    private function getCurrentSessions()
-    {
-        return AcademicSession::current()->get();
-    }
-
-    public function updatingStatusFilter()
-    {
-        $this->resetPage();
-    }
-
-    private function getTeachingAssignmentsWithEnrollmentCounts($lecturerId)
-    {
-        return Teaching_Assigment::with(['academicSession', 'course'])
-            ->withCount([
-                'studentAssignments as enrollments_count' => function ($q) use ($lecturerId) {
-                    $q->where('student_lecturer_assignments.lecturer_id', $lecturerId)
-                    ->whereColumn('student_lecturer_assignments.academic_sessions_id', 'teaching_assignments.academic_sessions_id');
-                }
-            ])
-            ->where('lecturer_id', $lecturerId)
-            ->when($this->statusFilter !== '', fn ($q) =>
-                $q->whereHas('academicSession', fn ($sub) => $sub->where('status', $this->statusFilter))
-            )
-            ->paginate(10);
-    }
-
     public function render()
     {
-        $lecturer = $this->getCurrentLecturer();
-        $activeSessions = $this->getCurrentSessions();
-        $teachingAssignments = $this->getTeachingAssignmentsWithEnrollmentCounts($lecturer->lecturer_id);
-
         return view('livewire.lecturer.teaching-assignment', [
-            'teachingAssignments' => $teachingAssignments,
-            'lecturer'            => $lecturer,
-            'activeSessions'      => $activeSessions,
+            'lecturer'       => Lecturer::with('user')->where('users_id', Auth::id())->firstOrFail(),
+            // Eager-loaded: the header shows each session's programme type.
+            'activeSessions' => AcademicSession::current()
+                ->with('programmeType')
+                ->orderBy('term')
+                ->get(),
         ]);
     }
 }

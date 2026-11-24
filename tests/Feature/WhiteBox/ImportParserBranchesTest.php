@@ -47,46 +47,27 @@ it('normalizeKey: makes keys comparable', function (?string $in, string $out) {
 
 $uuid = '0b6f8c1e-3c1d-4a53-9a55-0f4d1c1f9a11';
 
-it('the enrol/email preview key guards accept only their own pattern', function (string $method, string $key, bool $ok) {
-    $run = fn () => callPrivate($method, $key);
+it('the e-Campus preview key guard accepts only this admin\'s own file names', function (string $kind, string $key, bool $ok) {
+    $call = fn () => callPrivate('assertSafeEcampusKey', $kind, $key, 7);
 
-    $ok ? expect($run)->not->toThrow(Throwable::class)
-        : expect($run)->toThrow(HttpException::class);
+    $ok ? expect($call)->not->toThrow(HttpException::class)
+        : expect($call)->toThrow(HttpException::class);
 })->with([
-    'enroll ok' => ['assertSafeEnrollKey', "imports/enroll-7-{$uuid}.json", true],
-    'enroll wrong kind' => ['assertSafeEnrollKey', "imports/email-7-{$uuid}.json", false],
-    'enroll traversal' => ['assertSafeEnrollKey', "imports/enroll-7-{$uuid}.json/../../.env", false],
-    'enroll other folder' => ['assertSafeEnrollKey', "private/enroll-7-{$uuid}.json", false],
-    'enroll no user id' => ['assertSafeEnrollKey', "imports/enroll--{$uuid}.json", false],
-    'enroll short uuid' => ['assertSafeEnrollKey', 'imports/enroll-7-abc.json', false],
-    'enroll wrong extension' => ['assertSafeEnrollKey', "imports/enroll-7-{$uuid}.php", false],
-    'enroll trailing newline' => ['assertSafeEnrollKey', "imports/enroll-7-{$uuid}.json\n.php", false],
-    'email ok' => ['assertSafeEmailKey', "imports/email-7-{$uuid}.json", true],
-    'email wrong kind' => ['assertSafeEmailKey', "imports/enroll-7-{$uuid}.json", false],
-    'email traversal' => ['assertSafeEmailKey', "imports/email-7-{$uuid}.json/../x", false],
+    'student ok' => ['student', "imports/ecampus-student-7-{$uuid}.json", true],
+    'lecturer ok' => ['lecturer', "imports/ecampus-lecturer-7-{$uuid}.json", true],
+    'wrong kind' => ['student', "imports/ecampus-lecturer-7-{$uuid}.json", false],
+    'another admin' => ['student', "imports/ecampus-student-8-{$uuid}.json", false],
+    'traversal' => ['student', "imports/ecampus-student-7-{$uuid}.json/../../.env", false],
+    'other folder' => ['student', "private/ecampus-student-7-{$uuid}.json", false],
+    'short uuid' => ['student', 'imports/ecampus-student-7-abc.json', false],
+    'wrong extension' => ['student', "imports/ecampus-student-7-{$uuid}.php", false],
+    'trailing newline' => ['student', "imports/ecampus-student-7-{$uuid}.json\n.php", false],
+    'unknown kind' => ['enroll', "imports/ecampus-enroll-7-{$uuid}.json", false],
 ]);
 
-it('the preview key guards refuse null', function (string $method) {
-    expect(fn () => callPrivate($method, null))->toThrow(HttpException::class);
-})->with(['assertSafeEnrollKey', 'assertSafeEmailKey']);
-
-/* ---------- the locked cache-key property cannot be replaced by the browser ---------- */
-
-it('the enrolment cache key property is locked against client writes', function () {
-    $admin = qaUser('Admin');
-
-    expect(fn () => Livewire::actingAs($admin)->test(ImportCsv::class)->set('enrollCacheKey', 'imports/enroll-1-x.json'))
-        ->toThrow(Exception::class, 'Cannot update locked property');
-});
-
-/* ---------- a preview file belonging to another admin ---------- */
-
-it('importEnroll refuses a key that is well-formed but not from this component', function () {
-    // A valid-looking file of somebody else's sits on disk; the component was never given its key.
-    Storage::disk('local')->put('imports/enroll-999-0b6f8c1e-3c1d-4a53-9a55-0f4d1c1f9a11.json', '[]');
-
-    ($this->page)()->call('importEnroll')->assertForbidden();
-});
+it('a blank preview key is refused', function (string $kind) {
+    expect(fn () => callPrivate('assertSafeEcampusKey', $kind, null, 7))->toThrow(HttpException::class);
+})->with(['student', 'lecturer']);
 
 /* ---------- parser branches driven by real files ---------- */
 

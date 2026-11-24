@@ -5,7 +5,7 @@
     @include('partials.head')
 </head>
 
-<body class="min-h-screen bg-[var(--skydash-primary-50)] dark:bg-[#232227]">
+<body class="min-h-screen bg-brand-50 dark:bg-[#232227]">
 
     @php
         $role = auth()->user()->role;
@@ -25,7 +25,7 @@
     ========================== -->
     <flux:header
         class="hidden lg:flex border-b-2 bg-white dark:bg-zinc-900"
-        style="border-color: var(--brand-100); box-shadow: 0 2px 6px rgba(28, 53, 87, 0.07);"
+        style="border-color: var(--color-brand-100); box-shadow: 0 2px 6px rgba(28, 53, 87, 0.07);"
     >
         <flux:spacer />
 
@@ -46,7 +46,8 @@
                         <div class="flex items-center gap-2 px-1 py-1.5 text-start text-sm">
 
                             <span class="relative flex h-8 w-8 shrink-0 overflow-hidden rounded-lg">
-                                <span class="flex h-full w-full items-center justify-center rounded-lg bg-neutral-200 text-black dark:bg-[#9b98ff] dark:text-white">
+                                {{-- Brand navy. --}}
+                                <span class="flex h-full w-full items-center justify-center rounded-lg bg-brand-800 text-white dark:bg-brand-300 dark:text-brand-900">
                                     {{ auth()->user()->initials() }}
                                 </span>
                             </span>
@@ -60,7 +61,7 @@
                                     {{ auth()->user()->email }}
                                 </span>
 
-                                <span class="truncate text-xs text-[#4b49ac] dark:text-[#9b98ff] font-medium">
+                                <span class="truncate text-xs font-medium text-brand-800 dark:text-brand-300">
                                     {{ ucfirst($role) }}
                                 </span>
                             </div>
@@ -110,7 +111,7 @@
     <flux:sidebar
         sticky
         stashable
-        class="skydash-sidebar border-e border-zinc-200 bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900"
+        class="border-e border-zinc-200 bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900"
     >
 
         <flux:sidebar.toggle class="lg:hidden" icon="x-mark" />
@@ -171,7 +172,7 @@
                 </flux:navlist.item>
 
                 <flux:navlist.item
-                    icon="rectangle-group"
+                    icon="building-office-2"
                     :href="route('admin.department.list')"
                     :current="request()->routeIs('admin.department.*')"
                     wire:navigate
@@ -238,10 +239,19 @@
                 <flux:navlist.item
                     icon="arrow-up-tray"
                     :href="route('admin.import.csv')"
-                    :current="request()->routeIs('admin.import.*')"
+                    :current="request()->routeIs('admin.import.csv')"
                     wire:navigate
                 >
                     Import CSV
+                </flux:navlist.item>
+
+                <flux:navlist.item
+                    icon="circle-stack"
+                    :href="route('admin.import.clic')"
+                    :current="request()->routeIs('admin.import.clic')"
+                    wire:navigate
+                >
+                    Fetch from CLiC
                 </flux:navlist.item>
 
             </flux:navlist.group>
@@ -266,26 +276,6 @@
 
             </flux:navlist.group>
         
-            <!-- Help Desk -->
-            <flux:navlist.group
-                expandable
-                icon="lifebuoy"
-                heading="Help Desk"
-                :expanded="request()->routeIs('admin.help.*')"
-            >
-                <flux:navlist.item icon="book-open" :href="route('admin.help.manual')" target="_blank">
-                    Manual Book
-                </flux:navlist.item>
-
-            <flux:navlist.item
-                icon="video-camera"
-                :href="route('admin.help.video')"
-                :current="request()->routeIs('admin.help.video')"
-                wire:navigate
-            >
-                Manual Video
-            </flux:navlist.item>   
-            </flux:navlist.group>
         @endif
 
 
@@ -603,9 +593,17 @@
     </flux:main>
 
 
+    {{-- Flux toasts (Flux::toast()). @persist keeps them on screen across wire:navigate. --}}
+    @persist('toast')
+        <flux:toast.group>
+            <flux:toast />
+        </flux:toast.group>
+    @endpersist
+
     @fluxScripts
 
-    <x-toaster-hub />
+    {{-- A toast queued with Toast::next() before a full redirect. --}}
+    @include('partials.flash-toast')
 
 </body>
 </html>

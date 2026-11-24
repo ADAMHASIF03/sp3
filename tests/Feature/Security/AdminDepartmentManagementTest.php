@@ -3,6 +3,7 @@
 use App\Livewire\Admin\AcademicSession\AcademicSessionList;
 use App\Livewire\Admin\Department\DepartmentList;
 use App\Livewire\Admin\Lecturer\LecturerList;
+use App\Livewire\Admin\Lecturer\LecturerTable;
 use App\Models\AcademicSession;
 use App\Models\Department;
 use App\Models\Faculty;
@@ -170,17 +171,14 @@ it('filters lecturers teaching this session with no department', function () {
         Teaching_Assigment::create(['lecturer_id' => $u->lecturer->lecturer_id, 'academic_sessions_id' => $session->academic_sessions_id]);
     }
 
-    $ids = collect(
-        Livewire::actingAs($this->admin)
-            ->test(LecturerList::class)
-            ->set('taggingFilter', 'untagged_teaching')
-            ->viewData('lecturers')
-            ->items()
-    )->pluck('lecturer_id');
-
-    expect($ids)->toContain($untaggedTeaching->lecturer->lecturer_id)
-        ->not->toContain($untaggedIdle->lecturer->lecturer_id)
-        ->not->toContain($tagged->lecturer->lecturer_id);
+    // The list is LecturerTable (PowerGrid) since 20 Nov 2026; the dashboard's
+    // ?tagging=untagged_teaching link opens the matching tab.
+    Livewire::actingAs($this->admin)
+        ->withQueryParams(['tagging' => 'untagged_teaching'])
+        ->test(LecturerTable::class)
+        ->assertSee($untaggedTeaching->name)
+        ->assertDontSee($untaggedIdle->name)
+        ->assertDontSee($tagged->name);
 });
 
 /* ---------------- Department saved when a session is replaced ---------------- */

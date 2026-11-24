@@ -2,7 +2,7 @@
 
 namespace App\Livewire\Concerns;
 
-use Masmerise\Toaster\Toaster;
+use Flux\Flux;
 
 /**
  * "Export this report" for the single-report screens: Admin\ViewReport,
@@ -13,7 +13,9 @@ use Masmerise\Toaster\Toaster;
  * shared with the list screens.
  *
  * The host component must provide:
- *   $overallStats                     — already exists in all of them
+ *   $overallStats                     — #[Locked]; already exists in all of them
+ *   loadData(): void                  — (re)reads every figure from the database;
+ *                                       called again just before each export
  *   buildReportData(): array          — already exists in all of them
  *   ensureExportAuthorized(): void    — no-op by default; override where an
  *                                       access rule applies
@@ -44,8 +46,13 @@ trait ExportsReportPdf
     {
         $this->ensureExportAuthorized();
 
+        // Never export what the browser sent back. The figures are #[Locked]
+        // on every host component, and are re-read from the database here
+        // anyway, so the PDF always shows the real, current numbers.
+        $this->loadData();
+
         if (($this->overallStats['total_students'] ?? 0) === 0) {
-            Toaster::error('Cannot export — no students have responded to this evaluation yet.');
+            Flux::toast(variant: 'danger', text: 'Cannot export — no students have responded to this evaluation yet.');
 
             return;
         }

@@ -1,261 +1,276 @@
-<div class="mx-auto max-w-[85rem] px-4 py-10 sm:px-6 lg:px-8 lg:py-14">
+@php
+  $user  = $lecturer->user;
+  $pct   = $totalPairings > 0 ? (int) round($evaluatedCount / $totalPairings * 100) : 0;
+  $never = $user && blank($user->password);
+  $statsByCourse = $courseStats->keyBy('course_id');
+@endphp
 
-  {{-- Back link --}}
-  <a href="{{ route('admin.lecturer.list') }}" wire:navigate
-     class="inline-flex items-center gap-x-1 text-sm mb-4" style="color: var(--skydash-primary-600);">
-    &larr; Back to lecturers
-  </a>
+<div>
+  <div class="mx-auto max-w-[85rem] space-y-6 px-4 py-10 sm:px-6 lg:px-8 lg:py-14">
+    {{-- Admin → Lecturers → one lecturer. Flux free components only. --}}
 
-  {{-- Lecturer header card --}}
-  <div class="skydash-card mb-6 p-6">
-    <h1 class="text-xl font-semibold text-gray-800 dark:text-neutral-200">
-      {{ $lecturer->user->name ?? 'No Name' }}
-    </h1>
-    <div class="mt-2 flex flex-wrap gap-x-6 gap-y-1 text-sm text-gray-600 dark:text-neutral-400">
-      <span>Staff No:
-        <span class="font-medium text-gray-800 dark:text-neutral-200">{{ $lecturer->staff_number }}</span>
-      </span>
-      <span>Faculty:
-        <span class="font-medium text-gray-800 dark:text-neutral-200">{{ $lecturer->faculty->faculty_name ?? '—' }}</span>
-      </span>
-      <span>Department:
-        <span class="font-medium text-gray-800 dark:text-neutral-200">{{ $lecturer->department->name ?? '—' }}</span>
-      </span>
-      <span>Active sessions:
-        <span class="font-medium text-gray-800 dark:text-neutral-200">
-          {{ $sessions->isEmpty()
-              ? 'None'
-              : $sessions->map(fn ($s) => "Term {$s->term} · {$s->academic_year}")->join(' | ') }}
-        </span>
-      </span>
-    </div>
-  </div>
+    <flux:button variant="ghost" size="sm" icon="arrow-left" :href="route('admin.lecturer.list')" wire:navigate>
+      Back to lecturers
+    </flux:button>
 
-  {{-- Summary tiles --}}
-  @php
-    $pct = $totalPairings > 0 ? round($evaluatedCount / $totalPairings * 100) : 0;
-  @endphp
-  <div class="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
-    <div class="skydash-card p-5">
-      <p class="text-xs uppercase tracking-wide text-gray-500 dark:text-neutral-400">Students</p>
-      <p class="mt-1 text-2xl font-semibold text-gray-800 dark:text-neutral-200">{{ number_format($uniqueStudents) }}</p>
-      <p class="text-xs text-gray-500 dark:text-neutral-400">unique students assigned</p>
-    </div>
-    <div class="skydash-card p-5">
-      <p class="text-xs uppercase tracking-wide text-gray-500 dark:text-neutral-400">Evaluations owed</p>
-      <p class="mt-1 text-2xl font-semibold text-gray-800 dark:text-neutral-200">{{ number_format($totalPairings) }}</p>
-      <p class="text-xs text-gray-500 dark:text-neutral-400">one per student per course</p>
-    </div>
-    <button type="button" wire:click="$set('statusFilter', 'done')"
-            class="skydash-card p-5 text-left hover:opacity-90">
-      <p class="text-xs uppercase tracking-wide text-gray-500 dark:text-neutral-400">Evaluated</p>
-      <p class="mt-1 text-2xl font-semibold text-emerald-600 dark:text-emerald-400">{{ number_format($evaluatedCount) }}</p>
-      <p class="text-xs text-gray-500 dark:text-neutral-400">{{ $pct }}% complete</p>
-    </button>
-    <button type="button" wire:click="showPending"
-            class="skydash-card p-5 text-left hover:opacity-90">
-      <p class="text-xs uppercase tracking-wide text-gray-500 dark:text-neutral-400">Not yet evaluated</p>
-      <p class="mt-1 text-2xl font-semibold text-amber-600 dark:text-amber-400">{{ number_format($pendingCount) }}</p>
-      <p class="text-xs text-gray-500 dark:text-neutral-400">click to list them</p>
-    </button>
-  </div>
+    {{-- ===================================================== Profile --}}
+    <flux:card>
+      <div class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+        <div class="min-w-0">
+          <flux:heading size="xl" level="1" class="font-serif">{{ $user?->name ?? 'No name' }}</flux:heading>
+          <flux:text class="mt-1">
+            {{ filled($user?->email) ? $user->email : 'No email address' }}
+          </flux:text>
+        </div>
 
-  {{-- Courses + progress card --}}
-  @php $statsByCourse = $courseStats->keyBy('course_id'); @endphp
-  <div class="skydash-card mb-6 overflow-hidden">
-    <div class="border-b px-6 py-4" style="border-color: var(--skydash-row-border);">
-      <h2 class="text-lg font-semibold text-gray-800 dark:text-neutral-200">Courses This Semester</h2>
-      <p class="text-sm text-gray-600 dark:text-neutral-400">
-        {{ $courses->count() }} course(s) assigned in the current session.
-      </p>
-    </div>
+        <div class="flex flex-wrap gap-1.5 sm:justify-end">
+          @if ($lecturer->headedDepartment)
+            <flux:badge color="blue" icon="document-chart-bar">HOD of {{ $lecturer->headedDepartment->name }}</flux:badge>
+          @endif
+          @if ($lecturer->can_view_faculty_reports)
+            <flux:badge color="indigo" icon="chart-bar">Faculty reports</flux:badge>
+          @endif
+          @if ($user && blank($user->email))
+            <flux:badge color="red" icon="exclamation-triangle">No email · cannot sign in</flux:badge>
+          @endif
+          @if ($never)
+            <flux:badge color="zinc">Never signed in</flux:badge>
+          @endif
+        </div>
+      </div>
 
-    <div class="overflow-x-auto">
-      <table class="skydash-table">
-        <thead class="skydash-thead">
-          <tr>
-            <th class="text-left">Course Code</th>
-            <th class="px-6 py-3 text-start">Course Name</th>
-            <th class="px-6 py-3 text-end">Students</th>
-            <th class="px-6 py-3 text-end">Evaluated</th>
-            <th class="px-6 py-3 text-end">Pending</th>
-            <th class="px-6 py-3 text-start">Progress</th>
-          </tr>
-        </thead>
-        <tbody class="skydash-tbody">
-          @forelse ($courses as $course)
-            @php
-              $st   = $statsByCourse->get($course->course_id);
-              $tot  = (int) ($st->total ?? 0);
-              $done = (int) ($st->evaluated ?? 0);
-              $cp   = $tot > 0 ? round($done / $tot * 100) : 0;
-            @endphp
-            <tr wire:key="course-{{ $course->course_id }}">
-              <td class="whitespace-nowrap">
-                <span class="text-sm font-semibold text-gray-800 dark:text-neutral-200">{{ $course->course_code }}</span>
-              </td>
-              <td class="skydash-td--wrap">
-                <span class="text-sm text-gray-800 dark:text-neutral-200">{{ $course->course_name }}</span>
-              </td>
-              <td class="text-end text-sm text-gray-800 dark:text-neutral-200">{{ $tot }}</td>
-              <td class="text-end text-sm text-emerald-600 dark:text-emerald-400">{{ $done }}</td>
-              <td class="text-end text-sm">
-                @if ($tot - $done > 0)
-                  <button type="button" class="font-medium text-amber-600 underline dark:text-amber-400"
-                          wire:click="showPending({{ $course->course_id }})">
-                    {{ $tot - $done }}
-                  </button>
-                @else
-                  <span class="text-gray-400">0</span>
-                @endif
-              </td>
-              <td class="min-w-40">
-                @if ($tot === 0)
-                  <span class="text-xs text-gray-400 dark:text-neutral-500">No students paired</span>
-                @else
-                  <div class="flex items-center gap-2">
-                    <div class="h-2 w-28 overflow-hidden rounded-full bg-gray-200 dark:bg-neutral-700">
-                      <div class="h-full rounded-full bg-emerald-500" style="width: {{ $cp }}%"></div>
-                    </div>
-                    <span class="text-xs text-gray-600 dark:text-neutral-400">{{ $cp }}%</span>
-                  </div>
-                @endif
-              </td>
-            </tr>
-          @empty
-            <tr>
-              <td colspan="6" class="py-8 text-center text-sm text-gray-500 dark:text-neutral-400">
-                No courses assigned this semester.
-              </td>
-            </tr>
-          @endforelse
-        </tbody>
-      </table>
-    </div>
-  </div>
+      <flux:separator class="my-5" />
 
-  {{-- Student list card (admin only — component aborts for non-admins) --}}
-  <div class="skydash-card overflow-hidden">
-    <div class="border-b px-6 py-4" style="border-color: var(--skydash-row-border);">
-      <h2 class="text-lg font-semibold text-gray-800 dark:text-neutral-200">Students Assigned to Evaluate</h2>
-      <p class="text-sm text-gray-600 dark:text-neutral-400">
-        One row per student per course. Showing {{ $students->total() }} row(s).
-      </p>
-    </div>
-
-    {{-- Toolbar --}}
-    <div class="flex flex-col gap-3 border-b px-6 py-4 md:flex-row md:items-center md:justify-between"
-         style="border-color: var(--skydash-row-border);">
-      <div class="flex flex-col gap-3 md:flex-row md:items-center">
-        <div class="w-full md:w-64">
-          <div class="skydash-field-group">
-            <div class="skydash-field-icon">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
-              </svg>
-            </div>
-            <input type="text" wire:model.live.debounce.300ms="search" placeholder="Search name or matric..."
-                   class="skydash-input skydash-input--with-icon @if ($search) skydash-input--with-clear @endif text-sm">
-            @if ($search)
-              <div class="skydash-clear" wire:click="$set('search', '')" role="button" tabindex="0" aria-label="Clear search">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
-                </svg>
-              </div>
+      <dl class="grid gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div>
+          <dt><flux:text class="text-xs">Staff no.</flux:text></dt>
+          <dd class="mt-1"><flux:heading>{{ $lecturer->staff_number ?: '—' }}</flux:heading></dd>
+        </div>
+        <div>
+          <dt><flux:text class="text-xs">Faculty</flux:text></dt>
+          <dd class="mt-1">
+            @if ($lecturer->faculty)
+              <flux:heading>{{ $lecturer->faculty->faculty_name }}</flux:heading>
+            @else
+              <flux:badge size="sm" color="amber">No faculty</flux:badge>
             @endif
-          </div>
+          </dd>
+        </div>
+        <div>
+          <dt><flux:text class="text-xs">Department</flux:text></dt>
+          <dd class="mt-1">
+            @if ($lecturer->department)
+              <flux:heading>{{ $lecturer->department->name }}</flux:heading>
+              <flux:text class="text-xs">
+                {{ $lecturer->department_tagged_by === 'admin' ? 'Set by admin' : 'Self-tagged' }}
+              </flux:text>
+            @else
+              <flux:badge size="sm" color="amber">No department</flux:badge>
+            @endif
+          </dd>
+        </div>
+        <div>
+          <dt><flux:text class="text-xs">Active sessions</flux:text></dt>
+          <dd class="mt-1">
+            @forelse ($sessions as $s)
+              <div class="flex flex-wrap items-center gap-1.5 {{ $loop->first ? '' : 'mt-1.5' }}">
+                <flux:heading>Semester {{ $s->term }} · {{ $s->academic_year }}</flux:heading>
+                @if ($s->programmeType)
+                  <flux:badge size="sm" color="blue">{{ $s->programmeType->name }}</flux:badge>
+                @endif
+              </div>
+            @empty
+              <flux:text>None</flux:text>
+            @endforelse
+          </dd>
+        </div>
+      </dl>
+    </flux:card>
+
+    {{-- ===================================================== Summary --}}
+    <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <x-stat-card tone="brand" label="Students">
+        <x-slot:icon><flux:icon.users variant="mini" class="size-4" /></x-slot:icon>
+        {{ number_format($uniqueStudents) }}
+        <x-slot:hint>Unique students paired</x-slot:hint>
+      </x-stat-card>
+
+      <x-stat-card tone="muted" label="Evaluations owed">
+        <x-slot:icon><flux:icon.clipboard-document-list variant="mini" class="size-4" /></x-slot:icon>
+        {{ number_format($totalPairings) }}
+        <x-slot:hint>One per student per course</x-slot:hint>
+      </x-stat-card>
+
+      <x-stat-card tone="success" label="Evaluated">
+        <x-slot:icon><flux:icon.check-circle variant="mini" class="size-4" /></x-slot:icon>
+        {{ number_format($evaluatedCount) }}
+        <x-slot:hint>{{ $pct }}% complete</x-slot:hint>
+        <x-slot:action>
+          <flux:button size="sm" variant="ghost" wire:click="$set('statusFilter', 'done')">List them</flux:button>
+        </x-slot:action>
+      </x-stat-card>
+
+      <x-stat-card :tone="$pendingCount > 0 ? 'warning' : 'muted'" label="Not yet evaluated">
+        <x-slot:icon><flux:icon.clock variant="mini" class="size-4" /></x-slot:icon>
+        {{ number_format($pendingCount) }}
+        <x-slot:hint>Students still to submit</x-slot:hint>
+        <x-slot:action>
+          <flux:button size="sm" variant="ghost" wire:click="showPending">List them</flux:button>
+        </x-slot:action>
+      </x-stat-card>
+    </div>
+
+    {{-- ===================================================== Courses --}}
+    <flux:card class="overflow-hidden p-0">
+      <div class="px-6 py-4">
+        <flux:heading size="lg">Courses this semester</flux:heading>
+        <flux:text class="mt-1">{{ $courses->count() }} course(s) assigned in the current session.</flux:text>
+      </div>
+
+      <div class="table-brand">
+        <flux:table>
+          <flux:table.columns>
+            <flux:table.column>Course</flux:table.column>
+            <flux:table.column align="end">Students</flux:table.column>
+            <flux:table.column align="end">Evaluated</flux:table.column>
+            <flux:table.column align="end">Pending</flux:table.column>
+            <flux:table.column>Progress</flux:table.column>
+          </flux:table.columns>
+
+          <flux:table.rows>
+            @forelse ($courses as $course)
+              @php
+                $st   = $statsByCourse->get($course->course_id);
+                $tot  = (int) ($st->total ?? 0);
+                $done = (int) ($st->evaluated ?? 0);
+                $cp   = $tot > 0 ? (int) round($done / $tot * 100) : 0;
+              @endphp
+
+              <flux:table.row wire:key="course-{{ $course->course_id }}">
+                <flux:table.cell>
+                  <div class="font-medium text-zinc-800 dark:text-white">{{ $course->course_code }}</div>
+                  <div class="text-xs text-zinc-500 dark:text-zinc-400">{{ $course->course_name }}</div>
+                </flux:table.cell>
+                <flux:table.cell align="end">{{ $tot }}</flux:table.cell>
+                <flux:table.cell align="end">{{ $done }}</flux:table.cell>
+                <flux:table.cell align="end">
+                  @if ($tot - $done > 0)
+                    <flux:button size="xs" variant="ghost" wire:click="showPending({{ $course->course_id }})">
+                      {{ $tot - $done }}
+                    </flux:button>
+                  @else
+                    0
+                  @endif
+                </flux:table.cell>
+                <flux:table.cell class="min-w-40">
+                  @if ($tot === 0)
+                    <flux:text class="text-xs">No students paired</flux:text>
+                  @else
+                    {{-- Plain bar (flux:progress only reads its value on first load). --}}
+                    <div class="flex items-center gap-2">
+                      <div class="h-2 flex-1 overflow-hidden rounded-full bg-zinc-200 dark:bg-white/10">
+                        <div class="h-full rounded-full {{ $cp === 100 ? 'bg-green-500' : 'bg-accent' }}" style="width: {{ $cp }}%"></div>
+                      </div>
+                      <span class="w-10 text-right text-xs tabular-nums text-zinc-500 dark:text-zinc-400">{{ $cp }}%</span>
+                    </div>
+                  @endif
+                </flux:table.cell>
+              </flux:table.row>
+            @empty
+              <flux:table.row>
+                <flux:table.cell colspan="5" class="py-8 text-center">No courses assigned this semester.</flux:table.cell>
+              </flux:table.row>
+            @endforelse
+          </flux:table.rows>
+        </flux:table>
+      </div>
+    </flux:card>
+
+    {{-- ===================================================== Students --}}
+    <flux:card class="overflow-hidden p-0">
+      <div class="px-6 pt-4">
+        <flux:heading size="lg">Students assigned to evaluate</flux:heading>
+        <flux:text class="mt-1">One row per student per course. {{ number_format($students->total()) }} row(s).</flux:text>
+      </div>
+
+      <div class="flex flex-col gap-3 border-b border-zinc-200 px-6 py-4 sm:flex-row sm:items-end dark:border-white/10">
+        <div class="w-full sm:max-w-xs">
+          {{-- .live + debounce: results update while typing, without a request per key. --}}
+          <flux:input wire:model.live.debounce.300ms="search" icon="magnifying-glass" placeholder="Name or matric no." clearable label="Search" />
         </div>
 
-        <div class="w-full md:w-56">
-          <select wire:model.live="courseFilter" class="skydash-select text-sm">
-            <option value="">All courses</option>
+        <div class="w-full sm:w-56">
+          {{-- .live: a filter applies as soon as it is picked. --}}
+          <flux:select wire:model.live="courseFilter" label="Course">
+            <flux:select.option value="">All courses</flux:select.option>
             @foreach ($courseStats as $cs)
-              <option value="{{ $cs->course_id }}">{{ $cs->course_code }} ({{ $cs->total }})</option>
+              <flux:select.option value="{{ $cs->course_id }}">{{ $cs->course_code }} ({{ $cs->total }})</flux:select.option>
             @endforeach
-          </select>
+          </flux:select>
         </div>
 
-        <div class="w-full md:w-48">
-          <select wire:model.live="statusFilter" class="skydash-select text-sm">
-            <option value="">All status</option>
-            <option value="pending">Not yet evaluated</option>
-            <option value="done">Evaluated</option>
-          </select>
+        <div class="w-full sm:w-52">
+          {{-- .live: same as above. --}}
+          <flux:select wire:model.live="statusFilter" label="Status">
+            <flux:select.option value="">All</flux:select.option>
+            <flux:select.option value="pending">Not yet evaluated</flux:select.option>
+            <flux:select.option value="done">Evaluated</flux:select.option>
+          </flux:select>
         </div>
+
+        @if ($filtering)
+          <flux:button variant="ghost" icon="x-mark" wire:click="clearFilters">Clear filters</flux:button>
+        @endif
       </div>
 
-      @if ($search || $statusFilter || $courseFilter)
-        <div class="flex justify-end">
-          <button wire:click="clearFilters"
-                  class="inline-flex items-center gap-x-2 rounded-lg bg-[var(--skydash-primary-600)] px-3 py-2 text-sm font-medium text-white hover:opacity-90">
-            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
-            </svg>
-            Clear All
-          </button>
-        </div>
-      @endif
-    </div>
+      <div class="table-brand">
+        <flux:table :paginate="$students" pagination:class="px-6 pb-3">
+          <flux:table.columns>
+            <flux:table.column>Student</flux:table.column>
+            <flux:table.column>Matric no.</flux:table.column>
+            <flux:table.column>Programme</flux:table.column>
+            <flux:table.column>Course</flux:table.column>
+            <flux:table.column>Status</flux:table.column>
+          </flux:table.columns>
 
-    <div class="overflow-x-auto" wire:loading.class="opacity-60">
-      <table class="skydash-table">
-        <thead class="skydash-thead">
-          <tr>
-            <th class="text-left">Student</th>
-            <th class="px-6 py-3 text-start">Matric No</th>
-            <th class="px-6 py-3 text-start">Programme</th>
-            <th class="px-6 py-3 text-start">Course</th>
-            <th class="px-6 py-3 text-start">Status</th>
-          </tr>
-        </thead>
-        <tbody class="skydash-tbody">
-          @forelse ($students as $row)
-            <tr wire:key="sla-{{ $row->id }}">
-              <td class="skydash-td--wrap">
-                <a href="{{ route('admin.student.show', $row->student_id) }}" wire:navigate
-                   class="text-sm font-medium text-gray-800 hover:underline dark:text-neutral-200">
-                  {{ $row->student_name ?? 'Unknown' }}
-                </a>
-                @if ($row->student_email)
-                  <p class="text-xs text-gray-500 dark:text-neutral-400">{{ $row->student_email }}</p>
-                @endif
-              </td>
-              <td class="whitespace-nowrap text-sm text-gray-800 dark:text-neutral-200">{{ $row->matric_number }}</td>
-              <td class="whitespace-nowrap text-sm text-gray-600 dark:text-neutral-400">{{ $row->programme_code ?? '—' }}</td>
-              <td class="whitespace-nowrap text-sm text-gray-800 dark:text-neutral-200" title="{{ $row->course_name }}">
-                {{ $row->course_code }}
-              </td>
-              <td class="whitespace-nowrap">
-                @if ($row->has_evaluated)
-                  <span class="inline-flex rounded-full bg-emerald-100 px-2 py-1 text-xs font-medium text-emerald-800 dark:bg-emerald-800/30 dark:text-emerald-400">
-                    Evaluated
-                  </span>
-                @else
-                  <span class="inline-flex rounded-full bg-amber-100 px-2 py-1 text-xs font-medium text-amber-800 dark:bg-amber-800/30 dark:text-amber-400">
-                    Not yet
-                  </span>
-                @endif
-              </td>
-            </tr>
-          @empty
-            <tr>
-              <td colspan="5" class="py-8 text-center text-sm text-gray-500 dark:text-neutral-400">
-                @if ($search || $statusFilter || $courseFilter)
-                  No students match these filters.
-                @else
-                  No students are paired with this lecturer in the current session.
-                @endif
-              </td>
-            </tr>
-          @endforelse
-        </tbody>
-      </table>
-    </div>
-
-    @if ($students->hasPages())
-      <div class="border-t px-6 py-4" style="border-color: var(--skydash-row-border);">
-        {{ $students->links() }}
+          <flux:table.rows>
+            @forelse ($students as $row)
+              <flux:table.row wire:key="sla-{{ $row->id }}">
+                <flux:table.cell>
+                  <flux:link :href="route('admin.student.show', $row->student_id)" wire:navigate class="font-medium">
+                    {{ $row->student_name ?? 'Unknown' }}
+                  </flux:link>
+                  @if ($row->student_email)
+                    <div class="text-xs text-zinc-500 dark:text-zinc-400">{{ $row->student_email }}</div>
+                  @endif
+                </flux:table.cell>
+                <flux:table.cell>{{ $row->matric_number }}</flux:table.cell>
+                <flux:table.cell>{{ $row->programme_code ?? '—' }}</flux:table.cell>
+                <flux:table.cell>
+                  <span title="{{ $row->course_name }}">{{ $row->course_code }}</span>
+                </flux:table.cell>
+                <flux:table.cell>
+                  @if ($row->has_evaluated)
+                    <flux:badge size="sm" color="green">Evaluated</flux:badge>
+                  @else
+                    <flux:badge size="sm" color="amber">Not yet</flux:badge>
+                  @endif
+                </flux:table.cell>
+              </flux:table.row>
+            @empty
+              <flux:table.row>
+                <flux:table.cell colspan="5" class="py-10 text-center">
+                  @if ($filtering)
+                    No students match these filters.
+                  @else
+                    No students are paired with this lecturer in the current session.
+                  @endif
+                </flux:table.cell>
+              </flux:table.row>
+            @endforelse
+          </flux:table.rows>
+        </flux:table>
       </div>
-    @endif
+    </flux:card>
   </div>
 </div>
