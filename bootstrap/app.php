@@ -9,10 +9,14 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
         web: __DIR__.'/../routes/web.php',
         commands: __DIR__.'/../routes/console.php',
-        health: '/up',
+        // No `health: '/up'` here: Laravel's built-in health page is a Blade
+        // view that PowerGrid's @theme directive breaks. See HealthController.
         then: function () {
         // Set default redirect for authenticated users
         Route::redirect('/home', '/dashboard');
+
+        // Outside the web group: no session, no cookies, no CSRF.
+        Route::get('/up', \App\Http\Controllers\HealthController::class)->name('health');
     }
     )
     /*
