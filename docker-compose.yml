@@ -6,15 +6,16 @@
 #   docker compose logs -f app
 #
 # One image, three roles (app / queue / scheduler) + nginx, Redis, MariaDB,
-# two queue workers (queue = PDFs on "reports", queue-mail = emails on "default"),
-# and a certbot sidecar that owns TLS for sp3.uis.edu.my.
+# and two queue workers (queue = PDFs on "reports", queue-mail = emails on "default").
+# TLS for sp3.uis.edu.my uses the certificate BTM issues, read from the host.
 #
 # FIRST BOOT ON A NEW SERVER — in order:
 #   1.  mkdir -p /srv/esoalselidik/backups
 #   2.  cp .env.example /srv/esoalselidik/.env   && edit it
 #   3.  cp /srv/esoalselidik/.env .env           (compose reads ./.env)
-#   4.  ./docker/certbot/init-cert.sh            (self-signed placeholder,
-#                                                 then the real certificate)
+#   4.  mkdir -p /srv/esoalselidik/certs        and put BTM's certificate there:
+#         fullchain.pem  server certificate + intermediate(s), in that order
+#         privkey.pem    its private key (chmod 600)
 #   5.  docker compose build
 #   6.  docker compose run --rm app php artisan migrate --force
 #   7.  docker compose up -d
@@ -128,18 +129,16 @@ services:
     pids_limit: 128
     ports:
       # This container IS the public edge. BTM forwards 80 and 443 here.
-      # Port 80 is required — ACME HTTP-01 validation and the HTTPS redirect
-      # both live there.
+      # Port 80 only redirects to HTTPS.
       - "80:80"
       - "443:443"
     volumes:
       # So the public/storage symlink resolves to real files.
       - storage-app:/var/www/html/storage/app:ro
-      # Certificates, written by certbot, read by nginx.
-      - certbot-conf:/etc/letsencrypt:ro
-      # ACME challenge webroot.
-      - certbot-www:/var/www/certbot:ro
-    # Reload every 6h so a renewed certificate is picked up without a restart.
+      # BTM's certificate, kept on the host outside the repo (never committed).
+      # Replace both files when BTM renews it; see docker/README.md.
+      - /srv/esoalselidik/certs:/etc/nginx/certs:ro
+    # Reload every 6h so a replaced certificate is picked up without a restart.
     command: >
       sh -c "while :; do sleep 6h & wait $${!}; nginx -s reload; done &
              nginx -g 'daemon off;'"
@@ -158,26 +157,6 @@ services:
       timeout: 5s
       retries: 3
       start_period: 40s
-
-  # -------------------------------------------------------------------------
-  # certbot — obtains and renews the TLS certificate
-  #
-  # Tries renewal every 12h. Let's Encrypt renews at 30 days remaining, so
-  # most wake-ups are no-ops. nginx picks the new cert up on its 6h reload.
-  # -------------------------------------------------------------------------
-  certbot:
-    image: certbot/certbot:latest
-    restart: unless-stopped
-    logging: *default-logging
-    # Mostly asleep; the Python renew run briefly needs more than idle.
-    mem_limit: 256m
-    pids_limit: 32
-    volumes:
-      - certbot-conf:/etc/letsencrypt
-      - certbot-www:/var/www/certbot
-    entrypoint: >
-      sh -c "trap exit TERM; while :; do certbot renew --webroot -w /var/www/certbot --quiet; sleep 12h & wait $${!}; done"
-    networks: [internal]
 
   # -------------------------------------------------------------------------
   # Queue worker — PDF exports only. This is where Browsershot runs.
@@ -326,5 +305,3 @@ volumes:
   db-data:
   redis-data:
   storage-app:
-  certbot-conf:
-  certbot-www:

@@ -58,6 +58,23 @@ jobs:
             exit 1
           fi
 
+          # BTM's TLS certificate (docker-compose.yml → web). nginx will not
+          # start without it, so check before anything is stopped.
+          CERTS=/srv/esoalselidik/certs
+          test -s "${CERTS}/fullchain.pem" || { echo "::error::${CERTS}/fullchain.pem missing — see docker/README.md (TLS certificate)"; exit 1; }
+          test -e "${CERTS}/privkey.pem"   || { echo "::error::${CERTS}/privkey.pem missing — see docker/README.md (TLS certificate)"; exit 1; }
+          if command -v openssl >/dev/null; then
+            openssl x509 -noout -subject -enddate -in "${CERTS}/fullchain.pem"
+            openssl x509 -noout -checkend 0 -in "${CERTS}/fullchain.pem" \
+              || { echo "::error::TLS certificate has expired — ask BTM for the renewed one"; exit 1; }
+            openssl x509 -noout -checkhost sp3.uis.edu.my -in "${CERTS}/fullchain.pem" | grep -q 'does match' \
+              || { echo "::error::TLS certificate is not for sp3.uis.edu.my"; exit 1; }
+            openssl x509 -noout -checkend $((30*86400)) -in "${CERTS}/fullchain.pem" \
+              || echo "::warning::TLS certificate expires within 30 days — ask BTM for the renewal now"
+          else
+            echo "::warning::openssl not installed on the runner; certificate dates not checked"
+          fi
+
       # -------------------------------------------------------------------
       # Back up BEFORE touching anything. Images roll back easily; a bad
       # migration does not.
@@ -94,6 +111,12 @@ jobs:
           docker compose build --pull
           docker tag esoalselidik/app:latest "esoalselidik/app:${IMAGE_TAG}"
           docker tag esoalselidik/web:latest "esoalselidik/web:${IMAGE_TAG}"
+
+      # nginx -t in a throwaway container with the NEW image and the host
+      # certificate: catches a key that does not match its certificate, or a
+      # broken config, while the old containers are still serving.
+      - name: Check web config and certificate
+        run: docker compose run --rm --no-deps -T web nginx -t
 
       - name: Start backing services
         run: docker compose up -d mariadb redis

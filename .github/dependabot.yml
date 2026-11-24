@@ -1,0 +1,67 @@
+# Dependabot opens pull requests for outdated dependencies. It never merges or
+# deploys anything: tests.yml runs on each PR, you merge what is green, and the
+# deploy workflow is still a manual click.
+#
+# Minor and patch updates are grouped into one PR per ecosystem per week.
+# Majors arrive one PR each — upgrade them one at a time (claude.md → Versions).
+version: 2
+updates:
+  - package-ecosystem: composer
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+      time: "08:00"
+      timezone: Asia/Kuala_Lumpur
+    open-pull-requests-limit: 5
+    labels: [dependencies]
+    groups:
+      composer-minor-and-patch:
+        update-types: [minor, patch]
+    ignore:
+      # Laravel majors follow the upgrade guide by hand, not a bot PR.
+      - dependency-name: laravel/framework
+        update-types: [version-update:semver-major]
+
+  - package-ecosystem: npm
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+      time: "08:00"
+      timezone: Asia/Kuala_Lumpur
+    open-pull-requests-limit: 5
+    labels: [dependencies]
+    groups:
+      npm-minor-and-patch:
+        update-types: [minor, patch]
+    ignore:
+      # Pinned exactly, with a matching allowScripts entry (claude.md → Versions).
+      # Upgrade by hand: bump both, then `npx puppeteer browsers install chrome-headless-shell`.
+      - dependency-name: puppeteer
+
+  # Base images in docker/Dockerfile (composer, nginx). PHP and Node are set
+  # through ARGs, which Dependabot cannot read: change those by hand in every
+  # place claude.md lists. MariaDB and Redis live in docker-compose.yml and are
+  # upgraded only in a maintenance window (docker/README.md), never by a PR.
+  - package-ecosystem: docker
+    directory: "/docker"
+    schedule:
+      interval: weekly
+      day: monday
+      time: "08:00"
+      timezone: Asia/Kuala_Lumpur
+    labels: [dependencies]
+    ignore:
+      - dependency-name: nginx
+        update-types: [version-update:semver-major]
+
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: monthly
+      timezone: Asia/Kuala_Lumpur
+    labels: [dependencies]
+    groups:
+      github-actions:
+        patterns: ["*"]

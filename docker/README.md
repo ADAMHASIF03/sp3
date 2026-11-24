@@ -153,28 +153,42 @@ egress or sits behind a proxy, building there will fail. The fix is to build in 
 `docker compose pull && docker compose up -d`. That is the better pattern regardless,
 because it makes rollback a re-tag rather than a rebuild.
 
-**Port 80 and TLS.** The `web` container binds `127.0.0.1:8080` deliberately — it is
-not reachable from outside the box. Put a terminator in front. Caddy is the least
-work:
+**TLS certificate (from BTM).** The `web` container is the public edge: BTM
+forwards ports 80 and 443 to it, port 80 only redirects to HTTPS, and nginx serves
+the certificate BTM issues for `sp3.uis.edu.my`. It lives on the host, outside the
+repo, and is mounted read-only into `web`:
 
 ```
-your-domain.edu.my {
-    reverse_proxy 127.0.0.1:8080
-}
+/srv/esoalselidik/certs/fullchain.pem   server certificate, then the intermediate(s)
+/srv/esoalselidik/certs/privkey.pem     its private key
 ```
 
-Then in `bootstrap/app.php`, tell Laravel to trust it — otherwise
-`URL::forceScheme('https')` in your `AppServiceProvider` fights a request Laravel
-still believes is HTTP, and you get redirect loops:
+BTM usually hands over three files: the certificate (`.crt`), the CA's
+intermediate or "bundle" (`.crt` / `.ca-bundle`) and the key (`.key`). nginx wants
+the certificate and intermediates in **one** file, the server certificate first:
 
-```php
-->withMiddleware(function (Middleware $middleware) {
-    $middleware->trustProxies(at: '*');
-})
+```bash
+sudo mkdir -p /srv/esoalselidik/certs
+cat sp3_uis_edu_my.crt intermediate.crt | sudo tee /srv/esoalselidik/certs/fullchain.pem >/dev/null
+sudo cp sp3_uis_edu_my.key /srv/esoalselidik/certs/privkey.pem
+sudo chmod 600 /srv/esoalselidik/certs/privkey.pem
+
+# Check before nginx sees it: dates, name, and that the key belongs to the certificate.
+openssl x509 -noout -subject -enddate -in /srv/esoalselidik/certs/fullchain.pem
+openssl x509 -noout -checkhost sp3.uis.edu.my -in /srv/esoalselidik/certs/fullchain.pem
+docker compose run --rm --no-deps -T web nginx -t
 ```
 
-`at: '*'` is safe **only** because nothing but your terminator can reach port 8080.
-If you ever expose `web` directly, narrow it to the proxy's IP.
+**Renewal.** A purchased certificate is not renewed automatically. Put the expiry
+date in a calendar, ask BTM for the new one a month before, replace both files the
+same way, then `docker compose exec web nginx -s reload` (or wait — `web` reloads
+every 6 hours). The deploy workflow refuses to deploy with a missing, expired or
+wrong-name certificate, and warns from 30 days before expiry.
+
+Missing the intermediate is the classic mistake: browsers on a laptop often still
+work (they cache intermediates), while phones and `curl` fail with "unable to get
+local issuer certificate". Test with `curl -I https://sp3.uis.edu.my` from a
+machine outside the campus network.
 
 ---
 
