@@ -170,3 +170,26 @@ it('locks the faculty scope on the faculty report list', function () {
 // 'locks the page size on the admin report list' moved to ReportPagesTest
 // ('caps the page size to the sizes the table offers'): since 23 Nov 2026 the
 // admin report list is a PowerGrid table, which only accepts 10 / 25 / 50.
+
+/* =====================================================================
+ | Cache never unserializes objects (Laravel 13 hardening)
+ * ===================================================================== */
+
+it('never turns cached text back into a PHP object', function () {
+    config(['cache.default' => 'file']);
+    \Illuminate\Support\Facades\Cache::forgetDriver('file');
+
+    \Illuminate\Support\Facades\Cache::put('sp3:object-test', new \ArrayObject(['a' => 1]), 60);
+
+    expect(config('cache.serializable_classes'))->toBeFalse()
+        ->and(\Illuminate\Support\Facades\Cache::get('sp3:object-test'))->not->toBeInstanceOf(\ArrayObject::class);
+});
+
+it('keeps the Laravel 12 cache prefix and session cookie names, so a deploy signs nobody out', function () {
+    $slug = \Illuminate\Support\Str::slug((string) config('app.name'), '_');
+
+    expect(config('cache.prefix'))->toBe("{$slug}_cache_")
+        ->and(config('session.cookie'))->toBe("{$slug}_session")
+        ->and(config('database.redis.options.prefix'))->toBe("{$slug}_database_")
+        ->and(config('session.serialization', 'php'))->toBe('php');
+});

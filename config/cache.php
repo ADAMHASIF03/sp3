@@ -105,4 +105,19 @@ return [
 
     'prefix' => env('CACHE_PREFIX', Str::slug(env('APP_NAME', 'laravel'), '_').'_cache_'),
 
+    /*
+    |--------------------------------------------------------------------------
+    | Serializable Classes
+    |--------------------------------------------------------------------------
+    |
+    | false: the cache never turns stored text back into PHP objects, so a
+    | leaked APP_KEY cannot be used for an unserialize gadget chain (Laravel
+    | 13 default). SP3 caches plain arrays and scalars only — keep it that way.
+    | The prefix above keeps its Laravel 12 form on purpose: changing it would
+    | empty the cache on deploy.
+    |
+    */
+
+    'serializable_classes' => false,
+
 ];

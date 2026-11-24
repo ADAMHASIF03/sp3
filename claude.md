@@ -1,7 +1,6 @@
 # E-Soal Selidik
 
-Laravel 12 + Livewire 4 lecturer evaluation system for UIS.
-(Laravel 13 upgrade planned: change this line once composer.json requires ^13.)
+Laravel 13 + Livewire 4 lecturer evaluation system for UIS.
 Apache / PHP-FPM / MariaDB. Pest for tests.
 
 ## Versions
@@ -15,7 +14,7 @@ let CI pass before merging.
 | Node       | 26 LTS  | Herd · `docker/Dockerfile` `NODE_VERSION` · `tests.yml` `node-version` |
 | MariaDB    | 11.4    | `docker-compose.yml` · `tests.yml` service image |
 | Redis      | 7       | `docker-compose.yml` · `tests.yml` service image |
-| Laravel    | 12      | `composer.json` (`^12.0`) — security fixes end 24 Feb 2027 |
+| Laravel    | 13      | `composer.json` (`^13.0`) — bug fixes to Q3 2027, security fixes to Q1 2028 |
 | Puppeteer  | exact   | `package.json` version + matching `allowScripts` entry |
 
 - PHP packages: `composer.json` is the allowed range, `composer.lock` the exact
@@ -59,6 +58,7 @@ Any query returning evaluation data MUST be scoped through it.
 - `faculty_id` is derived via `department.faculty` accessor, never trusted from input
 - `env()` only inside `config/*.php`; everywhere else `config()` (config is cached in prod)
 - Upstream/imported data is untrusted input — map fields explicitly, never `create($row)`
+- Cache only arrays and scalars: `cache.serializable_classes` is `false`, so a cached object comes back broken
 
 ## Performance invariants
 - `wire:model.live` requires a comment justifying it. Default is deferred.
