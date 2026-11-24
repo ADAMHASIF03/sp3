@@ -33,6 +33,12 @@ return [
     // when CLiC has them in one of these again.
     'clic_active_statuses' => ['REGISTERED', 'CHANGE PROGRAM'],
 
+    // e-Campus CSV import (Admin → Import, week 11): when the student file has
+    // a `status` column, only rows with one of these statuses are imported;
+    // the rest are listed as skipped. Nobody is ever signed out by the CSV.
+    // Match these to the words the e-Campus export actually uses.
+    'ecampus_active_statuses' => ['AKTIF', 'ACTIVE', 'REGISTERED', 'BERDAFTAR'],
+
     // CLiC faculty codes never brought into SP3. NA = "NOT AVAILABLE", a
     // CLiC placeholder, not a real unit. Listed in the fetch report as skipped.
     'clic_faculty_exclude' => ['NA'],

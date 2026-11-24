@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Support\MatricNumber;
 use App\Support\StaffNumber;
 use Illuminate\Support\Facades\DB;
+use InvalidArgumentException;
 use RuntimeException;
 
 /**
@@ -20,8 +21,13 @@ use RuntimeException;
  *                   with their unused lecturer choices, each logged
  *   lecturers       new → user (role Lecturer, no password) + lecturer row;
  *                   existing → name, email, faculty (only when allowed)
- *   lecturer pool   teaching_assignments for this session, source 'clic';
+ *   lecturer pool   teaching_assignments for this session, source 'clic' (or 'ecampus');
  *                   never removed here
+ *
+ * Used by the CLiC fetch and by the e-Campus CSV import ($source). The
+ * source labels the pool rows it adds and the reason in each removal log.
+ * lecturers.faculty_set_by stays 'clic' for both: the column (enum clic |
+ * admin) only records "set by an import, not by an admin".
  *
  * Rules:
  *  - Fields mapped explicitly; role only via forceFill (CLAUDE.md).
@@ -32,6 +38,19 @@ use RuntimeException;
 final class StudentEnrolmentWriter
 {
     private const CHUNK = 500;
+
+    /** source => prefix of the reason written to student_lecturer_assignment_logs */
+    private const SOURCES = [
+        'clic'    => 'CLiC fetch: ',
+        'ecampus' => 'e-Campus CSV: ',
+    ];
+
+    public function __construct(private readonly string $source = 'clic')
+    {
+        if (! isset(self::SOURCES[$source])) {
+            throw new InvalidArgumentException("Unknown source {$source}.");
+        }
+    }
 
     /**
      * @param  array<string, list<array<string, mixed>>> $plan ClicPreview::plan()
@@ -246,8 +265,8 @@ final class StudentEnrolmentWriter
                 DB::table('student_lecturer_assignment_logs')->insert($where + [
                     'lecturer_id' => $lecturerId,
                     'action'      => 'remove',
-                    'users_id'    => null, // the CLiC fetch
-                    'reason'      => mb_substr('CLiC fetch: ' . $r['reason'], 0, 100),
+                    'users_id'    => null, // the import, not a person
+                    'reason'      => mb_substr(self::SOURCES[$this->source] . $r['reason'], 0, 100),
                     'created_at'  => now(),
                 ]);
             }
@@ -389,7 +408,7 @@ final class StudentEnrolmentWriter
                 'course_id'            => $courseId,
                 'academic_sessions_id' => $sessionId,
                 'assigned_at'          => now(),
-                'source'               => 'clic',
+                'source'               => $this->source,
             ];
         }
 

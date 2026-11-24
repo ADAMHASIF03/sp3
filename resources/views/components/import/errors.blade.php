@@ -3,8 +3,7 @@
 
     <x-import.errors :rows="$facultyErrors" :keys="['faculty_code']" />
     <x-import.errors :rows="$linkErrors" :keys="['course_code', 'programme_code']" separator=" → " />
-    <x-import.errors :rows="$enrollErrors" :total="$enrollErrorCount" verb="rejected"
-                     :keys="['matric_number', 'course_code', 'staff_number']" />
+    <x-import.errors :rows="$linkErrors" :total="$linkErrorCount" :keys="['course_code', 'programme_code']" />
 
     $rows: ['row' => int, 'data' => [...], 'errors' => [string, ...]].
     $total: the real count when only the first rows are kept (shows "first N").

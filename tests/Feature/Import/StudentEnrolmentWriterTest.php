@@ -216,3 +216,26 @@ it('adds each pool row once however many times it is applied', function () {
 
     expect(DB::table('teaching_assignments')->where('lecturer_id', $lecturer->lecturer_id)->count())->toBe(1);
 });
+
+it('labels pool rows and removal logs with the source it was built for', function () {
+    $lecturer = qaLecturer($this->world, '1454');
+    $student  = qaStudent($this->world, '2552001');
+    qaEnrol($student, $lecturer, $this->world);
+
+    (new StudentEnrolmentWriter('ecampus'))->apply(enrolmentPlan([
+        'student' => [], 'enrol_add' => [],
+        'enrol_remove' => [[
+            'student_id' => $student->student_id, 'course_id' => $this->world['course_id'],
+            'academic_sessions_id' => $this->world['session_id'], 'reason' => 'dropped in e-Campus',
+        ]],
+        'pool_add' => [['staff' => '1454', 'course_code' => 'PBIM3073', 'session_code' => '1271', 'type' => 'DD-FT']],
+    ]));
+
+    expect(DB::table('student_lecturer_assignment_logs')->value('reason'))->toBe('e-Campus CSV: dropped in e-Campus')
+        // qaEnrol already made the pool row (no source); a second source never duplicates it.
+        ->and(DB::table('teaching_assignments')->where('lecturer_id', $lecturer->lecturer_id)->count())->toBe(1);
+});
+
+it('refuses a source it does not know', function () {
+    expect(fn () => new StudentEnrolmentWriter('excel'))->toThrow(InvalidArgumentException::class);
+});

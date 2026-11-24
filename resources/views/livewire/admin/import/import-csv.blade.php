@@ -8,7 +8,7 @@
       <flux:heading size="xl" level="1" class="font-serif">Import Reference Data</flux:heading>
       <flux:text class="mt-1">
         Upload CSV files in order: each step depends on the ones above it. Header row required,
-        exact column names, comma-separated. Nothing is ever deleted.
+        exact column names, comma-separated. Steps 1–6 never delete anything.
       </flux:text>
     </div>
 
@@ -333,252 +333,118 @@
       @endif
     </x-import.step>
 
-    {{-- ==================================================== 7. ENROLMENT --}}
-    <x-import.step number="7" title="Enrolment & teaching assignments" needs="steps 1–6"
-      columns="session_code, course_code, staff_number, lecturer_name, lecturer_faculty_code, matric_number, student_name, programme_code, lecturer_department_code">
-      <x-slot:description>
-        One row per student–lecturer pairing (the e-Campus export). Creates missing students and lecturers and adds
-        what is not there yet. Nothing already in the system is removed or overwritten.
-      </x-slot:description>
+    {{-- ==================================================== E-CAMPUS (WEEK 11) --}}
+    <div class="pt-4">
+      <flux:heading size="lg" level="2">e-Campus students and lecturers</flux:heading>
+      <flux:text class="mt-1">
+        For students who are not in CLiC. Same rules as <a href="{{ route('admin.import.clic') }}" class="underline" wire:navigate>Fetch from CLiC</a>:
+        students get an account and choose their own lecturers. Upload students first, then lecturers.
+        Missing course, programme or session? Add it in steps 3–6, then upload the file again.
+      </flux:text>
+    </div>
 
-      @if (! $enrollShowPreview)
-        <x-import.upload model="enrollFile" template="enrollment" max="20 MB">
-          session_code,course_code,staff_number,lecturer_name,lecturer_faculty_code,matric_number,student_name,programme_code,lecturer_department_code
-          1271,PBIM3073,1454,KAMARULNIZAM BIN SANI,S7,23BE02223,NURUL SYAFIQAH BINTI OTHMAN,BE02,JPA
-        </x-import.upload>
-      @else
-        {{-- Every row of the file is in exactly one of these three. --}}
-        <div class="grid gap-4 sm:grid-cols-3">
-          <x-stat-card tone="brand" label="To add">
-            <x-slot:icon><flux:icon.plus-circle variant="mini" class="size-4" /></x-slot:icon>
-            {{ number_format($enrollNewRowCount) }}
-            <x-slot:hint>Row(s) that bring something new</x-slot:hint>
-          </x-stat-card>
+    <flux:card class="space-y-3">
+      <flux:field>
+        <flux:label>Session</flux:label>
+        {{-- .live: changing the session must clear both previews at once — a preview belongs to its session. --}}
+        <flux:select wire:model.live="ecampusSession" placeholder="Choose the session…" class="max-w-sm">
+          @foreach ($this->ecampusSessions as $s)
+            <flux:select.option value="{{ $s->session_code }}">
+              {{ $s->session_code }} · {{ $s->academic_year }} term {{ $s->term }}{{ $s->active ? '' : ' (not active)' }}
+            </flux:select.option>
+          @endforeach
+        </flux:select>
+        <flux:description>Both files go into this session. A <span class="font-mono">session_code</span> column in a file is only checked against it.</flux:description>
+        <flux:error name="ecampusSession" />
+      </flux:field>
 
-          <x-stat-card tone="muted" label="Already up to date">
-            <x-slot:icon><flux:icon.check-circle variant="mini" class="size-4" /></x-slot:icon>
-            {{ number_format($enrollUnchangedRowCount) }}
-            <x-slot:hint>
-              Row(s) already in the system{{ $enrollDuplicateRowCount > 0 ? ' · ' . number_format($enrollDuplicateRowCount) . ' repeated in this file' : '' }}
-            </x-slot:hint>
-          </x-stat-card>
-
-          <x-stat-card :tone="$enrollErrorCount > 0 ? 'danger' : 'muted'" label="Rejected">
-            <x-slot:icon><flux:icon.x-circle variant="mini" class="size-4" /></x-slot:icon>
-            {{ number_format($enrollErrorCount) }}
-            <x-slot:hint>Row(s) that cannot be imported</x-slot:hint>
-          </x-stat-card>
-        </div>
-
-        {{-- What exactly would be created / updated, per record type. --}}
-        @if (! empty($enrollStats) && $enrollValidCount > 0)
-          <div class="space-y-2">
-            <div class="table-brand overflow-hidden rounded-lg border border-zinc-200 dark:border-white/10">
-              <flux:table>
-                <flux:table.columns>
-                  <flux:table.column>Records</flux:table.column>
-                  <flux:table.column align="end">New</flux:table.column>
-                  <flux:table.column align="end">Updated</flux:table.column>
-                  <flux:table.column align="end">Unchanged</flux:table.column>
-                </flux:table.columns>
-                <flux:table.rows>
-                  @foreach ([
-                    'students'    => 'Students',
-                    'lecturers'   => 'Lecturers',
-                    'assignments' => 'Teaching assignments',
-                    'enrollments' => 'Subject enrolments',
-                    'pairings'    => 'Student ↔ lecturer pairings',
-                  ] as $key => $label)
-                    <flux:table.row>
-                      <flux:table.cell variant="strong">{{ $label }}</flux:table.cell>
-                      <flux:table.cell align="end">{{ number_format($enrollStats[$key]['new'] ?? 0) }}</flux:table.cell>
-                      <flux:table.cell align="end">{{ number_format($enrollStats[$key]['updated'] ?? 0) }}</flux:table.cell>
-                      <flux:table.cell align="end">{{ number_format($enrollStats[$key]['unchanged'] ?? 0) }}</flux:table.cell>
-                    </flux:table.row>
-                  @endforeach
-                </flux:table.rows>
-              </flux:table>
-            </div>
-            <flux:text class="text-xs">
-              "Updated" is a lecturer who already exists but had no faculty; it is filled in from this file.
-              Existing students, names, emails and departments are never changed by this import.
-            </flux:text>
-          </div>
-        @endif
-      @endif
-
-      {{-- Why rows were rejected: the codes that are missing from the system. --}}
-      @if (! empty($enrollMissing))
-        <flux:callout variant="warning" icon="exclamation-triangle">
-          <flux:callout.heading>Not found in the system</flux:callout.heading>
-          <flux:callout.text>Add these first, then upload the file again. Rows that use them were rejected.</flux:callout.text>
-
-          <div class="mt-3 space-y-3">
-            @foreach ($enrollMissing as $group)
-              <div>
-                <flux:text class="text-sm font-medium text-zinc-800 dark:text-white">
-                  {{ $group['title'] }}
-                  <span class="font-normal text-zinc-500 dark:text-zinc-400">
-                    · {{ number_format($group['distinct']) }} code(s) · {{ number_format($group['rows']) }} row(s)
-                  </span>
-                </flux:text>
-                <div class="mt-1.5 flex flex-wrap gap-1.5">
-                  @foreach ($group['items'] as $item)
-                    <flux:badge size="sm" color="amber">{{ $item['label'] }} ×{{ number_format($item['rows']) }}</flux:badge>
-                  @endforeach
-                  @if ($group['distinct'] > count($group['items']))
-                    <flux:badge size="sm" color="zinc">… and {{ number_format($group['distinct'] - count($group['items'])) }} more</flux:badge>
-                  @endif
-                </div>
-              </div>
-            @endforeach
-          </div>
-        </flux:callout>
-      @endif
-
-      {{-- Every rejected row with its reason (first 100). --}}
-      <x-import.errors :rows="$enrollErrors" :total="$enrollErrorCount" verb="rejected" :keys="['matric_number', 'course_code', 'staff_number']" />
-
-      @if ($enrollShowPreview)
-        @if (! empty($enrollPreview))
-          <div class="space-y-2">
-            <div class="table-brand overflow-hidden rounded-lg border border-zinc-200 dark:border-white/10">
-              <flux:table>
-                <flux:table.columns>
-                  <flux:table.column>Row</flux:table.column>
-                  <flux:table.column>Session</flux:table.column>
-                  <flux:table.column>Course</flux:table.column>
-                  <flux:table.column>Lecturer</flux:table.column>
-                  <flux:table.column>Student</flux:table.column>
-                  <flux:table.column>Programme</flux:table.column>
-                  <flux:table.column>Will add</flux:table.column>
-                </flux:table.columns>
-                <flux:table.rows>
-                  @foreach ($enrollPreview as $row)
-                    <flux:table.row>
-                      <flux:table.cell>{{ $row['row'] }}</flux:table.cell>
-                      <flux:table.cell>{{ $row['session_code'] }}</flux:table.cell>
-                      <flux:table.cell variant="strong">{{ $row['course_code'] }}</flux:table.cell>
-                      <flux:table.cell class="whitespace-normal">
-                        <div>{{ $row['lecturer_name'] }}</div>
-                        <div class="text-xs text-zinc-500 dark:text-zinc-400">{{ $row['staff_number'] }}</div>
-                      </flux:table.cell>
-                      <flux:table.cell class="whitespace-normal">
-                        <div>{{ $row['student_name'] }}</div>
-                        <div class="text-xs text-zinc-500 dark:text-zinc-400">{{ $row['matric_number'] }}</div>
-                      </flux:table.cell>
-                      <flux:table.cell>{{ $row['programme_code'] }}</flux:table.cell>
-                      <flux:table.cell class="whitespace-normal text-xs">{{ $row['adds'] }}</flux:table.cell>
-                    </flux:table.row>
-                  @endforeach
-                </flux:table.rows>
-              </flux:table>
-            </div>
-            @if ($enrollNewRowCount > count($enrollPreview))
-              <flux:text class="text-xs">… and {{ number_format($enrollNewRowCount - count($enrollPreview)) }} more.</flux:text>
-            @endif
-          </div>
-        @endif
-
-        <div class="flex gap-2">
-          @if ($enrollNewRowCount > 0)
-            <flux:button variant="primary" icon="arrow-up-tray" wire:click="importEnroll" wire:loading.attr="disabled" wire:target="importEnroll">
-              Import {{ number_format($enrollNewRowCount) }} row(s)
-            </flux:button>
-          @endif
-          <flux:button variant="ghost" wire:click="cancelEnroll">
-            {{ $enrollNewRowCount > 0 ? 'Cancel' : 'Close' }}
-          </flux:button>
-        </div>
-      @endif
-    </x-import.step>
-
-    {{-- ==================================================== 8. EMAIL (LOGIN) --}}
-    <x-import.step number="8" title="Email" columns="type, identifier, email" needs="step 7">
-      <x-slot:description>
-        Where sign-in verification codes are sent. Updates existing students and lecturers only,
-        matched on matric / staff number. Never creates accounts.
-      </x-slot:description>
-
-      {{-- Who still cannot receive a code. --}}
       @if ($lecturersWithoutEmail > 0 || $studentsWithoutEmail > 0)
         <flux:callout variant="warning" icon="envelope">
           <flux:callout.text>
-            Without email (cannot activate their account):
-            <strong>{{ number_format($lecturersWithoutEmail) }}</strong> lecturer(s),
-            <strong>{{ number_format($studentsWithoutEmail) }}</strong> student(s).
+            Without email (cannot receive a sign-in code):
+            <strong>{{ number_format($studentsWithoutEmail) }}</strong> student(s),
+            <strong>{{ number_format($lecturersWithoutEmail) }}</strong> lecturer(s).
+            Add the email to the file and upload it again to fill it in.
           </flux:callout.text>
         </flux:callout>
       @endif
+    </flux:card>
 
-      @if (! $emailShowPreview)
-        <x-import.upload model="emailFile" template="email">
-          type,identifier,email
-          lecturer,1454,someone@uis.edu.my
-          student,2552001,2552001@undergrad.uis.edu.my
+    {{-- ==================================================== 7. E-CAMPUS STUDENTS --}}
+    <x-import.step number="7" title="e-Campus students" needs="steps 3–6"
+      columns="matric_no, full_name, email, programme_code, course_code · optional: status, session_code">
+      <x-slot:description>
+        One row per student per course. Students in the file are added or updated and enrolled under the session row of
+        their programme type. A course a student in the file no longer has is removed, unless it was already evaluated.
+        Students not in the file are never touched, and nobody is signed out.
+      </x-slot:description>
+
+      @if (! $studentShowPreview)
+        <x-import.upload model="studentFile" template="ecampus_student" max="20 MB">
+          matric_no,full_name,email,programme_code,course_code
+          2552001,NURUL SYAFIQAH BINTI OTHMAN,2552001@student.uis.edu.my,BE02,PBIM3073
+          2552001,NURUL SYAFIQAH BINTI OTHMAN,2552001@student.uis.edu.my,BE02,PBIM3083
         </x-import.upload>
-      @else
-        <div class="grid gap-4 sm:grid-cols-3">
-          <x-stat-card tone="brand" label="To update">
-            <x-slot:icon><flux:icon.envelope variant="mini" class="size-4" /></x-slot:icon>
-            {{ number_format($emailUpdateCount) }}
-          </x-stat-card>
-
-          <x-stat-card tone="muted" label="Unchanged">
-            <x-slot:icon><flux:icon.check-circle variant="mini" class="size-4" /></x-slot:icon>
-            {{ number_format($emailUnchangedCount) }}
-          </x-stat-card>
-
-          <x-stat-card :tone="$emailErrorCount > 0 ? 'danger' : 'muted'" label="Rejected">
-            <x-slot:icon><flux:icon.x-circle variant="mini" class="size-4" /></x-slot:icon>
-            {{ number_format($emailErrorCount) }}
-          </x-stat-card>
-        </div>
       @endif
 
-      <x-import.errors :rows="$emailErrors" :total="$emailErrorCount" verb="rejected" :keys="['type', 'identifier', 'email']" />
+      @if ($studentFileError)
+        <flux:callout variant="danger" icon="x-circle" heading="The file was not read">
+          <flux:callout.text>{{ $studentFileError }}</flux:callout.text>
+        </flux:callout>
+      @endif
 
-      @if ($emailShowPreview)
-        @if (! empty($emailPreview))
-          <div class="space-y-2">
-            <div class="table-brand overflow-hidden rounded-lg border border-zinc-200 dark:border-white/10">
-              <flux:table>
-                <flux:table.columns>
-                  <flux:table.column>Row</flux:table.column>
-                  <flux:table.column>Type</flux:table.column>
-                  <flux:table.column>Identifier</flux:table.column>
-                  <flux:table.column>Current</flux:table.column>
-                  <flux:table.column>New email</flux:table.column>
-                </flux:table.columns>
-                <flux:table.rows>
-                  @foreach ($emailPreview as $row)
-                    <flux:table.row>
-                      <flux:table.cell>{{ $row['row'] }}</flux:table.cell>
-                      <flux:table.cell>{{ ucfirst($row['type']) }}</flux:table.cell>
-                      <flux:table.cell variant="strong">{{ $row['identifier'] }}</flux:table.cell>
-                      <flux:table.cell>{{ $row['current'] ?? '—' }}</flux:table.cell>
-                      <flux:table.cell>{{ $row['email'] }}</flux:table.cell>
-                    </flux:table.row>
-                  @endforeach
-                </flux:table.rows>
-              </flux:table>
-            </div>
-            @if ($emailUpdateCount > count($emailPreview))
-              <flux:text class="text-xs">… and {{ $emailUpdateCount - count($emailPreview) }} more.</flux:text>
-            @endif
-          </div>
-        @endif
+      @if ($studentShowPreview)
+        <x-import.report :sections="$this->studentReport" />
 
+        @php($studentChanges = collect($studentSummary)->sum(fn ($s) => $s['new'] + $s['updated'] + ($s['removed'] ?? 0)))
         <div class="flex gap-2">
-          @if ($emailUpdateCount > 0)
-            <flux:button variant="primary" icon="arrow-up-tray" wire:click="importEmail" wire:loading.attr="disabled" wire:target="importEmail">
-              Update {{ number_format($emailUpdateCount) }} email(s)
+          @if ($studentChanges > 0)
+            <flux:button variant="primary" icon="arrow-up-tray" wire:click="importStudents" wire:loading.attr="disabled" wire:target="importStudents">
+              Import {{ number_format($studentChanges) }} change(s)
             </flux:button>
           @endif
-          <flux:button variant="ghost" wire:click="cancelEmail">
-            {{ $emailUpdateCount > 0 ? 'Cancel' : 'Close' }}
-          </flux:button>
+          <flux:button variant="ghost" wire:click="cancelStudents">{{ $studentChanges > 0 ? 'Cancel' : 'Close' }}</flux:button>
         </div>
+        <flux:text class="text-xs">The preview never changes SP3 — only Import does, exactly as shown above.</flux:text>
+      @endif
+    </x-import.step>
+
+    {{-- ==================================================== 8. E-CAMPUS LECTURERS --}}
+    <x-import.step number="8" title="e-Campus lecturers" needs="step 7 for course suggestions"
+      columns="staff_no, full_name, email, faculty_code, course_code · optional: session_code">
+      <x-slot:description>
+        Lecturers who teach e-Campus students. Everyone in the file is recorded as teaching in the session, so students
+        can find them by name; a <span class="font-mono">course_code</span> also makes them a suggestion for that course.
+        Lecturers already in SP3 keep their name; email and faculty are only filled in when SP3 has none. Nothing is removed.
+      </x-slot:description>
+
+      @if (! $lecturerShowPreview)
+        <x-import.upload model="lecturerFile" template="ecampus_lecturer" max="5 MB">
+          staff_no,full_name,email,faculty_code,course_code
+          1454,KAMARULNIZAM BIN SANI,kamarul@uis.edu.my,S7,PBIM3073
+          2087,AMINAH BINTI YUSOF,aminah@uis.edu.my,S2,
+        </x-import.upload>
+      @endif
+
+      @if ($lecturerFileError)
+        <flux:callout variant="danger" icon="x-circle" heading="The file was not read">
+          <flux:callout.text>{{ $lecturerFileError }}</flux:callout.text>
+        </flux:callout>
+      @endif
+
+      @if ($lecturerShowPreview)
+        <x-import.report :sections="$this->lecturerReport" />
+
+        @php($lecturerChanges = collect($lecturerSummary)->sum(fn ($s) => $s['new'] + $s['updated']))
+        <div class="flex gap-2">
+          @if ($lecturerChanges > 0)
+            <flux:button variant="primary" icon="arrow-up-tray" wire:click="importLecturers" wire:loading.attr="disabled" wire:target="importLecturers">
+              Import {{ number_format($lecturerChanges) }} change(s)
+            </flux:button>
+          @endif
+          <flux:button variant="ghost" wire:click="cancelLecturers">{{ $lecturerChanges > 0 ? 'Cancel' : 'Close' }}</flux:button>
+        </div>
+        <flux:text class="text-xs">The preview never changes SP3 — only Import does, exactly as shown above.</flux:text>
       @endif
     </x-import.step>
   </div>

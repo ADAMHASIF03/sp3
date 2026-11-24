@@ -120,8 +120,7 @@ Route::middleware(['auth','admin'])->group(function(){
     Route::get('/admin/faculty/facultylist', FacultyList::class)->name('admin.faculty.list');
     Route::get('/admin/programme/programmelist', ProgrammeList::class)->name('admin.programme.list');
     Route::get('/admin/courses/courseslist', CoursesList::class)->name('admin.courses.list');
-    Route::get('/admin/department/departmentlist', DepartmentList::class)
-    ->name('admin.department.list');
+    Route::get('/admin/department/departmentlist', DepartmentList::class)->name('admin.department.list');
     Route::get('/admin/academic-session/academicsessionlist', AcademicSessionList::class)->name('admin.academic-session.list');
     Route::get('/admin/lecturer/lecturerlist', LecturerList::class)->name('admin.lecturer.list');
     Route::get('/admin/lecturer/{lecturer:lecturer_id}', LecturerShow::class)->name('admin.lecturer.show');
