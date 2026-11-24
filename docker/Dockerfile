@@ -36,7 +36,8 @@ RUN composer install \
         --no-autoloader \
         --prefer-dist \
         --no-interaction \
-        --no-progress
+        --no-progress \
+        --ignore-platform-req=php
 
 COPY . .
 
