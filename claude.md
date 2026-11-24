@@ -10,8 +10,8 @@ let CI pass before merging.
 
 | What       | Version | Where it is set |
 |------------|---------|-----------------|
-| PHP        | 8.4     | Herd · `composer.json` (`require.php`, `config.platform.php`) · `docker/Dockerfile` `PHP_VERSION` · `tests.yml` + `lint.yml` `php-version` |
-| Node       | 26 LTS  | Herd · `docker/Dockerfile` `NODE_VERSION` · `tests.yml` `node-version` |
+| PHP        | 8.4     | Herd · `composer.json` (`require.php`, `config.platform.php`) · `docker/Dockerfile` `PHP_VERSION` · `tests.yml` + `lint.yml` + `audit.yml` `php-version` |
+| Node       | 26 LTS  | Herd · `docker/Dockerfile` `NODE_VERSION` · `tests.yml` + `audit.yml` `node-version` |
 | MariaDB    | 11.4    | `docker-compose.yml` · `tests.yml` service image |
 | Redis      | 7       | `docker-compose.yml` · `tests.yml` service image |
 | Laravel    | 13      | `composer.json` (`^13.0`) — bug fixes to Q3 2027, security fixes to Q1 2028 |
@@ -23,6 +23,9 @@ let CI pass before merging.
   together with its manifest.
 - After hand-editing `composer.json` without upgrading: `composer update --lock`.
 - Never `npm audit fix --force` (it ignores package.json ranges).
+- Dependabot (`.github/dependabot.yml`) opens weekly PRs; `audit.yml` fails on known
+  vulnerabilities. MariaDB, Redis, PHP, Node and Laravel majors are never bot PRs:
+  upgrade those by hand, one at a time, as this table says.
 - Upgrading Puppeteer locally: bump the version and its `allowScripts` entry,
   then `npx puppeteer browsers install chrome-headless-shell`. Production uses
   the distro Chromium instead (`PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium`).

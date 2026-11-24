@@ -1,0 +1,50 @@
+# Known-vulnerability check for PHP and JavaScript dependencies.
+#
+# Reads only the lock files — nothing is installed — so it is quick and needs
+# no Flux credentials. Runs on every PR and push to main, and every Monday so
+# a newly published advisory fails here even when nobody has pushed.
+#
+# A failure means: update the named package (a Dependabot PR usually exists
+# already), never `npm audit fix --force` (claude.md).
+name: audit
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '0 0 * * 1'   # Monday 08:00 Malaysia time
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  composer:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          tools: composer
+          coverage: none
+
+      - name: composer audit
+        run: composer audit --locked --no-interaction
+
+  npm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+
+      # Production dependencies only: dev tooling never reaches the server.
+      - name: npm audit
+        run: npm audit --omit=dev --audit-level=moderate

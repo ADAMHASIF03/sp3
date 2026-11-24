@@ -176,7 +176,6 @@ if it doesn't, Chromium won't launch in the container:
 |---|---|
 | `docker-compose.yml` | Replace |
 | `docker/nginx/default.conf` | Replace |
-| `docker/certbot/init-cert.sh` | Add, `chmod +x` |
 | `.env.example` | Add — **commit it**, `tests.yml` needs it |
 | `.github/workflows/deploy.yml` | Add |
 
@@ -250,9 +249,10 @@ echo 'vm.swappiness=10' | sudo tee /etc/sysctl.d/99-swappiness.conf && sudo sysc
 Nothing below B3 works without these:
 
 1. Public **A record** for `sp3.uis.edu.my`
-2. **NAT/port-forward 80 and 443** → `172.17.1.59` (port 80 is required for ACME)
+2. **NAT/port-forward 80 and 443** → `172.17.1.59` (port 80 only redirects to HTTPS)
 3. **Not** port 22 — SSH stays campus-only
 4. Confirm `10.211.0.0/16` and `10.212.0.0/16` are unused
+5. The **TLS certificate** for `sp3.uis.edu.my`: certificate, intermediate bundle and private key
 
 ## B2. Directories and secrets
 
@@ -286,14 +286,10 @@ git-cleans between deploys.
 
 ## B3. TLS
 
-```bash
-chmod +x docker/certbot/init-cert.sh
-EMAIL=you@uis.edu.my STAGING=1 ./docker/certbot/init-cert.sh   # dry run
-EMAIL=you@uis.edu.my ./docker/certbot/init-cert.sh             # real
-```
-
-Use `STAGING=1` first. Let's Encrypt allows **5 duplicate certificates per week**;
-burning those on a misconfigured NAT costs you seven days.
+Put BTM's certificate in `/srv/esoalselidik/certs` (`fullchain.pem` + `privkey.pem`)
+and check it, as in `docker/README.md` → **TLS certificate (from BTM)**. nginx
+will not start without it, and the deploy workflow stops before touching anything
+if it is missing, expired or for the wrong name.
 
 ## B4. First boot
 
