@@ -111,6 +111,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         libzip-dev \
         libicu-dev \
         libonig-dev \
+        # Newer Node builds (copied in below) link against it; without it
+        # `node` dies with "libatomic.so.1: cannot open shared object file".
+        libatomic1 \
         # --- Browsershot ---
         chromium \
         fonts-liberation \
@@ -141,11 +144,14 @@ RUN set -eux; \
     apt-get purge -y --auto-remove $PHPIZE_DEPS; \
     rm -rf /var/lib/apt/lists/* /tmp/pear
 
-# Node + npm, lifted from the official image (same Debian base, so the
-# glibc/libstdc++ they link against is already here).
+# Node + npm, lifted from the official image. Same Debian base, so glibc and
+# libstdc++ are already here; libatomic1 is installed above for the same reason
+# the official node image installs it.
 COPY --from=noderuntime /usr/local/bin/node /usr/local/bin/node
 COPY --from=noderuntime /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm
-RUN ln -sf /usr/local/lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm
+RUN ln -sf /usr/local/lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
+    # Fail here, by name, if the copied binary is missing a shared library.
+    && node --version && npm --version
 
 ENV PUPPETEER_SKIP_DOWNLOAD=true \
     PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium \
