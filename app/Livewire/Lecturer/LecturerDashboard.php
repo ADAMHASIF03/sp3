@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 use Flux\Flux;
@@ -54,6 +55,10 @@ class LecturerDashboard extends Component
 
     /** "My department" form. Client-writable — validated against the lecturer's own faculty on save. */
     public $departmentId = '';
+
+    /** The course the "Not my course" modal is open for. Set by the server only. */
+    #[Locked] public ?int $reportCourseId = null;
+    #[Locked] public ?int $reportSessionId = null;
 
     public function mount(): void
     {
@@ -112,6 +117,86 @@ class LecturerDashboard extends Component
         ]);
 
         Flux::toast(variant: 'success', text: $isFirstTime ? 'Jabatan disimpan. Terima kasih!' : 'Jabatan dikemas kini.');
+    }
+
+    /* ---------- Not my course (audit F2, option B) ---------- */
+
+    public function confirmReport(int $courseId, int $sessionId): void
+    {
+        $this->reportableTeaching($courseId, $sessionId);
+
+        $this->reportCourseId  = $courseId;
+        $this->reportSessionId = $sessionId;
+
+        $this->modal('report-course')->show();
+    }
+
+    /** Mark the course as reported. The admin then removes it or keeps it. */
+    public function submitReport(): void
+    {
+        abort_unless($this->reportCourseId && $this->reportSessionId, 403);
+
+        $row = $this->reportableTeaching($this->reportCourseId, $this->reportSessionId);
+
+        if ($row->reported_at === null) {
+            DB::table('teaching_assignments')->where('id', $row->id)->update([
+                'reported_at'         => now(),
+                'reported_by_user_id' => Auth::id(),
+            ]);
+
+            logger()->info('Lecturer reported a course as not theirs', [
+                'teaching_assignment_id' => $row->id,
+                'lecturer_id'            => $this->lecturer()->lecturer_id,
+                'course_id'              => $this->reportCourseId,
+                'academic_sessions_id'   => $this->reportSessionId,
+            ]);
+        }
+
+        $this->reset('reportCourseId', 'reportSessionId');
+        $this->modal('report-course')->close();
+
+        Flux::toast(variant: 'success', text: 'Reported. Please also let the administrator know, so they can review it.');
+    }
+
+    public function withdrawReport(int $courseId, int $sessionId): void
+    {
+        $row = $this->reportableTeaching($courseId, $sessionId);
+
+        if ($row->reported_at !== null) {
+            DB::table('teaching_assignments')->where('id', $row->id)->update([
+                'reported_at'         => null,
+                'reported_by_user_id' => null,
+            ]);
+
+            logger()->info('Lecturer withdrew a course report', [
+                'teaching_assignment_id' => $row->id,
+                'lecturer_id'            => $this->lecturer()->lecturer_id,
+            ]);
+        }
+
+        Flux::toast(text: 'Report withdrawn.');
+    }
+
+    /**
+     * The logged-in lecturer's own teaching row for this course, if they may
+     * report it: a course students added them to (source 'student'), in an
+     * active session. Anything else is refused: a CLiC or admin course goes
+     * through the Help Desk instead.
+     */
+    private function reportableTeaching(int $courseId, int $sessionId): object
+    {
+        $row = DB::table('teaching_assignments as ta')
+            ->join('academic_sessions as s', 's.academic_sessions_id', '=', 'ta.academic_sessions_id')
+            ->where('ta.lecturer_id', $this->lecturer()->lecturer_id)
+            ->where('ta.course_id', $courseId)
+            ->where('ta.academic_sessions_id', $sessionId)
+            ->where('ta.source', 'student')
+            ->where('s.status', 'Y')
+            ->first(['ta.id', 'ta.reported_at']);
+
+        abort_unless($row, 403, 'This course cannot be reported.');
+
+        return $row;
     }
 
     /* ---------- Sessions ---------- */
@@ -213,7 +298,9 @@ class LecturerDashboard extends Component
                 COUNT(*)                        AS expected,
                 COUNT(DISTINCT sla.student_id)  AS students,
                 COUNT(e.student_id)             AS completed,
-                AVG(sc.avg_score)               AS avg_score
+                AVG(sc.avg_score)               AS avg_score,
+                MAX(ta.source)                  AS ta_source,
+                MAX(ta.reported_at)             AS reported_at
             FROM student_lecturer_assignments sla
             JOIN courses c
                 ON c.course_id = sla.course_id
@@ -233,6 +320,11 @@ class LecturerDashboard extends Component
             ) sc ON sc.student_id           = sla.student_id
                 AND sc.course_id            = sla.course_id
                 AND sc.academic_sessions_id = sla.academic_sessions_id
+            -- At most one teaching row per lecturer/course/session (unique key), so no fan-out.
+            LEFT JOIN teaching_assignments ta
+                ON ta.lecturer_id          = sla.lecturer_id
+                AND ta.course_id            = sla.course_id
+                AND ta.academic_sessions_id = sla.academic_sessions_id
             WHERE sla.lecturer_id = ?
             AND sla.academic_sessions_id IN ($in)
             AND UPPER(c.course_code) NOT LIKE 'J%'
@@ -252,6 +344,9 @@ class LecturerDashboard extends Component
                 $r->normalized = $r->avg_score !== null ? EvaluationScoring::normalize((float) $r->avg_score) : null;
                 // Shown from the first respondent; hidden sessions are blanked in activeSessions().
                 $r->show_score = $r->normalized !== null;
+                // "Not my course": only courses students added this lecturer to.
+                $r->reportable = $r->ta_source === 'student';
+                $r->reported   = $r->reported_at !== null;
 
                 return $r;
             })
@@ -291,6 +386,9 @@ class LecturerDashboard extends Component
             'departmentBlocked' => $lecturer->departmentChangeBlockedReason(),
             'needsDepartment'   => filled($lecturer->faculty_id) && blank($lecturer->department_id),
             'minDeptLecturers'  => self::MIN_DEPT_LECTURERS,
+            'reportCourse'      => $this->reportCourseId
+                ? DB::table('courses')->where('course_id', $this->reportCourseId)->first(['course_code', 'course_name'])
+                : null,
         ]);
     }
 }

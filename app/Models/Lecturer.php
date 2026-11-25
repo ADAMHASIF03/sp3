@@ -89,6 +89,7 @@ class Lecturer extends Model
      *  - never tagged   → always allowed (first-time tagging)
      *  - appointed HOD  → admin handles it, otherwise the HOD link breaks
      *  - teaching in a session whose evaluation window is open → locked until it closes
+     *  - results recorded in an active session → locked until that session closes
      */
     public function departmentChangeBlockedReason(): ?string
     {
@@ -112,6 +113,18 @@ class Lecturer extends Model
 
         if ($teachingInOpenWindow) {
             return 'Pertukaran jabatan dikunci semasa tempoh penilaian dibuka bagi kursus anda.';
+        }
+
+        // Results in an active session follow the lecturer's CURRENT department
+        // until that session is closed (Teaching_Assigment::scopeInDepartment).
+        // A change now would hand them to another HOD, even after the window
+        // has closed (audit F6, ASVS 5.0.0 8.2.3).
+        $hasActiveResults = $this->evaluationsReceived()
+            ->whereIn('academic_sessions_id', AcademicSession::current()->select('academic_sessions_id'))
+            ->exists();
+
+        if ($hasActiveResults) {
+            return 'Pertukaran jabatan dikunci kerana keputusan penilaian sesi semasa telah direkodkan. Sila hubungi pentadbir sistem.';
         }
 
         return null;

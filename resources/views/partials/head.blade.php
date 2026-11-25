@@ -24,12 +24,9 @@
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
 
-<link rel="preconnect" href="https://fonts.bunny.net">
-<link href="https://fonts.bunny.net/css?family=instrument-sans:400,500,600" rel="stylesheet" />
-
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Lora:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+{{-- Fonts (IBM Plex Sans, Lora) are self-hosted: bundled by Vite from
+     @fontsource in resources/css/app.css. No request goes to Google or Bunny,
+     and the CSP needs no exception for them (audit F8). --}}
 
 @vite(['resources/css/app.css', 'resources/js/app.js'])
 @fluxAppearance

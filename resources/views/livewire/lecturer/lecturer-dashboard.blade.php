@@ -64,6 +64,27 @@
                 </x-slot>
             </flux:callout>
 
+            {{-- Wrong course? (audit F2). Students choose their own lecturers and
+                 CLiC does not say who teaches which group, so a course can be
+                 listed by mistake. Nothing is blocked; the lecturer is the one
+                 who knows, so ask them to tell the admin. Skipped for a pending
+                 non-selection session: its phase banner already says this. --}}
+            @if ($session->courses->isNotEmpty() && ! ($session->phase === 'pending' && ! $session->student_selection))
+                <flux:callout  color="sky" icon="information-circle" class="mt-4">
+                    <flux:callout.heading>Is a course below not yours?</flux:callout.heading>
+                    <flux:callout.text>
+                        Students choose their own lecturers, so a course can be listed under your name by mistake.
+                        If you do not teach one of the courses below, click <strong>Not my course</strong> next to it,
+                        then let the administrator know by email or message so it is reviewed before results are
+                        released.
+                    </flux:callout.text>
+
+                    <x-slot name="actions">
+                        <flux:button size="sm" :href="route('lecturer.help.contact')" wire:navigate>Contact the administrator</flux:button>
+                    </x-slot>
+                </flux:callout>
+            @endif
+
             {{-- Stat cards — change with the phase. --}}
             <div class="mt-4 grid gap-4 sm:grid-cols-3">
                 @if ($session->phase === 'pending')
@@ -165,6 +186,23 @@
                                 <div class="w-full min-w-0 sm:w-64 sm:shrink-0">
                                     <flux:heading>{{ $row->course_code }}</flux:heading>
                                     <flux:text size="sm" class="truncate" title="{{ $row->course_name }}">{{ $row->course_name }}</flux:text>
+
+                                    {{-- Not my course (audit F2 B): only courses students added this lecturer to.
+                                         The server re-checks the course is theirs on every call. --}}
+                                    @if ($row->reported)
+                                        <div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+                                            <flux:badge size="sm" color="amber">Reported · waiting for the administrator</flux:badge>
+                                            <flux:button size="xs" variant="ghost"
+                                                wire:click="withdrawReport({{ $row->course_id }}, {{ $session->academic_sessions_id }})">
+                                                Withdraw
+                                            </flux:button>
+                                        </div>
+                                    @elseif ($row->reportable)
+                                        <flux:button size="xs" variant="ghost" icon="flag" class="-ms-2 mt-2"
+                                            wire:click="confirmReport({{ $row->course_id }}, {{ $session->academic_sessions_id }})">
+                                            Not my course
+                                        </flux:button>
+                                    @endif
                                 </div>
 
                                 @if ($session->phase === 'pending')
@@ -218,4 +256,31 @@
     @unless ($needsDepartment)
         @include('livewire.lecturer.partials.department-card')
     @endunless
+
+    {{-- ===================================================== Not my course --}}
+    <flux:modal name="report-course" class="w-full max-w-md">
+        @if ($reportCourse)
+            <div class="space-y-5">
+                <div>
+                    <flux:heading size="lg">Report: not my course?</flux:heading>
+                    <flux:text class="mt-2">
+                        <strong>{{ $reportCourse->course_code }}</strong> {{ $reportCourse->course_name }}
+                    </flux:text>
+                    <flux:text class="mt-2">
+                        The administrator will review it. If they agree, you are removed from this course and every
+                        evaluation students gave you for it is deleted. Those students can then choose their real
+                        lecturer while evaluation is open. You can withdraw the report until then.
+                    </flux:text>
+                </div>
+
+                <div class="flex gap-2">
+                    <flux:spacer />
+                    <flux:modal.close>
+                        <flux:button variant="ghost">Cancel</flux:button>
+                    </flux:modal.close>
+                    <flux:button variant="primary" wire:click="submitReport">Report it</flux:button>
+                </div>
+            </div>
+        @endif
+    </flux:modal>
 </div>
