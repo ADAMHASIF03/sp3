@@ -5,7 +5,8 @@
     <div class="mb-6">
       <flux:heading size="xl" level="1" class="font-serif">Academic Sessions</flux:heading>
       <flux:text class="mt-1">
-        One session is active per programme type. Use a row's Actions menu to activate it, open or close its evaluation, or set its dates.
+        One session is active per programme type. Use a row's Actions menu to activate it, open or close its evaluation,
+        show or hide its results to lecturers, or set its dates.
       </flux:text>
     </div>
 
@@ -49,6 +50,7 @@
             <flux:table.column>End date</flux:table.column>
             <flux:table.column>Status</flux:table.column>
             <flux:table.column>Evaluation</flux:table.column>
+            <flux:table.column>Results</flux:table.column>
             <flux:table.column align="end"><span class="sr-only">Actions</span></flux:table.column>
           </flux:table.columns>
 
@@ -59,6 +61,7 @@
                 $active = $session->status === 'Y';
                 $open   = $active && $session->evaluation_open === 'Y';
                 $dated  = $session->start_date && $session->end_date;
+                $released = $session->resultsReleased();
               @endphp
 
               <flux:table.row wire:key="session-{{ $id }}">
@@ -92,6 +95,9 @@
                 <flux:table.cell>
                   <flux:badge size="sm" :color="$open ? 'green' : 'zinc'">{{ $open ? 'Open' : 'Closed' }}</flux:badge>
                 </flux:table.cell>
+                <flux:table.cell>
+                  <flux:badge size="sm" :color="$released ? 'green' : 'zinc'">{{ $released ? 'Shown' : 'Hidden' }}</flux:badge>
+                </flux:table.cell>
 
                 {{-- Only the actions that make sense for this session. The server
                      checks again in each method (admin, and the session's state). --}}
@@ -117,13 +123,21 @@
                       @if ($open)
                         <flux:menu.item icon="stop" variant="danger" wire:click="confirmCloseEvaluation({{ $id }})">Close evaluation</flux:menu.item>
                       @endif
+
+                      <flux:menu.separator />
+
+                      @if ($released)
+                        <flux:menu.item icon="eye-slash" wire:click="hideResults({{ $id }})">Hide results from lecturers</flux:menu.item>
+                      @else
+                        <flux:menu.item icon="eye" wire:click="confirmReleaseResults({{ $id }})">Show results to lecturers</flux:menu.item>
+                      @endif
                     </flux:menu>
                   </flux:dropdown>
                 </flux:table.cell>
               </flux:table.row>
             @empty
               <flux:table.row>
-                <flux:table.cell colspan="9" class="py-10 text-center">
+                <flux:table.cell colspan="10" class="py-10 text-center">
                   @if ($filtering)
                     No sessions match these filters.
                   @else
@@ -191,6 +205,42 @@
             <flux:button variant="ghost">Cancel</flux:button>
           </flux:modal.close>
           <flux:button variant="danger" wire:click="closeSelectedEvaluation">Close evaluation</flux:button>
+        </div>
+      </div>
+    @endif
+  </flux:modal>
+
+  {{-- ======================================================= Release results --}}
+  <flux:modal name="release-results" class="w-full max-w-md">
+    @if ($selected)
+      <div class="space-y-5">
+        <div>
+          <flux:heading size="lg">Show results to lecturers?</flux:heading>
+          <flux:text class="mt-2">
+            <strong>{{ $selected->programmeType->name ?? 'Unknown type' }}</strong>:
+            {{ $selected->academic_year }}, Semester {{ $selected->term }}
+          </flux:text>
+          <flux:text class="mt-2">
+            Every lecturer teaching in this session will see their scores, per-question results and PDF report,
+            including courses with only one or two respondents. You can hide them again later.
+          </flux:text>
+        </div>
+
+        @if ($selected->evaluation_open === 'Y')
+          <flux:callout color="amber" icon="exclamation-triangle">
+            <flux:callout.text>
+              Evaluation is still open. Lecturers will see scores change as each student submits.
+              Usually results are shown after evaluation closes (week 14).
+            </flux:callout.text>
+          </flux:callout>
+        @endif
+
+        <div class="flex gap-2">
+          <flux:spacer />
+          <flux:modal.close>
+            <flux:button variant="ghost">Cancel</flux:button>
+          </flux:modal.close>
+          <flux:button variant="primary" wire:click="releaseSelectedResults">Show results</flux:button>
         </div>
       </div>
     @endif

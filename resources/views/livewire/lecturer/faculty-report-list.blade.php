@@ -6,7 +6,7 @@
     <div>
       <flux:heading size="xl" level="1" class="font-serif">Laporan Fakulti</flux:heading>
       <flux:text class="mt-1">
-        Keputusan penilaian bagi pensyarah di {{ auth()->user()->lecturer->faculty?->faculty_name ?? 'fakulti anda' }}.
+        Keputusan penilaian bagi pensyarah di {{ auth()->user()->lecturer->faculty?->faculty_name ?? 'fakulti anda' }}. Hanya sesi yang keputusannya telah dikeluarkan oleh pentadbir dipaparkan di sini.
       </flux:text>
     </div>
 

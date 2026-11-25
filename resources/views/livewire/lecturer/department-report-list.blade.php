@@ -6,7 +6,7 @@
     <div class="mb-4">
       <h2 class="text-xl font-semibold text-gray-800 dark:text-neutral-200">Laporan Jabatan</h2>
       <p class="text-sm text-gray-600 dark:text-neutral-400">
-        Keputusan penilaian bagi pensyarah di {{ $department->name }}{{ $department->faculty ? ', ' . $department->faculty->faculty_name : '' }}.
+        Keputusan penilaian bagi pensyarah di {{ $department->name }}{{ $department->faculty ? ', ' . $department->faculty->faculty_name : '' }}. Hanya sesi yang keputusannya telah dikeluarkan oleh pentadbir dipaparkan di sini.
       </p>
     </div>
 

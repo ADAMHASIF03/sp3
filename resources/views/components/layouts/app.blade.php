@@ -262,7 +262,7 @@
                 expandable
                 icon="clipboard-document-list"
                 heading="Report"
-                :expanded="request()->routeIs('admin.report.*')"
+                :expanded="request()->routeIs('admin.report.*', 'admin.reported-courses')"
             >
 
                 <flux:navlist.item
@@ -272,6 +272,15 @@
                     wire:navigate
                 >
                     Evaluation Report
+                </flux:navlist.item>
+
+                <flux:navlist.item
+                    icon="flag"
+                    :href="route('admin.reported-courses')"
+                    :current="request()->routeIs('admin.reported-courses')"
+                    wire:navigate
+                >
+                    Reported Courses
                 </flux:navlist.item>
 
             </flux:navlist.group>

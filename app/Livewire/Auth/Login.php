@@ -96,20 +96,14 @@ class Login extends Component
              ?? Lecturer::where('staff_number', StaffNumber::normalize($id))->first()?->user
              ?? User::where('email', Str::lower($id))->first();
 
-        if (! $user) {
+        // Unknown and switched-off accounts get the SAME answer, so this step
+        // cannot be used to test which numbers belong to former students
+        // (audit F5, ASVS 5.0.0 6.3.8). No code is sent, no step unlocked.
+        if (! $user || $user->isDeactivated()) {
             $this->hitRateLimiter();
 
             throw ValidationException::withMessages([
-                'identifier' => __('We could not find an account with that number.'),
-            ]);
-        }
-
-        if ($user->isDeactivated()) {
-            // No code is sent and no step is unlocked for a switched-off account.
-            $this->hitRateLimiter();
-
-            throw ValidationException::withMessages([
-                'identifier' => __('This account is no longer active. Contact the SP3 administrator if you think this is a mistake.'),
+                'identifier' => __('We could not find an active account with that number. Contact the SP3 administrator if you think this is a mistake.'),
             ]);
         }
 

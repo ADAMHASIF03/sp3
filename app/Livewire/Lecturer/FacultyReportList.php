@@ -71,6 +71,8 @@ class FacultyReportList extends Component
     return Teaching_Assigment::query()
         ->with(['lecturer.user', 'lecturer.faculty', 'course', 'academicSession'])
         ->whereHas('lecturer', fn ($sub) => $sub->visibleTo($viewer))
+        // Only sessions whose results the admin has released.
+        ->resultsReleased()
         ->when($this->search, fn ($q) => $q->whereHas('lecturer.user',
             fn ($sub) => $sub->where('name', 'like', "%{$this->search}%")))
         ->when($this->academicSessionFilter, fn ($q) =>
@@ -189,7 +191,9 @@ class FacultyReportList extends Component
 
     public function render()
     {
+        // Only released sessions are offered: a hidden one would list nothing.
         $academicSessions = AcademicSession::with('programmeType')
+        ->whereNotNull('results_released_at')
         ->orderBy('academic_year', 'desc')
         ->orderBy('term', 'asc')
         ->get();

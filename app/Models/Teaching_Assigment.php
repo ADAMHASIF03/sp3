@@ -73,4 +73,18 @@ class Teaching_Assigment extends Model
             });
         });
     }
+
+    /**
+     * Rows whose session results an admin has released (academic_sessions.
+     * results_released_at). Head of department and dean reports use this:
+     * they also teach, so they wait for the release like every lecturer.
+     * Admin reports do not.
+     */
+    public function scopeResultsReleased(Builder $query): Builder
+    {
+        return $query->whereIn(
+            'teaching_assignments.academic_sessions_id',
+            AcademicSession::query()->whereNotNull('results_released_at')->select('academic_sessions_id'),
+        );
+    }
 }

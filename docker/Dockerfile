@@ -207,6 +207,7 @@ CMD ["php-fpm", "-F"]
 FROM nginx:1.30-alpine AS web
 
 COPY docker/nginx/default.conf /etc/nginx/conf.d/default.conf
+COPY docker/nginx/security-headers.conf /etc/nginx/snippets/security-headers.conf
 COPY --from=assets /app/public /var/www/html/public
 
 # Resolves against the storage-app volume mounted at /var/www/html/storage/app

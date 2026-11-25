@@ -73,6 +73,15 @@ class FacultyViewReport extends Component
             ->exists();
 
         abort_unless($teaches, 403, 'You are not authorized to view this evaluation.');
+
+        // GATE 4: the session's results must be released by the admin, the
+        // same rule as FacultyReportList (Teaching_Assigment::resultsReleased).
+        $released = DB::table('academic_sessions')
+            ->where('academic_sessions_id', $this->academic_sessions_id)
+            ->whereNotNull('results_released_at')
+            ->exists();
+
+        abort_unless($released, 403, 'Results for this session have not been released yet.');
     }
 
     protected function loadData(): void

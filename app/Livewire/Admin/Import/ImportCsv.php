@@ -37,13 +37,16 @@ class ImportCsv extends Component
 
     // --- Faculty section ---
     public $facultyFile;
-    public $facultyRows = [];          // parsed, valid rows for preview
+    // Parsed, valid rows: what importFaculty() writes. #[Locked], like every
+    // preview below: the server fills them from the file, the browser can
+    // only read them (audit F7, ASVS 5.0.0 2.2.2).
+    #[Locked] public $facultyRows = [];
     public $facultyErrors = [];        // rows that failed validation
     public $facultyShowPreview = false;
 
     // --- Programme section ---
     public $programmeFile;
-    public $programmeRows = [];
+    #[Locked] public $programmeRows = [];
     public $programmeErrors = [];
     public $programmeShowPreview = false;
 
@@ -71,13 +74,13 @@ class ImportCsv extends Component
 
     // --- Academic Session section ---
     public $sessionFile;
-    public $sessionRows = [];
+    #[Locked] public $sessionRows = [];
     public $sessionErrors = [];
     public $sessionShowPreview = false;
 
     // --- Department section ---
     public $departmentFile;
-    public $departmentRows = [];
+    #[Locked] public $departmentRows = [];
     public $departmentErrors = [];
     public $departmentShowPreview = false;
 

@@ -27,9 +27,13 @@ class AcademicSession extends Model
     /**
      * student_selection is NOT fillable: only the CLiC fetch sets it (every
      * session it brings in uses student lecturer selection).
+     *
+     * results_released_at is NOT fillable either: only an admin sets it, from
+     * Admin → Academic Sessions (AcademicSessionList).
      */
     protected $casts = [
-        'student_selection' => 'boolean',
+        'student_selection'   => 'boolean',
+        'results_released_at' => 'datetime',
     ];
 
     public function teachingAssignments(): HasMany
@@ -59,6 +63,15 @@ class AcademicSession extends Model
     public function isEvaluationOpen(): bool
     {
         return $this->status === 'Y' && $this->evaluation_open === 'Y';
+    }
+
+    /**
+     * True once an admin has released this session's results to lecturers.
+     * Until then a lecturer sees response counts only, never scores.
+     */
+    public function resultsReleased(): bool
+    {
+        return $this->results_released_at !== null;
     }
 
     public function scopeEvaluationOpen($q)

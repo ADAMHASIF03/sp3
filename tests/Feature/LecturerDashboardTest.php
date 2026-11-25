@@ -33,7 +33,9 @@ function ldEvaluate(array $world, Lecturer $lecturer, int $n, int $score, string
 }
 
 beforeEach(function () {
-    $this->world = qaWorld(); // active session, evaluation_open = Y
+    // Active session, evaluation_open = Y, results released by the admin
+    // (the hidden state is covered by ResultsReleaseTest).
+    $this->world = qaWorld(['results_released_at' => now()]);
     $this->me    = qaLecturer($this->world, '1454');
 });
 
@@ -75,15 +77,19 @@ it('polls so admin open/close shows up without a reload', function () {
         ->assertSeeHtml('wire:poll.60s.visible');
 });
 
-/* ------------------------------------------------------ anonymity threshold */
+/* --------------------------------------------------------- score display */
 
-it('withholds a course score below 5 respondents', function () {
+// The 5-respondent minimum was replaced by the admin's results release
+// (25 Nov 2026): once released, a course score shows from its first
+// respondent, so small classes are not hidden for ever. Hidden sessions are
+// covered by ResultsReleaseTest.
+it('shows a released course score below 5 respondents', function () {
     ldEvaluate($this->world, $this->me, 3, 4, 'W'); // 4/5 → 48.00/60
 
     Livewire::actingAs($this->me->user)
         ->test(LecturerDashboard::class)
-        ->assertSee('Score withheld')
-        ->assertDontSee('48.00');
+        ->assertSee('48.00')
+        ->assertDontSee('Score withheld');
 });
 
 it('shows the course score from 5 respondents', function () {

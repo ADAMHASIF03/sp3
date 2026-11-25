@@ -1,6 +1,14 @@
 @import "tailwindcss";
 @import "../../vendor/livewire/flux/dist/flux.css";
 
+/* Self-hosted fonts (audit F8): only the weights the UI uses. Vite copies the
+   font files into public/build, so they load from our own origin. */
+@import "@fontsource/ibm-plex-sans/400.css";
+@import "@fontsource/ibm-plex-sans/500.css";
+@import "@fontsource/ibm-plex-sans/600.css";
+@import "@fontsource/lora/500.css";
+@import "@fontsource/lora/600.css";
+
 @source "../../app";
 @source "../../resources";
 @source "../../vendor/livewire/livewire/src";

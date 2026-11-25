@@ -23,6 +23,7 @@ use App\Livewire\Admin\Student\StudentShow;
 use App\Livewire\Admin\Import\ImportCsv;
 use App\Livewire\Admin\Clic\ClicFetch;
 use App\Livewire\Admin\Department\DepartmentList;
+use App\Livewire\Admin\ReportedCourse\ReportedCourseList;
 
 
 //roles lecturer
@@ -128,6 +129,7 @@ Route::middleware(['auth','admin'])->group(function(){
     Route::get('/admin/student/{student:student_id}', StudentShow::class)->name('admin.student.show');
     Route::get('/admin/report/reportlist', ReportList::class)->name('admin.report.list');
     Route::get('/admin/report/viewreport/{lecturer_id}/{course_id}/{academic_sessions_id}', ViewReport::class)->name('admin.report.view');
+    Route::get('/admin/report/reported-courses', ReportedCourseList::class)->name('admin.reported-courses');
     Route::get('/admin/import/csv', ImportCsv::class)->name('admin.import.csv');
     Route::get('/admin/import/clic', ClicFetch::class)->name('admin.import.clic');
 

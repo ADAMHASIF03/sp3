@@ -43,7 +43,8 @@ function rfRespond(array $world, Lecturer $lecturer, int $score): void
 beforeEach(function () {
     Queue::fake();
 
-    $this->world   = qaWorld();
+    // Results released, so the lecturer can export (hidden: ResultsReleaseTest).
+    $this->world   = qaWorld(['results_released_at' => now()]);
     $this->teacher = qaLecturer($this->world, '1454')->load('user');
 
     DB::table('teaching_assignments')->insert([

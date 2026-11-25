@@ -22,7 +22,9 @@ function drtRow(string $name): string
  */
 
 beforeEach(function () {
-    $this->world = qaWorld(); // faculty, department JPA, course PEDAGOGI, active session
+    // Faculty, department JPA, course PEDAGOGI, active session with results
+    // released (hidden sessions: ResultsReleaseTest).
+    $this->world = qaWorld(['results_released_at' => now()]);
 
     $this->otherDeptId = DB::table('departments')->insertGetId([
         'faculty_id' => $this->world['faculty_id'], 'code' => 'JEK', 'name' => 'JABATAN EKONOMI',
@@ -169,6 +171,7 @@ it('only lists sessions the department taught in', function () {
     $jekOnly = DB::table('academic_sessions')->insertGetId([
         'session_code' => '9991', 'academic_year' => '2024/2025', 'term' => 1,
         'programme_type_id' => $this->world['type_id'], 'status' => 'N', 'evaluation_open' => 'N',
+        'results_released_at' => now(), // released, so only the department rule can exclude it
     ]);
     DB::table('teaching_assignments')->insert([
         'lecturer_id' => $this->outsider->lecturer_id, 'course_id' => $this->outsiderCourseId,
