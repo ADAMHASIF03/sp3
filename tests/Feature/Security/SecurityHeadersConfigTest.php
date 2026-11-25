@@ -80,3 +80,12 @@ it('loads no fonts or stylesheets from other sites', function () {
         ->toContain('@fontsource/ibm-plex-sans')
         ->toContain('@fontsource/lora');
 });
+
+it('enforces the CSP instead of only reporting it', function () {
+    // Report-Only ran in production from Sept to 25 Nov 2026; fonts are now
+    // self-hosted, so nothing the policy allows comes from another site.
+    $snippet = f8File('docker/nginx/security-headers.conf');
+
+    expect($snippet)->toMatch('/^add_header Content-Security-Policy\s+"/m')
+        ->and($snippet)->not->toContain('add_header Content-Security-Policy-Report-Only');
+});
