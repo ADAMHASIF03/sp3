@@ -26,22 +26,26 @@ use Flux\Flux;
  *   closed   evaluation_open = N, evaluations exist   → final scores
  *
  * No response-rate target: stakeholders set none, so response numbers are
- * shown as plain counts. The only thresholds are privacy rules (below).
+ * shown as plain counts.
+ *
+ * Scores (my average, course scores, department average) appear only once an
+ * admin has released the session's results (academic_sessions.
+ * results_released_at). Before that, response counts only. Once released, a
+ * course score shows from its first respondent: the release replaced the old
+ * 5-respondent minimum, which hid small classes for ever. The one remaining
+ * threshold is colleague privacy on the department average (below).
  *
  * The page polls every 60 s (see the view), so when admin opens or closes
  * evaluation, or new responses arrive, the banner and numbers update.
  *
  * Security: nothing here reads a client-writable property to decide WHOSE data
  * to show or WHAT to reveal. The lecturer comes from auth() on every request;
- * the thresholds are class constants. (They used to be public properties, so
- * the browser could lower the 5-respondent minimum and un-withhold scores.)
+ * the release comes from the database and the threshold is a class constant.
+ * (Thresholds used to be public properties the browser could change.)
  */
 #[Title('Lecturer | Dashboard')]
 class LecturerDashboard extends Component
 {
-    /** Below this many respondents a course score is withheld (student anonymity). */
-    public const MIN_RESPONDENTS = 5;
-
     /** Department average only when built from at least this many lecturers (colleague privacy). */
     public const MIN_DEPT_LECTURERS = 3;
 
@@ -125,7 +129,7 @@ class LecturerDashboard extends Component
             ->where(fn ($q) => $q
                 ->whereIn('s.academic_sessions_id', DB::table('teaching_assignments')->where('lecturer_id', $lecturer->lecturer_id)->select('academic_sessions_id'))
                 ->orWhereIn('s.academic_sessions_id', DB::table('student_lecturer_assignments')->where('lecturer_id', $lecturer->lecturer_id)->select('academic_sessions_id')))
-            ->select('s.academic_sessions_id', 's.term', 's.academic_year', 's.session_code', 's.evaluation_open', 's.student_selection', 'pt.name as programme_type')
+            ->select('s.academic_sessions_id', 's.term', 's.academic_year', 's.session_code', 's.evaluation_open', 's.student_selection', 's.results_released_at', 'pt.name as programme_type')
             ->distinct()
             ->orderBy('s.academic_sessions_id')
             ->get();
@@ -156,7 +160,18 @@ class LecturerDashboard extends Component
                 default                          => 'pending',
             };
 
+            // Results not released by the admin yet: response counts only.
+            $s->results_released = $s->results_released_at !== null;
+
             $rows = $courses->get($id, collect());
+
+            if (! $s->results_released) {
+                $rows->each(function ($r) {
+                    $r->avg_score  = null;
+                    $r->normalized = null;
+                    $r->show_score = false;
+                });
+            }
 
             $s->courses      = $rows;
             $s->course_count = $rows->count();
@@ -165,12 +180,12 @@ class LecturerDashboard extends Component
             $s->completed    = (int) $rows->sum('completed');
             $s->response_rate = $s->expected > 0 ? round($s->completed / $s->expected * 100, 1) : null;
 
-            // My average: only courses whose score is shown (≥ MIN_RESPONDENTS).
+            // My average: only courses whose score is shown (released, with responses).
             $shown = $rows->filter(fn ($r) => $r->show_score);
             $s->my_average     = $shown->isEmpty() ? null : round((float) $shown->avg('normalized'), 2);
             $s->courses_scored = $shown->count();
 
-            $s->department = $department ? $this->departmentAverage($department, $id) : null;
+            $s->department = $department && $s->results_released ? $this->departmentAverage($department, $id) : null;
 
             // My average minus the department's, when both are shown.
             $s->vs_department = $s->my_average !== null && $s->department && $s->department['visible']
@@ -235,7 +250,8 @@ class LecturerDashboard extends Component
                 $r->completed  = (int) $r->completed;
                 $r->rate       = $r->expected > 0 ? round($r->completed / $r->expected * 100, 1) : 0;
                 $r->normalized = $r->avg_score !== null ? EvaluationScoring::normalize((float) $r->avg_score) : null;
-                $r->show_score = $r->completed >= self::MIN_RESPONDENTS && $r->normalized !== null;
+                // Shown from the first respondent; hidden sessions are blanked in activeSessions().
+                $r->show_score = $r->normalized !== null;
 
                 return $r;
             })
@@ -274,7 +290,6 @@ class LecturerDashboard extends Component
                 : collect(),
             'departmentBlocked' => $lecturer->departmentChangeBlockedReason(),
             'needsDepartment'   => filled($lecturer->faculty_id) && blank($lecturer->department_id),
-            'minRespondents'    => self::MIN_RESPONDENTS,
             'minDeptLecturers'  => self::MIN_DEPT_LECTURERS,
         ]);
     }

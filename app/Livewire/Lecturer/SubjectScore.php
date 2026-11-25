@@ -31,6 +31,13 @@ class SubjectScore extends Component
     #[Locked] public $evaluationSummary;
     #[Locked] public $overallStats;
 
+    /**
+     * True until an admin releases this session's results. While true the
+     * page shows response counts only: no scores, no PDF. Set by the server
+     * from academic_sessions.results_released_at on every load.
+     */
+    #[Locked] public bool $resultsHidden = false;
+
     public function mount($course_id, $academic_sessions_id)
     {
         $this->course_id            = (int) $course_id;
@@ -84,13 +91,37 @@ class SubjectScore extends Component
             ->where('academic_sessions_id', $this->academic_sessions_id)
             ->first();
 
-        $this->evaluationSummary = EvaluationStats::perQuestion(
-            $this->lecturer_id, $this->course_id, $this->academic_sessions_id
-        );
-
         $this->overallStats = EvaluationStats::overall(
             $this->lecturer_id, $this->course_id, $this->academic_sessions_id
         );
+
+        // Results not released yet: keep the response counts, drop every
+        // score, and never read the per-question averages at all.
+        $this->resultsHidden = ($this->semesterInfo->results_released_at ?? null) === null;
+
+        if ($this->resultsHidden) {
+            $this->evaluationSummary = collect();
+            $this->overallStats = [
+                'total_students'    => $this->overallStats['total_students'],
+                'total_responses'   => $this->overallStats['total_responses'],
+                'enrolled_students' => $this->overallStats['enrolled_students'],
+                'overall_average'   => null,
+                'total_score'       => null,
+            ];
+
+            return;
+        }
+
+        $this->evaluationSummary = EvaluationStats::perQuestion(
+            $this->lecturer_id, $this->course_id, $this->academic_sessions_id
+        );
+    }
+
+    protected function exportBlockedReason(): ?string
+    {
+        return $this->resultsHidden
+            ? 'Results for this session have not been released yet. The administrator will release them after evaluation closes.'
+            : null;
     }
 
     public function getScoreColor($score)

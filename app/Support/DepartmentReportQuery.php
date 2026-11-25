@@ -18,8 +18,10 @@ use Illuminate\Support\Collection;
  *                            lecturer and their KJ always see the same number
  *
  * DepartmentViewReport keeps its own exists() check, but on the same
- * Teaching_Assigment::inDepartment() rule, so a KJ can never open a report
- * their list would not show them.
+ * Teaching_Assigment::inDepartment() and resultsReleased() rules, so a KJ can
+ * never open a report their list would not show them.
+ *
+ * Sessions whose results the admin has not released are left out entirely.
  *
  * The department always comes from the logged-in user (headedDepartment), and
  * the session id must already be a validated int — this class trusts neither
@@ -36,6 +38,9 @@ final class DepartmentReportQuery
     {
         return Teaching_Assigment::query()
             ->inDepartment($department->department_id)
+            // Only sessions whose results the admin has released. The KJ
+            // teaches too, so they wait like every other lecturer.
+            ->resultsReleased()
             ->when($sessionId, fn (Builder $q) => $q->where('teaching_assignments.academic_sessions_id', $sessionId));
     }
 

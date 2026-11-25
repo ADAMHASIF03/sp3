@@ -34,9 +34,13 @@
         @php
             $banner = match ($session->phase) {
                 'open'   => ['green', 'play-circle', 'Evaluation is open',
-                             'Students can evaluate you now. Numbers update every minute.'],
+                             $session->results_released
+                                 ? 'Students can evaluate you now. Numbers update every minute.'
+                                 : 'Students can evaluate you now. Response counts update every minute; scores appear once the administrator releases results.'],
                 'closed' => ['blue', 'check-circle', 'Evaluation is closed',
-                             'Results for this session. The administrator may reopen evaluation.'],
+                             $session->results_released
+                                 ? 'Results for this session. The administrator may reopen evaluation.'
+                                 : 'Scores appear here once the administrator releases results.'],
                 default  => ['zinc', 'clock', 'Evaluation has not opened yet',
                              $session->student_selection
                                  ? 'Students are choosing their lecturers; your courses appear below as they choose you.'
@@ -86,8 +90,10 @@
                             —
                         @endif
                         <x-slot:hint>
-                            @if ($session->my_average === null)
-                                Shown once a course has {{ $minRespondents }} respondents
+                            @if (! $session->results_released)
+                                Results not released yet
+                            @elseif ($session->my_average === null)
+                                No responses yet
                             @else
                                 {{ \App\Support\EvaluationScoring::performanceBand($session->my_average) }}
                                 @if ($session->vs_department !== null)
@@ -116,7 +122,9 @@
                             —
                         @endif
                         <x-slot:hint>
-                            @if (! $dept)
+                            @if (! $session->results_released)
+                                Results not released yet
+                            @elseif (! $dept)
                                 Set your department to see this
                             @elseif ($dept['visible'])
                                 {{ $dept['band'] }} · {{ $dept['name'] }}
@@ -132,8 +140,8 @@
             <flux:card class="mt-4 overflow-hidden p-0">
                 <div class="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-200 px-5 py-3.5 dark:border-white/10">
                     <flux:heading size="lg" level="2">My courses</flux:heading>
-                    @if ($session->phase !== 'pending')
-                        <flux:text size="sm">Scores shown from {{ $minRespondents }} respondents</flux:text>
+                    @if ($session->phase !== 'pending' && ! $session->results_released)
+                        <flux:text size="sm">Scores hidden until results are released</flux:text>
                     @endif
                 </div>
 
@@ -182,14 +190,13 @@
 
                                     {{-- Score --}}
                                     <div class="w-36 shrink-0 text-right">
-                                        @if ($row->show_score)
+                                        @if (! $session->results_released)
+                                            <flux:text size="sm">Not released yet</flux:text>
+                                        @elseif ($row->show_score)
                                             <p class="text-sm font-semibold tabular-nums text-zinc-800 dark:text-white">
                                                 {{ number_format($row->normalized, 2) }}<span class="text-xs font-normal text-zinc-500 dark:text-zinc-400">/60</span>
                                             </p>
                                             <x-band-pill :score="$row->normalized" class="mt-1" />
-                                        @elseif ($row->completed > 0)
-                                            <flux:text size="sm">Score withheld</flux:text>
-                                            <flux:text size="sm">until {{ $minRespondents }} respondents</flux:text>
                                         @else
                                             <x-band-pill :score="null" />
                                         @endif

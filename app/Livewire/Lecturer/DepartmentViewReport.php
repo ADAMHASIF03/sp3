@@ -29,8 +29,10 @@ class DepartmentViewReport extends FacultyViewReport
         // GATE 2: the report must exist AND belong to that department for its session.
         // Uses the same scope as DepartmentReportList, so a HOD can never open a
         // report their own list would not show them.
+        // Results must also be released (resultsReleased(), as in the list).
         $inDepartment = Teaching_Assigment::query()
             ->inDepartment($department->department_id)
+            ->resultsReleased()
             ->where('teaching_assignments.lecturer_id', $this->lecturer_id)
             ->where('teaching_assignments.course_id', $this->course_id)
             ->where('teaching_assignments.academic_sessions_id', $this->academic_sessions_id)

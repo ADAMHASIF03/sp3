@@ -42,6 +42,16 @@ trait ExportsReportPdf
         //
     }
 
+    /**
+     * Hook for components that may refuse an export for a reason other than
+     * access (e.g. results not released yet). Checked after loadData(), so it
+     * sees the current state. Return a message to refuse, null to allow.
+     */
+    protected function exportBlockedReason(): ?string
+    {
+        return null;
+    }
+
     public function exportToPdf(): void
     {
         $this->ensureExportAuthorized();
@@ -50,6 +60,12 @@ trait ExportsReportPdf
         // on every host component, and are re-read from the database here
         // anyway, so the PDF always shows the real, current numbers.
         $this->loadData();
+
+        if ($reason = $this->exportBlockedReason()) {
+            Flux::toast(variant: 'danger', text: $reason);
+
+            return;
+        }
 
         if (($this->overallStats['total_students'] ?? 0) === 0) {
             Flux::toast(variant: 'danger', text: 'Cannot export — no students have responded to this evaluation yet.');

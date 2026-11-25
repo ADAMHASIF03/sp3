@@ -22,9 +22,14 @@ use Livewire\WithPagination;
  *
  * A small list (a few sessions per year), so it is a Flux table on this page
  * rather than PowerGrid. Each row has an Actions menu that calls the methods
- * below; activating and closing evaluation ask for confirmation in a Flux
- * modal first. toggleStatus() and toggleEvaluation() are unchanged in what
- * they do, and keep their own tests (AdminDepartmentManagementTest).
+ * below; activating, closing evaluation and releasing results ask for
+ * confirmation in a Flux modal first. toggleStatus() and toggleEvaluation()
+ * are unchanged in what they do, and keep their own tests
+ * (AdminDepartmentManagementTest).
+ *
+ * Results release: lecturers see their scores for a session only once an
+ * admin releases them (normally after week 14). Hiding them again is one
+ * click. Tested in ResultsReleaseTest.
  *
  * Security (CLAUDE.md): every public method is an HTTP endpoint and every
  * public property is client-writable. Each method checks the user is an
@@ -91,6 +96,38 @@ class AcademicSessionList extends Component
         $this->toggleEvaluation($id);
     }
 
+    public function confirmReleaseResults(int $id): void
+    {
+        $this->select($id);
+        $this->modal('release-results')->show();
+    }
+
+    /**
+     * Hide this session's scores from lecturers again. No confirmation: it
+     * only takes scores away, and releasing them again is one click.
+     */
+    public function hideResults(int $id): void
+    {
+        $this->authorizeAdmin();
+
+        $session = AcademicSession::findOrFail($id);
+
+        if (! $session->resultsReleased()) {
+            Flux::toast(text: 'Results for this session are already hidden from lecturers.');
+
+            return;
+        }
+
+        $session->forceFill(['results_released_at' => null])->save();
+
+        logger()->info('Evaluation results hidden from lecturers', [
+            'academic_sessions_id' => $session->academic_sessions_id,
+            'by_user_id'           => auth()->id(),
+        ]);
+
+        Flux::toast(text: 'Results hidden. Lecturers now see response counts only.', variant: 'success');
+    }
+
     public function editDates(int $id): void
     {
         $session = $this->select($id);
@@ -123,6 +160,29 @@ class AcademicSessionList extends Component
         }
 
         $this->modal('close-evaluation')->close();
+    }
+
+    public function releaseSelectedResults(): void
+    {
+        abort_unless($this->selectedId, 404);
+        $this->authorizeAdmin();
+
+        $session = AcademicSession::findOrFail($this->selectedId);
+
+        // Only release what is hidden: a stale modal never moves the date.
+        if (! $session->resultsReleased()) {
+            $session->forceFill(['results_released_at' => now()])->save();
+
+            logger()->info('Evaluation results released to lecturers', [
+                'academic_sessions_id' => $session->academic_sessions_id,
+                'evaluation_open'      => $session->evaluation_open,
+                'by_user_id'           => auth()->id(),
+            ]);
+
+            Flux::toast(text: 'Results released. Lecturers can now see their scores for this session.', variant: 'success');
+        }
+
+        $this->modal('release-results')->close();
     }
 
     public function saveDates(): void

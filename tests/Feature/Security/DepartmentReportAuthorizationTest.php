@@ -45,6 +45,8 @@ beforeEach(function () {
         'academic_year' => '2026/2027', 'term' => 1, 'session_code' => 'ACT',
         'status' => 'Y', 'evaluation_open' => 'N',
     ]);
+    // Results released (hidden sessions: ResultsReleaseTest). Not fillable, hence forceFill.
+    $this->session->forceFill(['results_released_at' => now()])->save();
 
     $this->head = authzUser('Lecturer', $this->faculty->faculty_id, $this->jpa->department_id);
     appointHead($this->jpa, $this->head);

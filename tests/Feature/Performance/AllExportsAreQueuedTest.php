@@ -55,6 +55,9 @@ beforeEach(function () {
         'academic_year' => '2026/2027', 'term' => 1, 'session_code' => 'ACT',
         'status' => 'Y', 'evaluation_open' => 'N',
     ]);
+    // Results released, so the lecturer can export (hidden: ResultsReleaseTest).
+    // Not fillable on purpose, hence forceFill.
+    $this->session->forceFill(['results_released_at' => now()])->save();
 
     $this->course = Course::create(['course_code' => 'ACC101', 'course_name' => 'Perakaunan Asas', 'credit_hours' => 3]);
 
