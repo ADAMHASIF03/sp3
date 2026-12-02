@@ -42,7 +42,7 @@ it('previews every section in the spec order', function () {
 
     expect(array_keys($report['sections']))->toBe([
         'faculty', 'programme', 'academic_session', 'course', 'course_programme', 'student', 'account', 'enrolment',
-        'lecturer', 'pool',
+        'lecturer', 'lecturer_account', 'pool',
     ]);
 
     foreach ($report['sections'] as $section) {
@@ -93,7 +93,7 @@ it('stores the report on the run when the job finishes', function () {
     $run->refresh();
 
     expect($run->status)->toBe(ClicFetchRun::STATUS_PREVIEWED)
-        ->and($run->report['sections'])->toHaveCount(10)
+        ->and(array_keys($run->report['sections']))->toEqualCanonicalizing(ClicFetchRun::SECTION_ORDER)
         ->and($run->finished_at)->not->toBeNull();
 })->group('clic');
 
@@ -345,4 +345,17 @@ it('puts only evaluated courses in the pool, under a session row that has studen
         expect($course)->not->toStartWith('J')
             ->and($row['fields']['session'])->toBeIn($sessions);
     }
+})->group('clic');
+
+it('never signs out a lecturer CLiC tags to teach in this session', function () {
+    // Every SP3 lecturer starts active: anyone CLiC tags for the session must
+    // be absent from the sign-out list, whatever their CLiC isActive says.
+    $preview = ClicPreview::fromConfig();
+    $preview->run(CLIC_TEST_SESSION);
+    $plan = $preview->plan();
+
+    $tagged = array_values(array_unique(array_column($plan['lecturer'], 'staff')));
+    $signOut = array_column($plan['lecturer_deactivate'], 'staff');
+
+    expect(array_intersect($tagged, $signOut))->toBe([]);
 })->group('clic');

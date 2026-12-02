@@ -8,7 +8,8 @@ use Illuminate\Support\Facades\DB;
  * The brakes on "Apply students & enrolment" (agreed 12 Nov 2026).
  *
  * 1. You only ever delete what you saw. The preview stores the exact
- *    enrolment removals and sign-outs it listed ("approved"). The apply
+ *    enrolment removals and sign-outs (students and lecturers) it listed
+ *    ("approved"). The apply
  *    recomputes from CLiC but carries out only those; any NEW removal or
  *    sign-out that appeared in between waits for the next preview.
  *    Additions and updates are not held back — CLiC changes all the time
@@ -16,7 +17,8 @@ use Illuminate\Support\Facades\DB;
  *
  * 2. Implausible numbers stop the apply. A half-loaded CLiC or a broken
  *    view looks exactly like a mass withdrawal, so when removals, sign-outs
- *    or the student count cross the limits in config/evaluation.php
+ *    (students or lecturers) or the student count cross the limits in
+ *    config/evaluation.php
  *    (clic_apply_limits), nothing is written unless an admin confirmed
  *    those exact warnings on the page. A future unattended (nightly) apply
  *    never confirms, so it stops and alerts instead.
@@ -28,6 +30,7 @@ final class ApplyGuard
     public const REMOVALS  = 'removals';
     public const SIGN_OUTS = 'sign_outs';
     public const STUDENTS  = 'students';
+    public const LECTURER_SIGN_OUTS = 'lecturer_sign_outs';
 
     public function __construct(
         private readonly int $removalsPercent,
@@ -36,6 +39,8 @@ final class ApplyGuard
         private readonly int $signOutsMin,
         private readonly int $studentsMinPercent,
         private readonly int $studentsCheckFrom,
+        private readonly int $lecturerSignOutsPercent = 5,
+        private readonly int $lecturerSignOutsMin = 25,
     ) {
     }
 
@@ -47,9 +52,11 @@ final class ApplyGuard
             (int) ($c['enrolment_removals_percent'] ?? 5),
             (int) ($c['enrolment_removals_min'] ?? 50),
             (int) ($c['sign_outs_percent'] ?? 2),
-            (int) ($c['sign_outs_min'] ?? 20),
+            (int) ($c['sign_outs_min'] ?? 50),
             (int) ($c['students_min_percent'] ?? 90),
             (int) ($c['students_check_from'] ?? 50),
+            (int) ($c['lecturer_sign_outs_percent'] ?? 5),
+            (int) ($c['lecturer_sign_outs_min'] ?? 25),
         );
     }
 
@@ -76,13 +83,14 @@ final class ApplyGuard
      * Keys of the enrolment removals and sign-outs in a plan.
      *
      * @param  array<string, list<array<string, mixed>>> $plan
-     * @return array{enrol_remove: list<string>, deactivate: list<string>}
+     * @return array{enrol_remove: list<string>, deactivate: list<string>, lecturer_deactivate: list<string>}
      */
     public static function approved(array $plan): array
     {
         return [
-            'enrol_remove' => array_values(array_unique(array_map(self::removalKey(...), $plan['enrol_remove'] ?? []))),
-            'deactivate'   => array_values(array_unique(array_map(fn (array $r) => (string) $r['matric'], $plan['deactivate'] ?? []))),
+            'enrol_remove'        => array_values(array_unique(array_map(self::removalKey(...), $plan['enrol_remove'] ?? []))),
+            'deactivate'          => array_values(array_unique(array_map(fn (array $r) => (string) $r['matric'], $plan['deactivate'] ?? []))),
+            'lecturer_deactivate' => array_values(array_unique(array_map(fn (array $r) => (string) $r['staff'], $plan['lecturer_deactivate'] ?? []))),
         ];
     }
 
@@ -90,14 +98,18 @@ final class ApplyGuard
      * The fresh plan, cut down to the removals and sign-outs the admin saw.
      *
      * @param  array<string, list<array<string, mixed>>>  $plan
-     * @param  array{enrol_remove?: list<string>, deactivate?: list<string>} $approved
-     * @return array{0: array<string, list<array<string, mixed>>>, 1: array{enrol_remove: int, deactivate: int}}
+     * A preview made before lecturer sign-outs existed has no
+     * lecturer_deactivate list, so it signs out no lecturer.
+     *
+     * @param  array{enrol_remove?: list<string>, deactivate?: list<string>, lecturer_deactivate?: list<string>} $approved
+     * @return array{0: array<string, list<array<string, mixed>>>, 1: array{enrol_remove: int, deactivate: int, lecturer_deactivate: int}}
      *         the plan to write, and how many rows were held back for the next preview
      */
     public static function restrict(array $plan, array $approved): array
     {
         $okRemove = array_fill_keys($approved['enrol_remove'] ?? [], true);
         $okSignOut = array_fill_keys(array_map('strval', $approved['deactivate'] ?? []), true);
+        $okLecturer = array_fill_keys(array_map('strval', $approved['lecturer_deactivate'] ?? []), true);
 
         $removals = array_values(array_filter(
             $plan['enrol_remove'] ?? [],
@@ -109,13 +121,20 @@ final class ApplyGuard
             fn (array $r) => isset($okSignOut[(string) $r['matric']]),
         ));
 
+        $lecturerSignOuts = array_values(array_filter(
+            $plan['lecturer_deactivate'] ?? [],
+            fn (array $r) => isset($okLecturer[(string) $r['staff']]),
+        ));
+
         $held = [
-            'enrol_remove' => count($plan['enrol_remove'] ?? []) - count($removals),
-            'deactivate'   => count($plan['deactivate'] ?? []) - count($signOuts),
+            'enrol_remove'        => count($plan['enrol_remove'] ?? []) - count($removals),
+            'deactivate'          => count($plan['deactivate'] ?? []) - count($signOuts),
+            'lecturer_deactivate' => count($plan['lecturer_deactivate'] ?? []) - count($lecturerSignOuts),
         ];
 
-        $plan['enrol_remove'] = $removals;
-        $plan['deactivate']   = $signOuts;
+        $plan['enrol_remove']        = $removals;
+        $plan['deactivate']          = $signOuts;
+        $plan['lecturer_deactivate'] = $lecturerSignOuts;
 
         return [$plan, $held];
     }
@@ -125,7 +144,7 @@ final class ApplyGuard
      *
      * @param  array<string, list<array<string, mixed>>> $plan
      * @param  array<string, array<string, mixed>>       $sections
-     * @return array{removals: int, sign_outs: int, sp3_enrolments: int, sp3_session_students: int, sp3_active_students: int, clic_students: int}
+     * @return array{removals: int, sign_outs: int, sp3_enrolments: int, sp3_session_students: int, sp3_active_students: int, clic_students: int, lecturer_sign_outs: int, sp3_active_lecturers: int}
      */
     public static function measure(string $sessionCode, array $plan, array $sections): array
     {
@@ -143,6 +162,8 @@ final class ApplyGuard
             'sp3_active_students'  => DB::table('users')->where('role', 'Student')->whereNull('deactivated_at')->count(),
             // Every included student is exactly one of new / updated / unchanged.
             'clic_students'        => (int) ($student['new'] ?? 0) + (int) ($student['updated'] ?? 0) + (int) ($student['unchanged'] ?? 0),
+            'lecturer_sign_outs'   => count($plan['lecturer_deactivate'] ?? []),
+            'sp3_active_lecturers' => DB::table('users')->where('role', 'Lecturer')->whereNull('deactivated_at')->count(),
         ];
     }
 
@@ -172,6 +193,17 @@ final class ApplyGuard
             $out[self::SIGN_OUTS] = sprintf(
                 '%s students would be signed out — more than the limit of %s (%d%% of the %s student accounts that can sign in).',
                 number_format($m['sign_outs']), number_format($signOutLimit), $this->signOutsPercent, number_format($m['sp3_active_students']),
+            );
+        }
+
+        $lecturerSignOuts = (int) ($m['lecturer_sign_outs'] ?? 0);
+        $activeLecturers  = (int) ($m['sp3_active_lecturers'] ?? 0);
+        $lecturerLimit    = max($this->lecturerSignOutsMin, (int) ceil($activeLecturers * $this->lecturerSignOutsPercent / 100));
+
+        if ($lecturerSignOuts > $lecturerLimit) {
+            $out[self::LECTURER_SIGN_OUTS] = sprintf(
+                '%s lecturers would be signed out — more than the limit of %s (%d%% of the %s lecturer accounts that can sign in).',
+                number_format($lecturerSignOuts), number_format($lecturerLimit), $this->lecturerSignOutsPercent, number_format($activeLecturers),
             );
         }
 

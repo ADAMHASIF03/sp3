@@ -21,6 +21,8 @@ use RuntimeException;
  *                   with their unused lecturer choices, each logged
  *   lecturers       new → user (role Lecturer, no password) + lecturer row;
  *                   existing → name, email, faculty (only when allowed)
+ *   lecturer sign-in sign out lecturers CLiC marks inactive; switch back on
+ *                   only the ones the fetch signed out (LecturerSignOut)
  *   lecturer pool   teaching_assignments for this session, source 'clic' (or 'ecampus');
  *                   never removed here
  *
@@ -54,7 +56,7 @@ final class StudentEnrolmentWriter
 
     /**
      * @param  array<string, list<array<string, mixed>>> $plan ClicPreview::plan()
-     * @return array{students_added: int, students_updated: int, deactivated: int, reactivated: int, enrolments_added: int, enrolments_removed: int, enrolments_kept: int, choices_removed: int, lecturers_added: int, lecturers_updated: int, pool_added: int}
+     * @return array{students_added: int, students_updated: int, deactivated: int, reactivated: int, enrolments_added: int, enrolments_removed: int, enrolments_kept: int, choices_removed: int, lecturers_added: int, lecturers_updated: int, lecturers_deactivated: int, lecturers_reactivated: int, pool_added: int}
      */
     public function apply(array $plan): array
     {
@@ -65,6 +67,8 @@ final class StudentEnrolmentWriter
             $enrolled          = $this->addEnrolments($plan['enrol_add'] ?? []);
             [$removed, $kept, $choices] = $this->removeEnrolments($plan['enrol_remove'] ?? []);
             [$lecAdded, $lecUpdated]    = $this->lecturers($plan['lecturer'] ?? []);
+            $lecDeactivated             = $this->lecturerSignIn($plan['lecturer_deactivate'] ?? [], true);
+            $lecReactivated             = $this->lecturerSignIn($plan['lecturer_reactivate'] ?? [], false);
             $poolAdded                  = $this->pool($plan['pool_add'] ?? []);
 
             return [
@@ -78,6 +82,8 @@ final class StudentEnrolmentWriter
                 'choices_removed'    => $choices,
                 'lecturers_added'    => $lecAdded,
                 'lecturers_updated'  => $lecUpdated,
+                'lecturers_deactivated' => $lecDeactivated,
+                'lecturers_reactivated' => $lecReactivated,
                 'pool_added'         => $poolAdded,
             ];
         });
@@ -195,6 +201,55 @@ final class StudentEnrolmentWriter
                 'deactivated_reason' => $deactivate ? mb_substr((string) ($r['reason'] ?? ''), 0, 100) : null,
                 'updated_at'         => now(),
             ]);
+        }
+
+        return $count;
+    }
+
+    /**
+     * Sign lecturers out / back in. Re-checked here, inside the transaction,
+     * whatever the plan says: only role Lecturer; sign out only someone who
+     * can sign in now; switch back on only a sign-out the fetch made
+     * (LecturerSignOut::signedOutByFetch) — never an admin's.
+     *
+     * @param list<array{staff: string, reason?: string}> $rows
+     */
+    private function lecturerSignIn(array $rows, bool $deactivate): int
+    {
+        if ($rows === []) {
+            return 0;
+        }
+
+        $users = DB::table('lecturers as l')
+            ->join('users as u', 'u.id', '=', 'l.users_id')
+            ->where('u.role', 'Lecturer')
+            ->get(['l.staff_number', 'u.id', 'u.deactivated_at', 'u.deactivated_reason'])
+            ->keyBy(fn ($r) => StaffNumber::normalize($r->staff_number));
+
+        $count = 0;
+
+        foreach ($rows as $r) {
+            $user = $users->get(StaffNumber::normalize($r['staff']));
+
+            if ($user === null) {
+                continue;
+            }
+
+            if ($deactivate && $user->deactivated_at === null) {
+                $count += DB::table('users')->where('id', $user->id)->update([
+                    'deactivated_at'     => now(),
+                    'deactivated_reason' => mb_substr((string) ($r['reason'] ?? LecturerSignOut::REASON), 0, 100),
+                    'updated_at'         => now(),
+                ]);
+            }
+
+            if (! $deactivate && $user->deactivated_at !== null && LecturerSignOut::signedOutByFetch($user->deactivated_reason)) {
+                $count += DB::table('users')->where('id', $user->id)->update([
+                    'deactivated_at'     => null,
+                    'deactivated_reason' => null,
+                    'updated_at'         => now(),
+                ]);
+            }
         }
 
         return $count;

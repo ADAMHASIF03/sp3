@@ -364,6 +364,27 @@ final class ClicReader
     }
 
     /**
+     * Every CLiC staff member's staff number and isActive — for signing out
+     * SP3 lecturers who left (LecturerSignOut). A lecturer who left is
+     * tagged to nothing, so staff() never sees them.
+     *
+     * SECURITY / PDPA: only these two columns; ~500 rows. CLiC has no
+     * column that marks a lecturer (lecturer_code is empty for everyone,
+     * checked 2 Dec 2026), so matching to SP3 lecturers happens in PHP.
+     *
+     * @return list<array{staff_no: ?string, is_active: ?string}>
+     */
+    public function staffStatuses(): array
+    {
+        return $this->rows(
+            $this->db()->table('users')
+                ->whereNotNull('staff_no')
+                ->select(['staff_no', 'isActive as is_active'])
+                ->orderBy('staff_no')
+        );
+    }
+
+    /**
      * Faculty codes per CLiC user (a lecturer can have an academic faculty
      * plus PA / BHEP).
      *

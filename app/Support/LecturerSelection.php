@@ -14,8 +14,11 @@ use Illuminate\Support\Facades\DB;
  *
  *   1  Only the student's own courses in the open session (subject_enrollment).
  *   2  A lecturer from the course's pool (CLiC / admin suggestions), OR any
- *      lecturer recorded as teaching in this session (session_lecturers) —
- *      the second is saved as source 'search' and stays visible as such.
+ *      active lecturer found by the search — the second is saved as source
+ *      'search' and stays visible as such. (1 Dec 2026: the search used to be
+ *      limited to session_lecturers; CLiC tagging lags, so it now only ORDERS
+ *      the results. Entry to `lecturers` is already guarded upstream: only
+ *      staff CLiC or the e-Campus file record as teaching ever get a row.)
  *   3  At most max_lecturers_per_course per student per course per session,
  *      checked inside a lock on the student's enrolment row, so two quick
  *      clicks cannot both see "3 chosen" and both add.
@@ -110,15 +113,22 @@ final class LecturerSelection
     }
 
     /** Most results for a name search, and for listing a whole faculty. */
-    public const SEARCH_LIMIT = 10;
+    public const SEARCH_LIMIT = 20;
     public const BROWSE_LIMIT = 50;
 
+    /** How many results search() returns at most, for the page's "showing the first N". */
+    public static function limitFor(?int $facultyId): int
+    {
+        return $facultyId !== null ? self::BROWSE_LIMIT : self::SEARCH_LIMIT;
+    }
+
     /**
-     * "My lecturer isn't listed": lecturers teaching in this session only,
-     * by name or staff number (at least 3 characters), and/or by faculty.
-     * A name search returns at most SEARCH_LIMIT; with a faculty chosen, at
-     * most BROWSE_LIMIT. Name matching follows the DB collation, which is
-     * case-insensitive, so "aminah" finds "AMINAH".
+     * "My lecturer isn't listed": every active lecturer, by name or staff
+     * number (at least 3 characters), and/or by faculty. Lecturers recorded as
+     * teaching in this session (session_lecturers) come first, then the rest,
+     * each group by name. At most limitFor($facultyId) rows. Name matching
+     * follows the DB collation, which is case-insensitive, so "aminah" finds
+     * "AMINAH".
      *
      * $facultyId must already be checked against faculties() by the caller.
      *
@@ -134,11 +144,13 @@ final class LecturerSelection
             return collect();
         }
 
-        $query = DB::table('session_lecturers as sl')
-            ->join('lecturers as l', 'l.lecturer_id', '=', 'sl.lecturer_id')
+        // session_lecturers is unique on (session_code, lecturer_id): the join adds at most one row.
+        $query = DB::table('lecturers as l')
             ->join('users as u', 'u.id', '=', 'l.users_id')
             ->leftJoin('faculty as f', 'f.faculty_id', '=', 'l.faculty_id')
-            ->where('sl.session_code', $sessionCode)
+            ->leftJoin('session_lecturers as sl', function ($join) use ($sessionCode) {
+                $join->on('sl.lecturer_id', '=', 'l.lecturer_id')->where('sl.session_code', '=', $sessionCode);
+            })
             ->where('u.role', 'Lecturer')
             ->whereNull('u.deactivated_at')
             ->whereNotIn('l.lecturer_id', $exclude);
@@ -156,25 +168,25 @@ final class LecturerSelection
         }
 
         return $query
+            ->orderByRaw('CASE WHEN sl.lecturer_id IS NULL THEN 1 ELSE 0 END')   // teaching here first
             ->orderBy('u.name')
-            ->limit($facultyId !== null ? self::BROWSE_LIMIT : self::SEARCH_LIMIT)
+            ->limit(self::limitFor($facultyId))
             ->get(['l.lecturer_id', 'u.name', 'f.faculty_code', 'f.faculty_name']);
     }
 
     /**
-     * Faculties a student can filter the search by: only those with an active
-     * lecturer teaching in this session. Uses each lecturer's own faculty
-     * (lecturers.faculty_id), so nobody is listed under two faculties.
+     * Faculties a student can filter the search by: those with at least one
+     * active lecturer — the same people search() can find. Uses each
+     * lecturer's own faculty (lecturers.faculty_id), so nobody is listed
+     * under two faculties.
      *
      * @return Collection<int, object{faculty_id: int, faculty_code: ?string, faculty_name: ?string}>
      */
-    public static function faculties(string $sessionCode): Collection
+    public static function faculties(): Collection
     {
-        return DB::table('session_lecturers as sl')
-            ->join('lecturers as l', 'l.lecturer_id', '=', 'sl.lecturer_id')
+        return DB::table('lecturers as l')
             ->join('users as u', 'u.id', '=', 'l.users_id')
             ->join('faculty as f', 'f.faculty_id', '=', 'l.faculty_id')
-            ->where('sl.session_code', $sessionCode)
             ->where('u.role', 'Lecturer')
             ->whereNull('u.deactivated_at')
             ->distinct()
@@ -282,7 +294,10 @@ final class LecturerSelection
         });
     }
 
-    /** 'pool', 'search', or null when this lecturer may not be picked here. */
+    /**
+     * 'pool', 'search', or null when this lecturer may not be picked: only an
+     * active account with role Lecturer — the same people search() finds.
+     */
     private static function sourceFor(AcademicSession $session, int $courseId, int $lecturerId): ?string
     {
         $active = DB::table('lecturers as l')
@@ -301,15 +316,7 @@ final class LecturerSelection
             ->where(fn ($q) => $q->whereNull('source')->orWhere('source', '<>', 'student'))
             ->exists();
 
-        if ($inPool) {
-            return 'pool';
-        }
-
-        $teachesHere = DB::table('session_lecturers')
-            ->where(['session_code' => $session->session_code, 'lecturer_id' => $lecturerId])
-            ->exists();
-
-        return $teachesHere ? 'search' : null;
+        return $inPool ? 'pool' : 'search';
     }
 
     /** @param array{student_id: int, course_id: int, academic_sessions_id: int} $key */

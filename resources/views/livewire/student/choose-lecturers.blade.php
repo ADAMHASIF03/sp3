@@ -64,9 +64,14 @@
             {{--
                 Tick = choose (add), untick = remove. A ticked box whose lecturer is
                 already evaluated is locked; unticked boxes lock once the limit is
-                reached. Each card's key carries $version, so after every add/remove
-                the cards are rebuilt from the server's answer (a refused tick
-                does not stay ticked).
+                reached. Which boxes are ticked is decided by the server: each
+                group is bound to $poolTicked / $foundTicked, rewritten after every
+                add/remove (UAT, 1 Dec 2026: with :checked + wire:change, the
+                Remove button left the box ticked). Each card's key carries
+                $version, so the cards' locked state is rebuilt too.
+
+                .live on both groups: a tick IS the action (add/remove) and must
+                be saved straight away, like a button click.
             --}}
 
             {{-- ============ Suggested lecturers (pool) ============ --}}
@@ -76,7 +81,7 @@
                 @if ($this->pool->isNotEmpty())
                     <flux:text size="sm" class="mt-1">Tick everyone who taught you.</flux:text>
 
-                    <flux:checkbox.group variant="cards" class="mt-3 flex-col" aria-labelledby="pool-heading">
+                    <flux:checkbox.group wire:model.live="poolTicked" variant="cards" class="mt-3 flex-col" aria-labelledby="pool-heading">
                         @foreach ($this->pool as $l)
                             @php
                                 $id      = (int) $l->lecturer_id;
@@ -84,10 +89,8 @@
                             @endphp
                             <flux:checkbox wire:key="pool-{{ $id }}-{{ $version }}" value="{{ $id }}"
                                 :label="$l->name" :description="$l->faculty_name ?: ($l->faculty_code ?? '')"
-                                :checked="$isChose"
                                 :disabled="($isChose && isset($evaluatedIds[$id])) || (! $isChose && $full)"
-                                wire:change="{{ $isChose ? 'remove' : 'add' }}({{ $id }})"
-                                wire:loading.attr="disabled" wire:target="add, remove" />
+                                wire:loading.attr="disabled" wire:target="poolTicked, foundTicked, remove" />
                         @endforeach
                     </flux:checkbox.group>
 
@@ -105,7 +108,7 @@
             <section class="mt-8" aria-labelledby="search-heading">
                 <flux:heading level="3" id="search-heading">My lecturer isn't listed</flux:heading>
                 <flux:text size="sm" class="mt-1">
-                    Search this semester's lecturers by name (at least 3 letters), or choose a faculty to see its lecturers.
+                    Search lecturers by name (at least 3 letters), or choose a faculty to see its lecturers.
                 </flux:text>
 
                 <div class="mt-3 grid gap-2 sm:grid-cols-[1fr_15rem]">
@@ -131,7 +134,7 @@
 
                 @if ($searching)
                     @if ($this->results->isNotEmpty())
-                        <flux:checkbox.group variant="cards" class="mt-3 flex-col" aria-labelledby="search-heading">
+                        <flux:checkbox.group wire:model.live="foundTicked" variant="cards" class="mt-3 flex-col" aria-labelledby="search-heading">
                             @foreach ($this->results as $l)
                                 @php
                                     $id      = (int) $l->lecturer_id;
@@ -139,16 +142,14 @@
                                 @endphp
                                 <flux:checkbox wire:key="found-{{ $id }}-{{ $version }}" value="{{ $id }}"
                                     :label="$l->name" :description="$l->faculty_name ?: ($l->faculty_code ?? '')"
-                                    :checked="$isChose"
                                     :disabled="($isChose && isset($evaluatedIds[$id])) || (! $isChose && $full)"
-                                    wire:change="{{ $isChose ? 'remove' : 'add' }}({{ $id }})"
-                                    wire:loading.attr="disabled" wire:target="add, remove" />
+                                    wire:loading.attr="disabled" wire:target="poolTicked, foundTicked, remove" />
                             @endforeach
                         </flux:checkbox.group>
 
-                        @if ($this->results->count() >= $browseLimit)
-                            <flux:text size="sm" class="mt-2">
-                                Showing the first {{ $browseLimit }}. Type part of the name to narrow the list.
+                        @if ($this->results->count() >= $resultLimit)
+                            <flux:text size="sm" class="mt-2" role="status">
+                                Showing the first {{ $resultLimit }}. Type more of the name to narrow the list.
                             </flux:text>
                         @endif
                     @else

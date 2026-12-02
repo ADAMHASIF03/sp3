@@ -46,14 +46,14 @@ class ClicFetchRun extends Model
      */
     public const SECTION_ORDER = [
         'faculty', 'programme', 'academic_session', 'course', 'course_programme', 'student', 'account', 'enrolment',
-        'lecturer', 'pool',
+        'lecturer', 'lecturer_account', 'pool',
     ];
 
     /** Report sections that "Apply reference data" writes. */
     public const REFERENCE_SECTIONS = ['faculty', 'programme', 'academic_session', 'course', 'course_programme'];
 
     /** Report sections that "Apply students & enrolment" writes. */
-    public const ENROLMENT_SECTIONS = ['student', 'account', 'enrolment', 'lecturer', 'pool'];
+    public const ENROLMENT_SECTIONS = ['student', 'account', 'enrolment', 'lecturer', 'lecturer_account', 'pool'];
 
     protected $table = 'clic_fetch_runs';
 

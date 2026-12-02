@@ -62,7 +62,11 @@ return [
         'enrolment_removals_min'     => 50,
         // Sign-outs allowed: the larger of min and percent of students who can sign in.
         'sign_outs_percent' => 2,
-        'sign_outs_min'     => 20,
+        'sign_outs_min'     => 50,
+        // Lecturer sign-outs (CLiC isActive = N) allowed: the larger of min and
+        // percent of lecturers who can sign in. Minimums agreed 2 Dec 2026.
+        'lecturer_sign_outs_percent' => 5,
+        'lecturer_sign_outs_min'     => 25,
         // CLiC must have at least this % of the students SP3 already has enrolled in
         // the session — checked only once SP3 has students_check_from of them.
         'students_min_percent' => 90,

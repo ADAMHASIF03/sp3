@@ -29,6 +29,9 @@ use RuntimeException;
  *                        Dropped courses: see enrolments().
  *   8 Lecturer (+ user)  everyone teaching in the session (course or group
  *                        tag), matched on staff number without leading zeros.
+ *   8b Lecturer account  who can sign in: sign out SP3 lecturers CLiC marks
+ *                        inactive, switch back on the ones the fetch signed
+ *                        out (LecturerSignOut).
  *   9 Lecturer pool      lecturer_course_groups only: lecturer + course under
  *                        the session row of the GROUP's programme type.
  *
@@ -46,7 +49,7 @@ final class ClicPreview
      */
     private array $plan = ['faculty' => [], 'programme' => [], 'academic_session' => [], 'course' => [], 'course_programme' => [],
             'student' => [], 'deactivate' => [], 'reactivate' => [], 'enrol_add' => [], 'enrol_remove' => [],
-            'lecturer' => [], 'pool_add' => []];
+            'lecturer' => [], 'lecturer_deactivate' => [], 'lecturer_reactivate' => [], 'pool_add' => []];
 
     /** @var array<string, true> faculty codes never brought into SP3 */
     private readonly array $excludedFaculties;
@@ -175,7 +178,8 @@ final class ClicPreview
 
         $enrolment = $this->enrolments($session['code'], $includedStudents, $leftStudents, $newCourseCodes);
 
-        [$lecturer, $includedLecturers] = $this->lecturers($session['code'], $newFacultyCodes);
+        [$lecturer, $includedLecturers, $taggedStaff] = $this->lecturers($session['code'], $newFacultyCodes);
+        $lecturerAccount = $this->lecturerAccounts($session['code'], $taggedStaff);
         $pool = $this->pool($session['code'], $includedLecturers, $includedProgs, $typeCounts, $newCourseCodes);
 
         // Section 3 needs section 6 (which programme types have students),
@@ -192,6 +196,7 @@ final class ClicPreview
                 'account'          => $account->toArray(),
                 'enrolment'        => $enrolment->toArray(),
                 'lecturer'         => $lecturer->toArray(),
+                'lecturer_account' => $lecturerAccount->toArray(),
                 'pool'             => $pool->toArray(),
             ],
         ];
@@ -889,7 +894,7 @@ final class ClicPreview
      *       academic_faculty_codes; still unclear → empty + flagged.
      *
      * @param  array<string, true> $newFacultyCodes faculties section 1 would add
-     * @return array{0: SectionReport, 1: array<string, string>} report, CLiC user id => staff number (included)
+     * @return array{0: SectionReport, 1: array<string, string>, 2: array<string, true>} report, CLiC user id => staff number (included), every staff number CLiC tags in the session (included or not)
      */
     private function lecturers(string $sessionCode, array $newFacultyCodes): array
     {
@@ -923,6 +928,7 @@ final class ClicPreview
         $emailOwner = $this->emailOwners();
         $included   = [];
         $seen       = [];
+        $tagged     = [];
 
         foreach ($ids === [] ? [] : $this->clic->staff($ids) as $row) {
             $staffNo = StaffNumber::normalize($row['staff_no']);
@@ -932,6 +938,9 @@ final class ClicPreview
                 $report->skipped('(blank)', 'No staff number in CLiC', $name);
                 continue;
             }
+
+            // Tagged to teach here, even if skipped below: never signed out (8b).
+            $tagged[$staffNo] = true;
 
             if ($this->staffExcluded($staffNo)) {
                 $report->skipped($staffNo, 'Excluded in config/evaluation.php', $name);
@@ -1026,7 +1035,52 @@ final class ClicPreview
 
         $report->note("Everyone tagged in CLiC to a course or a student group in {$sessionCode}. New lecturers get an account (role Lecturer) and sign in with staff number or email. Their department stays theirs to tag; the fetch never changes it.");
 
-        return [$report, $included];
+        return [$report, $included, $tagged];
+    }
+
+    // ------------------------------------------------------------------
+    // 8b · Lecturer account (sign-in)
+    // ------------------------------------------------------------------
+
+    /**
+     * Sign out SP3 lecturers CLiC marks inactive; switch back on those the
+     * fetch signed out once CLiC has them active again. The rules are in
+     * LecturerSignOut; this only reads both sides and reports.
+     *
+     * @param array<string, true> $tagged staff numbers CLiC tags to teach in this session (section 8)
+     */
+    private function lecturerAccounts(string $sessionCode, array $tagged): SectionReport
+    {
+        $report = new SectionReport('Lecturer account (sign-in)');
+
+        $sp3 = DB::table('lecturers as l')
+            ->join('users as u', 'u.id', '=', 'l.users_id')
+            ->orderBy('l.staff_number')
+            ->get(['l.staff_number', 'l.users_id', 'u.name', 'u.role', 'u.deactivated_at', 'u.deactivated_reason']);
+
+        $decision = LecturerSignOut::decide($this->clic->staffStatuses(), $sp3, $tagged, $sessionCode);
+
+        foreach ($decision['deactivate'] as $r) {
+            $report->updated(self::who($r), ['sign-in' => ['from' => 'active', 'to' => "signed out ({$r['reason']})"]]);
+            $this->plan['lecturer_deactivate'][] = ['staff' => $r['staff'], 'reason' => $r['reason']];
+        }
+
+        foreach ($decision['reactivate'] as $r) {
+            $report->updated(self::who($r), ['sign-in' => ['from' => 'signed out', 'to' => 'active']]);
+            $this->plan['lecturer_reactivate'][] = ['staff' => $r['staff']];
+        }
+
+        foreach ($decision['flags'] as $f) {
+            $report->flagged($f['staff'], $f['kind'], $f['detail']);
+        }
+
+        for ($i = 0; $i < $decision['unchanged']; $i++) {
+            $report->unchanged();
+        }
+
+        $report->note('A lecturer CLiC marks inactive (left UIS) cannot sign in, and students can no longer find or pick them. Evaluations already made stay, and a student who already chose them can still evaluate them. Switched back on automatically when CLiC has them active again — but a sign-out made by an admin is never undone. Lecturers CLiC does not have, or still tags to teach this session, are only flagged.');
+
+        return $report;
     }
 
     /**
@@ -1231,7 +1285,13 @@ final class ClicPreview
 
         $this->plan = ['faculty' => [], 'programme' => [], 'academic_session' => [], 'course' => [], 'course_programme' => [],
             'student' => [], 'deactivate' => [], 'reactivate' => [], 'enrol_add' => [], 'enrol_remove' => [],
-            'lecturer' => [], 'pool_add' => []];
+            'lecturer' => [], 'lecturer_deactivate' => [], 'lecturer_reactivate' => [], 'pool_add' => []];
+    }
+
+    /** "1200 · NAME" — the admin checks sign-outs by name, not staff number alone. */
+    private static function who(array $r): string
+    {
+        return trim($r['staff'] . ' · ' . ($r['name'] ?? ''), ' ·');
     }
 
     private static function code(?string $value): string

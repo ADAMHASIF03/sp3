@@ -11,8 +11,9 @@ require_once __DIR__ . '/../../Support/Fixtures.php';
 | "My lecturer isn't listed" — faculty filter and checkbox picking (20 Nov 2026).
 |
 | $facultyId is client-writable (CLAUDE.md): it may only narrow the list to a
-| faculty that has teaching lecturers in this session. Anything else is
-| ignored, never trusted and never an error page.
+| faculty that has an active lecturer (1 Dec 2026: no longer only this
+| session's teaching lecturers). Anything else is ignored, never trusted and
+| never an error page.
 |
 | qaWorld(): faculty S7 "FACULTY OF EDUCATION", session 1271, course PBIM3073.
 */
@@ -48,10 +49,16 @@ function filterPage()
         ->test(ChooseLecturers::class, ['course_id' => test()->world['course_id']]);
 }
 
-it('offers only faculties that have lecturers teaching this session', function () {
-    $ids = LecturerSelection::faculties('1271')->pluck('faculty_id')->map(fn ($id) => (int) $id)->all();
+it('offers every faculty with an active lecturer, and none without', function () {
+    // A third faculty whose only lecturer is not on this session's teaching list
+    // (CLiC has not tagged them yet): still offered, since the search finds them.
+    $untaggedFacultyId = DB::table('faculty')->insertGetId(['faculty_code' => 'S8', 'faculty_name' => 'FACULTY NOT TAGGED YET']);
+    $untagged = qaLecturer($this->world, '1005');
+    $untagged->forceFill(['faculty_id' => $untaggedFacultyId])->save();
 
-    expect($ids)->toEqualCanonicalizing([$this->world['faculty_id'], $this->otherFacultyId]);
+    $ids = LecturerSelection::faculties()->pluck('faculty_id')->map(fn ($id) => (int) $id)->all();
+
+    expect($ids)->toEqualCanonicalizing([$this->world['faculty_id'], $this->otherFacultyId, $untaggedFacultyId]);
 });
 
 it('lists a faculty\'s teaching lecturers without typing a name', function () {

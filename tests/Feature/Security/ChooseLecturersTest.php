@@ -11,8 +11,9 @@ require_once __DIR__ . '/../../Support/Fixtures.php';
 
 /*
 | Student lecturer selection (from 262). Every rule from the spec's table,
-| plus the 12 Nov change: pool first, search limited to this session's
-| teaching lecturers, search picks marked and never suggested to others.
+| plus the 12 Nov change: pool first, search picks marked and never suggested
+| to others. 1 Dec change: the search covers every active lecturer, with this
+| session's teaching lecturers listed first.
 |
 | qaWorld(): course PBIM3073 in session 1271 / DD-FT, open for evaluation.
 */
@@ -85,7 +86,25 @@ it('adds a lecturer found by search, marked as search, and gives results a pool 
         ->and($pool->source)->toBe('student');
 });
 
-it('refuses a lecturer who does not teach in this session', function () {
+it('lets a student pick a lecturer missing from this session\'s teaching list', function () {
+    // 1 Dec 2026: CLiC tagging can lag (staff 673 was teaching but untagged), so
+    // session_lecturers only orders the search — it no longer decides who exists.
+    choosePage()->call('add', $this->stranger->lecturer_id);
+
+    $pool = DB::table('teaching_assignments')->where([
+        'lecturer_id' => $this->stranger->lecturer_id, 'course_id' => $this->world['course_id'],
+        'academic_sessions_id' => $this->world['session_id'],
+    ])->first();
+
+    expect(slaRow($this->stranger->lecturer_id)->source)->toBe('search')
+        ->and($pool->source)->toBe('student')
+        // The upstream teaching list is left as upstream wrote it.
+        ->and(DB::table('session_lecturers')->where('lecturer_id', $this->stranger->lecturer_id)->exists())->toBeFalse();
+});
+
+it('refuses an account that is not a lecturer, even with a lecturer row', function () {
+    $this->stranger->user->forceFill(['role' => 'Admin'])->save();
+
     choosePage()->call('add', $this->stranger->lecturer_id);
 
     expect(slaRow($this->stranger->lecturer_id))->toBeNull()
@@ -196,9 +215,35 @@ it('does not let the browser change the course or session', function (string $pr
 
 /* ------------------------------------------------------------ the search */
 
-it('finds only lecturers teaching in this session', function () {
-    expect(LecturerSelection::search('1271', 'SEARCHABLE')->pluck('lecturer_id')->all())->toBe([$this->teacher->lecturer_id])
-        ->and(LecturerSelection::search('1271', 'STRANGER'))->toBeEmpty();
+it('finds a lecturer who is not on this session\'s teaching list', function () {
+    expect(LecturerSelection::search('1271', 'STRANGER')->pluck('lecturer_id')->all())->toBe([$this->stranger->lecturer_id])
+        ->and(LecturerSelection::search('1271', 'SEARCHABLE')->pluck('lecturer_id')->all())->toBe([$this->teacher->lecturer_id]);
+});
+
+it('lists lecturers teaching this session first, then the rest by name', function () {
+    // All three are in the world's faculty; only the teacher is in session_lecturers.
+    $ids = LecturerSelection::search('1271', '', [], $this->world['faculty_id'])->pluck('lecturer_id')->all();
+
+    expect($ids)->toBe([$this->teacher->lecturer_id, $this->pooled->lecturer_id, $this->stranger->lecturer_id]);
+});
+
+it('leaves deactivated accounts and other roles out of the search', function () {
+    $this->stranger->user->forceFill(['deactivated_at' => now()])->save();
+    $this->teacher->user->forceFill(['role' => 'Admin'])->save();
+
+    expect(LecturerSelection::search('1271', 'STRANGER'))->toBeEmpty()
+        ->and(LecturerSelection::search('1271', 'SEARCHABLE'))->toBeEmpty();
+});
+
+it('tells the student when a name search shows only the first results', function () {
+    foreach (range(1, LecturerSelection::SEARCH_LIMIT + 1) as $n) {
+        $l = qaLecturer($this->world, (string) (5000 + $n));
+        $l->user->forceFill(['name' => sprintf('DR CROWD %02d', $n)])->save();
+    }
+
+    choosePage()
+        ->set('search', 'CROWD')
+        ->assertSeeText('Showing the first ' . LecturerSelection::SEARCH_LIMIT . '.');
 });
 
 it('treats % and _ in the search as plain letters', function () {
@@ -369,4 +414,68 @@ it('tells the student when the limit is reached instead of hiding the choices si
     choosePage()
         ->call('add', $this->pooled->lecturer_id)
         ->assertSeeText('You have chosen the maximum of 1 lecturer.');
+});
+
+/* ------------------------------------------------------------ 1 Dec: ticks follow the server */
+
+/*
+| UAT: "Remove" deleted the choice but left its box ticked. The ticked boxes are
+| now bound to $poolTicked / $foundTicked (wire:model on each Flux group), and
+| the server rewrites them after every add / remove, so the boxes always show
+| what is saved.
+*/
+
+it('unticks the box when the Remove button is used', function () {
+    $id = (string) $this->pooled->lecturer_id;
+
+    choosePage()
+        ->call('add', $this->pooled->lecturer_id)
+        ->assertSet('poolTicked', [$id])
+        ->call('remove', $this->pooled->lecturer_id)
+        ->assertSet('poolTicked', []);
+
+    expect(slaRow($this->pooled->lecturer_id))->toBeNull();
+});
+
+it('adds a lecturer when their box is ticked and removes them when it is unticked', function () {
+    $id   = (string) $this->pooled->lecturer_id;
+    $page = choosePage()->set('poolTicked', [$id]);
+
+    expect(slaRow($this->pooled->lecturer_id)->source)->toBe('pool');
+
+    $page->set('poolTicked', []);
+
+    expect(slaRow($this->pooled->lecturer_id))->toBeNull();
+});
+
+it('ticks and unticks search results the same way', function () {
+    $id   = (string) $this->stranger->lecturer_id;
+    $page = choosePage()->set('search', 'STRANGER')->set('foundTicked', [$id]);
+
+    expect(slaRow($this->stranger->lecturer_id)->source)->toBe('search');
+
+    $page->call('remove', $this->stranger->lecturer_id)->assertSet('foundTicked', []);
+});
+
+it('ignores ticks for lecturers that box group does not show', function () {
+    // Client-writable: the stranger is not in the course's pool, so a forged
+    // tick in the pool group does nothing — and the box list is reset.
+    choosePage()
+        ->set('poolTicked', [(string) $this->stranger->lecturer_id, 'x OR 1=1'])
+        ->assertSet('poolTicked', []);
+
+    expect(slaRow($this->stranger->lecturer_id))->toBeNull();
+});
+
+it('does not tick a box the server refused', function () {
+    config(['evaluation.max_lecturers_per_course' => 1]);
+
+    $page = choosePage()->call('add', $this->pooled->lecturer_id);
+
+    // Full: ticking a second lecturer in the search is refused, and its box drops back.
+    $page->set('search', 'SEARCHABLE')
+        ->set('foundTicked', [(string) $this->teacher->lecturer_id])
+        ->assertSet('foundTicked', [(string) $this->pooled->lecturer_id]);
+
+    expect(slaRow($this->teacher->lecturer_id))->toBeNull();
 });
