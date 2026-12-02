@@ -10,7 +10,8 @@
     {{-- ============ STATUS STRIP ============ --}}
     @if ($currentAcademicSession)
         @php
-            $allDone = $enrolledSubjects > 0 && $pendingEvaluations === 0;
+            // Counted per course (StudentCourseProgress), same as Courses to Evaluate.
+            $allDone = $enrolledSubjects > 0 && $coursesDone === $enrolledSubjects;
         @endphp
 
         <flux:callout class="mb-3" :color="$allDone ? 'green' : 'amber'" :icon="$allDone ? 'check-circle' : 'clock'">
@@ -19,21 +20,27 @@
                     No courses enrolled
                 @elseif ($allDone)
                     All evaluations complete
+                @elseif ($coursesToChoose > 0)
+                    Choose lecturers for {{ $coursesToChoose }} {{ Str::plural('course', $coursesToChoose) }}
+                @elseif ($coursesToEvaluate > 0)
+                    {{ $coursesToEvaluate }} {{ Str::plural('course', $coursesToEvaluate) }} still to evaluate
                 @else
-                    {{ $pendingEvaluations }} {{ Str::plural('evaluation', $pendingEvaluations) }} pending
+                    Waiting for lecturers to be assigned
                 @endif
             </flux:callout.heading>
 
             <flux:callout.text>
-                Semester {{ $currentAcademicSession->term }}, {{ $currentAcademicSession->academic_year }}
+                Academic Session {{ $currentAcademicSession->term }} . {{ $currentAcademicSession->academic_year }}
                 @if ($currentAcademicSession->end_date)
                     &middot; closes {{ \Carbon\Carbon::parse($currentAcademicSession->end_date)->format('j M Y') }}
                 @endif
             </flux:callout.text>
 
-            @if ($pendingEvaluations > 0)
+            @if ($pendingCourses > 0)
                 <x-slot name="actions">
-                    <flux:button variant="primary" :href="route('student.evaluatelist')" wire:navigate>Evaluate now</flux:button>
+                    <flux:button variant="primary" :href="route('student.evaluatelist')" wire:navigate>
+                        {{ $coursesToChoose > 0 ? 'Choose lecturers' : 'Evaluate now' }}
+                    </flux:button>
                 </x-slot>
             @endif
         </flux:callout>
@@ -44,9 +51,9 @@
         @php
             $tiles = [
                 ['Enrolled courses', number_format($enrolledSubjects), 'this semester'],
-                ['Completed',        number_format($evaluationsCompleted), 'evaluations submitted'],
-                ['Pending',          number_format($pendingEvaluations), 'still to complete'],
-                ['Progress',         $evaluationProgress . '%', 'overall completion'],
+                ['Completed',        number_format($coursesDone), Str::plural('course', $coursesDone) . ' evaluated'],
+                ['Pending',          number_format($pendingCourses), Str::plural('course', $pendingCourses) . ' still to do'],
+                ['Progress',         $evaluationProgress . '%', 'of your courses'],
             ];
         @endphp
 
@@ -64,7 +71,7 @@
         <div class="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-200 px-[18px] py-3.5 dark:border-white/10">
             <flux:heading size="lg" level="2" class="font-serif">Evaluation progress</flux:heading>
             @if ($enrolledSubjects > 0)
-                <flux:text>{{ $evaluationsCompleted }} of {{ $enrolledSubjects }}</flux:text>
+                <flux:text>{{ $coursesDone }} of {{ $enrolledSubjects }} {{ Str::plural('course', $enrolledSubjects) }}</flux:text>
             @endif
         </div>
 
@@ -80,27 +87,31 @@
                     aria-label="Evaluation progress" />
                 <flux:text class="mt-2">{{ $evaluationProgress }}% complete</flux:text>
 
-                <div class="mt-5 space-y-2">
-                    <div class="flex items-center justify-between gap-3 rounded-lg bg-zinc-50 px-3.5 py-2.5 dark:bg-white/5">
-                        <span class="flex items-center gap-2.5 text-sm text-zinc-800 dark:text-zinc-200">
-                            <span class="size-2 shrink-0 rounded-full bg-green-500"></span>
-                            Completed
-                        </span>
-                        <span class="text-sm font-semibold text-zinc-800 dark:text-zinc-200">{{ $evaluationsCompleted }}</span>
-                    </div>
+                @php
+                    // One row per course state; rows with 0 are hidden except Completed.
+                    $rows = [
+                        ['Completed',                    $coursesDone,       'bg-green-500', true],
+                        ['Choose your lecturers',        $coursesToChoose,   'bg-amber-500', false],
+                        ['To evaluate',                  $coursesToEvaluate, 'bg-amber-500', false],
+                        ['Waiting for lecturers',        $coursesWaiting,    'bg-zinc-400',  false],
+                    ];
+                @endphp
 
-                    @if ($pendingEvaluations > 0)
-                        <div class="flex items-center justify-between gap-3 rounded-lg bg-zinc-50 px-3.5 py-2.5 dark:bg-white/5">
-                            <span class="flex items-center gap-2.5 text-sm text-zinc-800 dark:text-zinc-200">
-                                <span class="size-2 shrink-0 rounded-full bg-amber-500"></span>
-                                Pending
-                            </span>
-                            <span class="text-sm font-semibold text-zinc-800 dark:text-zinc-200">{{ $pendingEvaluations }}</span>
-                        </div>
-                    @endif
+                <div class="mt-5 space-y-2">
+                    @foreach ($rows as [$label, $count, $dot, $always])
+                        @if ($always || $count > 0)
+                            <div class="flex items-center justify-between gap-3 rounded-lg bg-zinc-50 px-3.5 py-2.5 dark:bg-white/5">
+                                <span class="flex items-center gap-2.5 text-sm text-zinc-800 dark:text-zinc-200">
+                                    <span class="size-2 shrink-0 rounded-full {{ $dot }}"></span>
+                                    {{ $label }}
+                                </span>
+                                <span class="text-sm font-semibold text-zinc-800 dark:text-zinc-200">{{ $count }}</span>
+                            </div>
+                        @endif
+                    @endforeach
                 </div>
 
-                @if ($pendingEvaluations > 0)
+                @if ($pendingCourses > 0)
                     <flux:callout class="mt-5" color="amber" icon="exclamation-triangle">
                         <flux:callout.heading>Action required</flux:callout.heading>
                         <flux:callout.text>

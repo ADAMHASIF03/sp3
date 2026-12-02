@@ -17,7 +17,8 @@ use Throwable;
  * "Apply students & enrolment" (group 2): students and their accounts,
  * sign-in on/off for students who left or came back, this semester's
  * enrolment (removing dropped courses with their unused choices),
- * lecturers teaching this session, and the lecturer pool.
+ * lecturers teaching this session, sign-in on/off for lecturers CLiC marks
+ * inactive / active again, and the lecturer pool.
  *
  * It recomputes from CLiC, because CLiC keeps changing during add/drop,
  * then applies the brakes in ApplyGuard:
@@ -75,6 +76,10 @@ class ApplyClicEnrolment implements ShouldQueue
 
         if ($held['deactivate'] > 0) {
             $written['sign_outs_waiting_for_next_preview'] = $held['deactivate'];
+        }
+
+        if ($held['lecturer_deactivate'] > 0) {
+            $written['lecturer_sign_outs_waiting_for_next_preview'] = $held['lecturer_deactivate'];
         }
 
         $run->update([

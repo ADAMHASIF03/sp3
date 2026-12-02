@@ -1,7 +1,7 @@
 # E-Soal Selidik
 
 Laravel 13 + Livewire 4 lecturer evaluation system for UIS.
-Apache / PHP-FPM / MariaDB. Pest for tests.
+Nginx / PHP-FPM / MariaDB. Pest for tests.
 
 ## Versions
 Majors are pinned on purpose; patches float. Local (Herd), CI and Docker must
